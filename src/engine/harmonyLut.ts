@@ -256,7 +256,7 @@ export function lookupTransitionEdge(fromDeg: number, toDeg: number): Transition
 /** Threshold for primary "lit green corridor" recommendations shared by Matrix & Screen C */
 export const CORRIDOR_LIT_WEIGHT = 0.68;
 
-/** Returns the primary lit-green next edges (matching the Matrix's bright green/cyan columns 1:1) */
+/** Returns the primary lit corridor next edges (matching the Matrix's bright columns 1:1) */
 export function getPrimaryNextEdges(fromDeg: number): readonly TransitionEdge[] {
   const row = TRANSITION_LUT[fromDeg & 7];
   const primary = row
@@ -265,6 +265,56 @@ export function getPrimaryNextEdges(fromDeg: number): readonly TransitionEdge[] 
   if (primary.length > 0) return primary;
   return row.filter((e) => e.strict && e.toDegree !== (fromDeg & 7)).slice(0, 4);
 }
+
+/**
+ * 5-Family Functional Harmony Tension Palette:
+ *  - tonic       (Green):  I / i — Tonic / Release / Home
+ *  - tonic-sub   (Teal):   VI / vi — Tonic Substitute / Deceptive Release
+ *  - cold        (Blue):   III / iii — Mediant / Non-Chordal / Cold Modal Color
+ *  - predominant (Yellow): ii° / iv — Predominant / Pre-Tension
+ *  - dominant    (Red):    V7 / vii°7 — Dominant / Tension
+ */
+export type HarmonicColorFamily =
+  | 'tonic'
+  | 'tonic-sub'
+  | 'cold'
+  | 'predominant'
+  | 'dominant';
+
+export function getHarmonicColorFamily(
+  functionTag: BarSlot['functionTag']
+): HarmonicColorFamily {
+  switch (functionTag) {
+    case 'TONIC':
+      return 'tonic';
+    case 'SUBMEDIANT':
+      return 'tonic-sub';
+    case 'MEDIANT':
+      return 'cold';
+    case 'PREDOMINANT':
+      return 'predominant';
+    case 'DOMINANT':
+    case 'LEADING':
+      return 'dominant';
+    default:
+      return 'cold';
+  }
+}
+
+export function getDegreeColorFamily(degreeIdx: number): HarmonicColorFamily {
+  const tpl = DEGREE_TEMPLATES[degreeIdx & 7];
+  return getHarmonicColorFamily(tpl.functionTag);
+}
+
+export const HARMONIC_COLOR_HEX: Readonly<
+  Record<HarmonicColorFamily, { bright: string; core: string; rgb: string }>
+> = Object.freeze({
+  tonic:       { bright: '#34d399', core: '#10b981', rgb: '16, 185, 129' },
+  'tonic-sub': { bright: '#2dd4bf', core: '#14b8a6', rgb: '20, 184, 166' },
+  cold:        { bright: '#60a5fa', core: '#3b82f6', rgb: '59, 130, 246' },
+  predominant: { bright: '#fde047', core: '#eab308', rgb: '234, 179, 8' },
+  dominant:    { bright: '#fb7185', core: '#ef4444', rgb: '239, 68, 68' },
+});
 
 export const REGISTER_BASE_MIDI: Readonly<Record<RegisterRow, number>> = Object.freeze({
   C4: 60,

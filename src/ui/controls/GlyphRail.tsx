@@ -1,6 +1,7 @@
 import React from 'react';
 import { COMPOSER_ORDER, COMPOSER_PROFILES } from '../../engine/arpEngine';
 import { GLYPH_META } from '../../engine/contourTable';
+import { getHarmonicColorFamily } from '../../engine/harmonyLut';
 import type { InessaCommand, InessaSnapshot } from '../../types/state';
 
 interface GlyphRailProps {
@@ -82,36 +83,9 @@ export const GlyphRail: React.FC<GlyphRailProps> = ({ snapshot, dispatch, onJamB
 
   return (
     <div className="hw-glyph-section">
-      {/* Touch-to-Touch Assignment Prompt Strip */}
-      <div className={`hw-touch-banner ${armed ? 'is-armed' : ''}`}>
-        {armed ? (
-          <>
-            <span className="hw-touch-dot" />
-            <span>
-              ARMED: <strong>{armed.toUpperCase()}</strong> → TAP GLYPH 1–16 TO BIND
-              {armed !== 'chords' && armed !== 'arp' ? ' (TAP ACTIVE TO UNBIND)' : ''}
-            </span>
-            <button
-              type="button"
-              className="hw-touch-cancel"
-              onClick={() => dispatch({ type: 'ARM_MOD_DEST', dest: null })}
-            >
-              CANCEL
-            </button>
-          </>
-        ) : (
-          <span>
-            TOP ROW: GLYPHS 1–16 (TOUCH KNOB + GLYPH TO MOD) &nbsp;•&nbsp; BOTTOM ROW:{' '}
-            {perfMode === 'BARS'
-              ? 'LIVE BAR HOT-CUES 1–16 (TAP TO JAM CHORDS)'
-              : '16 COMPOSER ARP ENGINES (1-TAP INSTANT SWITCH)'}
-          </span>
-        )}
-      </div>
-
       {/* Dual-Row 32-Button Sculpted SSL Console Deck */}
       <div className="hw-dual-rail-wrap">
-        {/* ROW 1: ARP / CHORDS / RESET PAT + 16 Sculpted SSL Contour Glyph Keys */}
+        {/* ROW 1: ARP / CHORDS / RESET PAT + Legend & 16 Sculpted SSL Contour Glyph Keys */}
         <div className="hw-glyph-rail">
           <div className="hw-rail-mode-col">
             <div
@@ -184,32 +158,61 @@ export const GlyphRail: React.FC<GlyphRailProps> = ({ snapshot, dispatch, onJamB
             </button>
           </div>
 
-          <div className="hw-glyph-grid">
-            {GLYPH_META.map((g) => {
-              const isFocused = focusedGlyphId === g.id;
-              const tags = bindings.get(g.id);
-              return (
-                <button
-                  key={g.id}
-                  type="button"
-                  className={`hw-glyph-key ${isFocused ? 'is-focused' : ''} ${
-                    armed ? 'is-awaiting' : ''
-                  } ${tags && tags.length > 0 ? 'has-binding' : ''}`}
-                  onClick={() => handleGlyphTap(g.id)}
-                  title={`Glyph ${g.id}: ${g.name}`}
-                >
-                  <div className="hw-glyph-cap is-ssl-cap">
-                    <span className="hw-glyph-num">{g.id}</span>
-                    {tags && tags.length > 0 && (
-                      <span className="hw-glyph-tag">{tags[0]}</span>
-                    )}
-                  </div>
-                  <svg viewBox="0 0 40 12" className="hw-glyph-etch" aria-hidden="true">
-                    <path d={g.svgPath} />
-                  </svg>
-                </button>
-              );
-            })}
+          <div className="hw-glyph-right-col">
+            {/* Touch-to-Touch Assignment Prompt Strip — seated directly above the 1–16 Glyph Row */}
+            <div className={`hw-touch-banner ${armed ? 'is-armed' : ''}`}>
+              {armed ? (
+                <>
+                  <span className="hw-touch-dot" />
+                  <span>
+                    ARMED: <strong>{armed.toUpperCase()}</strong> → TAP GLYPH 1–16 TO BIND
+                    {armed !== 'chords' && armed !== 'arp' ? ' (TAP ACTIVE TO UNBIND)' : ''}
+                  </span>
+                  <button
+                    type="button"
+                    className="hw-touch-cancel"
+                    onClick={() => dispatch({ type: 'ARM_MOD_DEST', dest: null })}
+                  >
+                    CANCEL
+                  </button>
+                </>
+              ) : (
+                <span>
+                  GLYPH ROW (1–16): TOUCH KNOB + GLYPH TO MOD &nbsp;•&nbsp; BOTTOM ROW:{' '}
+                  {perfMode === 'BARS'
+                    ? 'LIVE BAR HOT-CUES 1–16 (TAP TO JAM CHORDS)'
+                    : '16 COMPOSER ARP ENGINES (1-TAP INSTANT SWITCH)'}
+                </span>
+              )}
+            </div>
+
+            <div className="hw-glyph-grid">
+              {GLYPH_META.map((g) => {
+                const isFocused = focusedGlyphId === g.id;
+                const tags = bindings.get(g.id);
+                return (
+                  <button
+                    key={g.id}
+                    type="button"
+                    className={`hw-glyph-key ${isFocused ? 'is-focused' : ''} ${
+                      armed ? 'is-awaiting' : ''
+                    } ${tags && tags.length > 0 ? 'has-binding' : ''}`}
+                    onClick={() => handleGlyphTap(g.id)}
+                    title={`Glyph ${g.id}: ${g.name}`}
+                  >
+                    <div className="hw-glyph-cap is-ssl-cap">
+                      <span className="hw-glyph-num">{g.id}</span>
+                      {tags && tags.length > 0 && (
+                        <span className="hw-glyph-tag">{tags[0]}</span>
+                      )}
+                    </div>
+                    <svg viewBox="0 0 40 12" className="hw-glyph-etch" aria-hidden="true">
+                      <path d={g.svgPath} />
+                    </svg>
+                  </button>
+                );
+              })}
+            </div>
           </div>
         </div>
 
@@ -244,6 +247,17 @@ export const GlyphRail: React.FC<GlyphRailProps> = ({ snapshot, dispatch, onJamB
                   );
                   const isLiveStep = transport.step === barIdx;
                   const isArmedBar = interaction.writeCursorBar === barIdx;
+                  const fnFamily = slot && hasNotes ? getHarmonicColorFamily(slot.functionTag) : null;
+                  const barDissBase = slot?.dissonance ?? modMatrix.dissonance.effective;
+                  const barExtBoost =
+                    slot && (slot.extensions.includes('diss') || slot.extensions.includes('alt'))
+                      ? 0.32
+                      : slot && slot.extensions.length > 0
+                        ? 0.14
+                        : 0;
+                  const barDiss = Math.min(1, barDissBase + barExtBoost);
+                  const dissTier =
+                    barDiss >= 0.68 ? 'diss-high' : barDiss >= 0.34 ? 'diss-mid' : 'diss-low';
                   return (
                     <button
                       key={`bar-${i}`}
@@ -252,6 +266,8 @@ export const GlyphRail: React.FC<GlyphRailProps> = ({ snapshot, dispatch, onJamB
                         'hw-perf-cap',
                         'is-bar-mode',
                         hasNotes ? 'has-chord' : 'is-empty',
+                        fnFamily ? `fn-${fnFamily}` : '',
+                        hasNotes ? dissTier : '',
                         isLiveStep && hasNotes ? 'is-live-playing' : '',
                         isArmedBar ? 'is-armed-loc' : '',
                       ]
@@ -262,7 +278,7 @@ export const GlyphRail: React.FC<GlyphRailProps> = ({ snapshot, dispatch, onJamB
                       }}
                       title={
                         slot && hasNotes
-                          ? `Play Bar ${barIdx + 1}: ${slot.roman} (${slot.functionTag}) — instant live jam trigger`
+                          ? `Play Bar ${barIdx + 1}: ${slot.roman} (${slot.functionTag} • Diss ${Math.round(barDiss * 100)}%) — instant live jam trigger`
                           : `Bar ${barIdx + 1} (empty)`
                       }
                     >

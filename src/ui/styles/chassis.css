@@ -62,9 +62,9 @@ body,
   width: min(1400px, 100%);
   height: min(862px, 100%);
   display: grid;
-  grid-template-rows: minmax(252px, 39.5%) minmax(250px, 43.5%) auto;
+  grid-template-rows: minmax(252px, 39.5%) minmax(250px, 43.5%) 1fr;
   gap: 8px;
-  padding: 11px 16px 10px;
+  padding: 11px 16px 11px;
   border-radius: 18px;
   background: linear-gradient(175deg, var(--chassis-top) 0%, var(--chassis-mid) 52%, var(--chassis-bot) 100%);
   border: 1px solid rgba(255, 255, 255, 0.08);
@@ -1391,28 +1391,73 @@ body,
   transition: color 110ms ease, text-shadow 110ms ease, opacity 110ms ease;
 }
 
+/* ================================================================
+   5-FAMILY FUNCTIONAL HARMONY TENSION PALETTE
+   Green = Tonic/Release | Teal = Tonic Sub | Blue = Cold/Non-Chordal
+   Yellow = Predominant/Pre-Tension | Red = Dominant/Tension
+   ================================================================ */
+.fn-tonic {
+  --fn-rgb: 16, 185, 129;
+  --fn-bright: #34d399;
+  --fn-light: #6ee7b7;
+  --fn-bg-top: #0f362b;
+  --fn-bg-bot: #071e18;
+}
+
+.fn-tonic-sub {
+  --fn-rgb: 20, 184, 166;
+  --fn-bright: #2dd4bf;
+  --fn-light: #5eead4;
+  --fn-bg-top: #0d3438;
+  --fn-bg-bot: #071d21;
+}
+
+.fn-cold {
+  --fn-rgb: 59, 130, 246;
+  --fn-bright: #60a5fa;
+  --fn-light: #93c5fd;
+  --fn-bg-top: #102b4d;
+  --fn-bg-bot: #08172e;
+}
+
+.fn-predominant {
+  --fn-rgb: 234, 179, 8;
+  --fn-bright: #fde047;
+  --fn-light: #fef08a;
+  --fn-bg-top: #3b2d08;
+  --fn-bg-bot: #211904;
+}
+
+.fn-dominant {
+  --fn-rgb: 239, 68, 68;
+  --fn-bright: #fb7185;
+  --fn-light: #fda4af;
+  --fn-bg-top: #45121b;
+  --fn-bg-bot: #26090f;
+}
+
 .hw-col-label.is-dark {
   color: #334155;
-  opacity: 0.45;
+  opacity: 0.44;
 }
 
 .hw-col-label.is-legal {
-  color: #34d399;
+  color: var(--fn-bright, #34d399);
 }
 
 .hw-col-label.is-prime {
-  color: #6ee7b7;
-  text-shadow: 0 0 10px rgba(16, 185, 129, 0.72);
+  color: var(--fn-light, #6ee7b7);
+  text-shadow: 0 0 11px rgba(var(--fn-rgb, 16, 185, 129), 0.78);
 }
 
 .hw-col-label.is-cadence {
-  color: #7dd3fc;
-  text-shadow: 0 0 12px rgba(56, 189, 248, 0.85);
+  color: var(--fn-light, #7dd3fc);
+  text-shadow: 0 0 13px rgba(var(--fn-rgb, 56, 189, 248), 0.92), 0 0 4px rgba(255, 255, 255, 0.35);
 }
 
 .hw-col-label.is-active {
   color: #ffffff;
-  text-shadow: 0 0 12px rgba(56, 189, 248, 0.95), 0 0 4px rgba(255, 255, 255, 0.75);
+  text-shadow: 0 0 13px rgba(var(--fn-rgb, 56, 189, 248), 0.95), 0 0 4px rgba(255, 255, 255, 0.8);
 }
 
 .hw-matrix-rows {
@@ -1464,6 +1509,7 @@ body,
 }
 
 .hw-pad-cell {
+  --diss-heat: 0.25;
   background: linear-gradient(180deg, #161b24 0%, #0d1118 100%);
   border: 1.5px solid #232b38;
   border-radius: 7px;
@@ -1476,96 +1522,120 @@ body,
 }
 
 .hw-pad-cell:hover {
-  border-color: #7dd3fc;
-  opacity: 0.96 !important;
-  filter: brightness(1.12) saturate(1.1) !important;
+  border-color: var(--fn-light, #7dd3fc);
+  opacity: 0.98 !important;
+  filter: brightness(1.14) saturate(1.15) !important;
 }
 
-/* Tier 5: BLAZING ACTIVE PAD ("YOU ARE HERE") */
+/* Tier 5: BLAZING ACTIVE / PLAYING PAD ("YOU ARE HERE" — crisp pure-white frame + intense functional halo) */
 .hw-pad-cell.is-active-pad {
-  border: 2px solid #7dd3fc;
-  background: linear-gradient(180deg, #193b54 0%, #0d2336 100%);
+  border: 2.5px solid #ffffff;
+  background: radial-gradient(
+    ellipse at 50% 25%,
+    rgba(var(--fn-rgb, 56, 189, 248), calc(0.42 + var(--diss-heat) * 0.24)) 0%,
+    var(--fn-bg-top, #193b54) 48%,
+    var(--fn-bg-bot, #0d2336) 100%
+  );
   box-shadow:
-    0 0 22px rgba(56, 189, 248, 0.68),
-    0 0 6px rgba(255, 255, 255, 0.4),
-    inset 0 0 14px rgba(56, 189, 248, 0.34);
-  filter: brightness(1.22) saturate(1.24);
-  z-index: 2;
+    0 0 0 1px rgba(255, 255, 255, 0.72),
+    0 0 calc(22px + var(--diss-heat) * 10px) rgba(var(--fn-rgb, 56, 189, 248), 0.92),
+    0 0 10px rgba(255, 255, 255, 0.58),
+    inset 0 0 14px rgba(var(--fn-rgb, 56, 189, 248), calc(0.36 + var(--diss-heat) * 0.24));
+  filter: brightness(1.22) saturate(calc(1.18 + var(--diss-heat) * 0.22));
+  z-index: 3;
 }
 
-/* Tier 4A: CADENCE MAGNET CORRIDOR (Strongest harmonic pull — luminous electric cyan-emerald) */
-.hw-pad-cell.corridor-cadence {
-  border: 1.8px solid #38bdf8;
-  background: linear-gradient(180deg, #123347 0%, #0b1f2e 100%);
+.hw-pad-cell.is-active-pad.is-playing-now {
   box-shadow:
-    0 0 16px rgba(56, 189, 248, 0.42),
-    inset 0 0 10px rgba(56, 189, 248, 0.22);
-  filter: brightness(1.08) saturate(1.18);
+    0 0 0 1.5px #ffffff,
+    0 0 28px rgba(var(--fn-rgb, 56, 189, 248), 1),
+    0 0 14px rgba(255, 255, 255, 0.78),
+    inset 0 0 16px rgba(255, 255, 255, 0.22);
+}
+
+/* Tier 4A: CADENCE MAGNET CORRIDOR (Strongest functional pull — blazing outer functional tension glow) */
+.hw-pad-cell.corridor-cadence {
+  border: 1.8px solid var(--fn-bright, #38bdf8);
+  background: radial-gradient(
+    ellipse at 50% 25%,
+    rgba(var(--fn-rgb, 56, 189, 248), calc(0.22 + var(--diss-heat) * 0.18)) 0%,
+    var(--fn-bg-top, #123347) 52%,
+    var(--fn-bg-bot, #0b1f2e) 100%
+  );
+  box-shadow:
+    0 0 calc(15px + var(--diss-heat) * 8px) rgba(var(--fn-rgb, 56, 189, 248), calc(0.48 + var(--diss-heat) * 0.22)),
+    inset 0 0 10px rgba(var(--fn-rgb, 56, 189, 248), calc(0.20 + var(--diss-heat) * 0.16));
+  filter: brightness(1.06) saturate(calc(1.08 + var(--diss-heat) * 0.18));
 }
 
 .hw-pad-cell.corridor-cadence.is-lane-center {
-  border-color: #7dd3fc;
+  border-color: var(--fn-light, #7dd3fc);
   box-shadow:
-    0 0 20px rgba(56, 189, 248, 0.58),
-    inset 0 0 12px rgba(125, 211, 252, 0.3);
-  filter: brightness(1.18) saturate(1.26);
+    0 0 calc(20px + var(--diss-heat) * 9px) rgba(var(--fn-rgb, 56, 189, 248), calc(0.64 + var(--diss-heat) * 0.24)),
+    inset 0 0 13px rgba(var(--fn-rgb, 56, 189, 248), calc(0.28 + var(--diss-heat) * 0.18));
+  filter: brightness(1.14) saturate(calc(1.16 + var(--diss-heat) * 0.20));
 }
 
-/* Tier 4B: PRIME LEGAL CORRIDOR (weight >= 0.85 — vivid glowing emerald highway) */
+/* Tier 4B: PRIME LEGAL CORRIDOR (weight >= 0.85 — vivid glowing functional corridor) */
 .hw-pad-cell.corridor-prime {
-  border: 1.8px solid #34d399;
-  background: linear-gradient(180deg, #10332b 0%, #0a1f1c 100%);
+  border: 1.8px solid var(--fn-bright, #34d399);
+  background: radial-gradient(
+    ellipse at 50% 28%,
+    rgba(var(--fn-rgb, 16, 185, 129), calc(0.20 + var(--diss-heat) * 0.16)) 0%,
+    var(--fn-bg-top, #10332b) 55%,
+    var(--fn-bg-bot, #0a1f1c) 100%
+  );
   box-shadow:
-    0 0 15px rgba(16, 185, 129, 0.42),
-    inset 0 0 10px rgba(16, 185, 129, 0.22);
-  filter: brightness(1.05) saturate(1.15);
+    0 0 calc(14px + var(--diss-heat) * 7px) rgba(var(--fn-rgb, 16, 185, 129), calc(0.44 + var(--diss-heat) * 0.20)),
+    inset 0 0 10px rgba(var(--fn-rgb, 16, 185, 129), calc(0.18 + var(--diss-heat) * 0.15));
+  filter: brightness(1.04) saturate(calc(1.06 + var(--diss-heat) * 0.18));
 }
 
 .hw-pad-cell.corridor-prime.is-lane-center {
-  border-color: #6ee7b7;
+  border-color: var(--fn-light, #6ee7b7);
   box-shadow:
-    0 0 19px rgba(52, 211, 153, 0.58),
-    inset 0 0 12px rgba(52, 211, 153, 0.28);
-  filter: brightness(1.16) saturate(1.24);
+    0 0 calc(19px + var(--diss-heat) * 8px) rgba(var(--fn-rgb, 16, 185, 129), calc(0.60 + var(--diss-heat) * 0.22)),
+    inset 0 0 12px rgba(var(--fn-rgb, 16, 185, 129), calc(0.25 + var(--diss-heat) * 0.16));
+  filter: brightness(1.12) saturate(calc(1.14 + var(--diss-heat) * 0.18));
 }
 
-/* Tier 3: STRONG LEGAL CORRIDOR (0.68 <= weight < 0.85 — clear glowing green lane) */
+/* Tier 3: STRONG LEGAL CORRIDOR (0.68 <= weight < 0.85 — clear functional lane) */
 .hw-pad-cell.corridor-strong {
-  border: 1.5px solid rgba(16, 185, 129, 0.68);
-  background: linear-gradient(180deg, #122624 0%, #0c181a 100%);
+  border: 1.5px solid rgba(var(--fn-rgb, 16, 185, 129), 0.72);
+  background: linear-gradient(180deg, var(--fn-bg-top, #122624) 0%, var(--fn-bg-bot, #0c181a) 100%);
   box-shadow:
-    0 0 9px rgba(16, 185, 129, 0.22),
-    inset 0 0 6px rgba(16, 185, 129, 0.12);
-  filter: brightness(0.92) saturate(1.02);
+    0 0 calc(9px + var(--diss-heat) * 5px) rgba(var(--fn-rgb, 16, 185, 129), calc(0.26 + var(--diss-heat) * 0.14)),
+    inset 0 0 6px rgba(var(--fn-rgb, 16, 185, 129), 0.14);
+  filter: brightness(0.92) saturate(calc(0.98 + var(--diss-heat) * 0.14));
 }
 
 .hw-pad-cell.corridor-strong.is-lane-center {
-  border-color: rgba(52, 211, 153, 0.85);
+  border-color: var(--fn-bright, #34d399);
   box-shadow:
-    0 0 13px rgba(16, 185, 129, 0.34),
-    inset 0 0 8px rgba(16, 185, 129, 0.18);
-  filter: brightness(1.02) saturate(1.1);
+    0 0 calc(13px + var(--diss-heat) * 6px) rgba(var(--fn-rgb, 16, 185, 129), calc(0.38 + var(--diss-heat) * 0.16)),
+    inset 0 0 8px rgba(var(--fn-rgb, 16, 185, 129), 0.20);
+  filter: brightness(1.02) saturate(calc(1.06 + var(--diss-heat) * 0.14));
 }
 
 /* Tier 2: IN-BETWEEN / SOFT CORRIDOR (weight < 0.68 — recessed secondary option) */
 .hw-pad-cell.corridor-mid {
-  border: 1.5px solid rgba(52, 211, 153, 0.26);
+  border: 1.5px solid rgba(var(--fn-rgb, 52, 211, 153), 0.30);
   background: linear-gradient(180deg, #11161e 0%, #0a0e14 100%);
-  opacity: 0.58;
-  filter: brightness(0.72) saturate(0.72);
+  opacity: 0.56;
+  filter: brightness(0.72) saturate(0.74);
 }
 
 .hw-pad-cell.corridor-mid.is-lane-center {
   opacity: 0.72;
-  filter: brightness(0.84) saturate(0.85);
+  filter: brightness(0.84) saturate(0.86);
 }
 
-/* Tier 1: OVERRIDE / MODAL REACH (non-strict edge — deep moody amber shadow) */
+/* Tier 1: OVERRIDE / MODAL REACH (non-strict edge — subtle dashed hint) */
 .hw-pad-cell.corridor-override {
-  border: 1.5px dashed rgba(245, 158, 11, 0.44);
+  border: 1.5px dashed rgba(var(--fn-rgb, 245, 158, 11), 0.42);
   background: linear-gradient(180deg, #131114 0%, #0a090d 100%);
-  opacity: 0.34;
-  filter: brightness(0.52) saturate(0.52);
+  opacity: 0.32;
+  filter: brightness(0.50) saturate(0.52);
   box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.72);
 }
 
@@ -1573,7 +1643,7 @@ body,
 .hw-pad-cell.corridor-dark {
   border: 1.5px solid #141923;
   background: linear-gradient(180deg, #0b0e14 0%, #07090e 100%);
-  opacity: 0.18;
+  opacity: 0.17;
   filter: brightness(0.36) saturate(0.24);
   box-shadow: inset 0 3px 8px rgba(0, 0, 0, 0.88);
 }
@@ -1598,77 +1668,102 @@ body,
   display: flex;
   align-items: center;
   justify-content: center;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22), inset 0 -1px 1px rgba(0, 0, 0, 0.28);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.24), inset 0 -1px 1px rgba(0, 0, 0, 0.3);
   transition: filter 90ms ease, transform 70ms ease, opacity 90ms ease;
 }
 
 .hw-sub-pill:hover {
-  filter: brightness(1.26);
+  filter: brightness(1.25);
 }
 
 .hw-sub-pill:active {
   transform: scale(0.95);
 }
 
-/* Stepped 3x3 Sub-Button Contrast & Depth (brightest left -> deeper right across every row) */
-/* Row 1: Inversions (R brightest sky -> 1st rich cerulean -> 2nd deep oceanic blue) */
-.hw-sub-pill.tier-inv:nth-child(1) {
-  background: linear-gradient(180deg, #4ad0ff 0%, #26a3d6 100%);
-  color: #03111a;
+/* ================================================================
+   PER-FUNCTION 3x3 INTERNAL DISSONANCE GRADIENTS
+   Row 1 (R/1st/2nd): Clean consonant release -> Row 2 (7/9/11): Rich color -> Row 3 (13/alt/diss): High-tension heat
+   ================================================================ */
+
+/* 1. TONIC (GREEN — Release / Home): Mint-Emerald -> Deep Jade -> Spicy Chartreuse-Amber */
+.fn-tonic .hw-sub-pill:nth-child(1) { background: linear-gradient(180deg, #5ef2b6 0%, #22c58b 100%); color: #032217; }
+.fn-tonic .hw-sub-pill:nth-child(2) { background: linear-gradient(180deg, #27b37e 0%, #128058 100%); color: #ecfdf5; }
+.fn-tonic .hw-sub-pill:nth-child(3) { background: linear-gradient(180deg, #167a56 0%, #0b5239 100%); color: #d1fae5; }
+.fn-tonic .hw-sub-pill:nth-child(4) { background: linear-gradient(180deg, #22c99e 0%, #129172 100%); color: #032018; }
+.fn-tonic .hw-sub-pill:nth-child(5) { background: linear-gradient(180deg, #168f78 0%, #0d6354 100%); color: #ecfdf5; }
+.fn-tonic .hw-sub-pill:nth-child(6) { background: linear-gradient(180deg, #116659 0%, #09423a 100%); color: #ccfbf1; }
+.fn-tonic .hw-sub-pill:nth-child(7) { background: linear-gradient(180deg, #84cc16 0%, #5b940e 100%); color: #162603; }
+.fn-tonic .hw-sub-pill:nth-child(8) { background: linear-gradient(180deg, #a3a818 0%, #73700c 100%); color: #fefce8; }
+.fn-tonic .hw-sub-pill:nth-child(9) { background: linear-gradient(180deg, #d97706 0%, #92400e 100%); color: #fffbeb; }
+
+/* 2. TONIC SUB (SEAFOAM TEAL — VI / Deceptive Release): Bright Aqua -> Deep Lagoon -> Petrol-Gold */
+.fn-tonic-sub .hw-sub-pill:nth-child(1) { background: linear-gradient(180deg, #5eead4 0%, #14b8a6 100%); color: #042524; }
+.fn-tonic-sub .hw-sub-pill:nth-child(2) { background: linear-gradient(180deg, #1ea398 0%, #0f766e 100%); color: #f0fdfa; }
+.fn-tonic-sub .hw-sub-pill:nth-child(3) { background: linear-gradient(180deg, #136e6b 0%, #0b4a4a 100%); color: #ccfbf1; }
+.fn-tonic-sub .hw-sub-pill:nth-child(4) { background: linear-gradient(180deg, #22b8cf 0%, #10849c 100%); color: #041e26; }
+.fn-tonic-sub .hw-sub-pill:nth-child(5) { background: linear-gradient(180deg, #15829c 0%, #0d586e 100%); color: #ecfeff; }
+.fn-tonic-sub .hw-sub-pill:nth-child(6) { background: linear-gradient(180deg, #115a73 0%, #093c4f 100%); color: #cffafe; }
+.fn-tonic-sub .hw-sub-pill:nth-child(7) { background: linear-gradient(180deg, #38bdf8 0%, #0284c7 100%); color: #041c2c; }
+.fn-tonic-sub .hw-sub-pill:nth-child(8) { background: linear-gradient(180deg, #6384e8 0%, #3b55b5 100%); color: #eef2ff; }
+.fn-tonic-sub .hw-sub-pill:nth-child(9) { background: linear-gradient(180deg, #c084fc 0%, #7e22ce 100%); color: #faf5ff; }
+
+/* 3. COLD / NON-CHORDAL (COBALT BLUE — III / Modal): Ice Sky -> Deep Sapphire -> Electric Indigo-Violet */
+.fn-cold .hw-sub-pill:nth-child(1) { background: linear-gradient(180deg, #7dd3fc 0%, #38bdf8 100%); color: #041a2b; }
+.fn-cold .hw-sub-pill:nth-child(2) { background: linear-gradient(180deg, #3b9ef0 0%, #1d6ec2 100%); color: #f0f9ff; }
+.fn-cold .hw-sub-pill:nth-child(3) { background: linear-gradient(180deg, #2266b5 0%, #144380 100%); color: #dbeafe; }
+.fn-cold .hw-sub-pill:nth-child(4) { background: linear-gradient(180deg, #608cf8 0%, #365fd6 100%); color: #ffffff; }
+.fn-cold .hw-sub-pill:nth-child(5) { background: linear-gradient(180deg, #4362cc 0%, #2a4199 100%); color: #e0e7ff; }
+.fn-cold .hw-sub-pill:nth-child(6) { background: linear-gradient(180deg, #32469e 0%, #1f2d6e 100%); color: #c7d2fe; }
+.fn-cold .hw-sub-pill:nth-child(7) { background: linear-gradient(180deg, #818cf8 0%, #4f46e5 100%); color: #ffffff; }
+.fn-cold .hw-sub-pill:nth-child(8) { background: linear-gradient(180deg, #935cf2 0%, #6328c9 100%); color: #f5f3ff; }
+.fn-cold .hw-sub-pill:nth-child(9) { background: linear-gradient(180deg, #c04bf5 0%, #7e1db0 100%); color: #fdf4ff; }
+
+/* 4. PREDOMINANT (SOLAR YELLOW — ii° / iv Pre-Tension): Lemon-Gold -> Rich Amber -> Heated Ember-Orange */
+.fn-predominant .hw-sub-pill:nth-child(1) { background: linear-gradient(180deg, #fef08a 0%, #facc15 100%); color: #2b1e02; }
+.fn-predominant .hw-sub-pill:nth-child(2) { background: linear-gradient(180deg, #e5b312 0%, #b58308 100%); color: #1f1402; }
+.fn-predominant .hw-sub-pill:nth-child(3) { background: linear-gradient(180deg, #a87b0a 0%, #735106 100%); color: #fef9c3; }
+.fn-predominant .hw-sub-pill:nth-child(4) { background: linear-gradient(180deg, #fbbf24 0%, #d97706 100%); color: #261402; }
+.fn-predominant .hw-sub-pill:nth-child(5) { background: linear-gradient(180deg, #d98212 0%, #9e5208 100%); color: #fffbeb; }
+.fn-predominant .hw-sub-pill:nth-child(6) { background: linear-gradient(180deg, #9c590c 0%, #6b3806 100%); color: #fef3c7; }
+.fn-predominant .hw-sub-pill:nth-child(7) { background: linear-gradient(180deg, #fb923c 0%, #ea580c 100%); color: #260d02; }
+.fn-predominant .hw-sub-pill:nth-child(8) { background: linear-gradient(180deg, #e05224 0%, #a32e0f 100%); color: #ffedd5; }
+.fn-predominant .hw-sub-pill:nth-child(9) { background: linear-gradient(180deg, #ef4444 0%, #991b1b 100%); color: #fef2f2; }
+
+/* 5. DOMINANT (CRIMSON RED — V7 / vii°7 Tension): Bright Coral-Scarlet -> Vivid Crimson -> Molten Magenta-Ruby */
+.fn-dominant .hw-sub-pill:nth-child(1) { background: linear-gradient(180deg, #ff7a8a 0%, #f43f5e 100%); color: #2b050b; }
+.fn-dominant .hw-sub-pill:nth-child(2) { background: linear-gradient(180deg, #e0314b 0%, #b01830 100%); color: #fff1f2; }
+.fn-dominant .hw-sub-pill:nth-child(3) { background: linear-gradient(180deg, #a61c32 0%, #701020 100%); color: #ffe4e6; }
+.fn-dominant .hw-sub-pill:nth-child(4) { background: linear-gradient(180deg, #f95353 0%, #cc1f2b 100%); color: #ffffff; }
+.fn-dominant .hw-sub-pill:nth-child(5) { background: linear-gradient(180deg, #c42333 0%, #8c1220 100%); color: #ffe4e6; }
+.fn-dominant .hw-sub-pill:nth-child(6) { background: linear-gradient(180deg, #8c1727 0%, #5c0c18 100%); color: #fecdd3; }
+.fn-dominant .hw-sub-pill:nth-child(7) { background: linear-gradient(180deg, #f43f8e 0%, #be185d 100%); color: #ffffff; }
+.fn-dominant .hw-sub-pill:nth-child(8) { background: linear-gradient(180deg, #d9267a 0%, #941152 100%); color: #fce7f3; }
+.fn-dominant .hw-sub-pill:nth-child(9) { background: linear-gradient(180deg, #e11d9e 0%, #831868 100%); color: #fdf2f8; }
+
+/* Dynamic Dissonance Knob Heat Shift on Sub-Pills inside Active / Lit Pads */
+.hw-pad-cell.diss-mid .hw-sub-pill.tier-ext,
+.hw-pad-cell.diss-high .hw-sub-pill.tier-ext {
+  filter: saturate(1.12) brightness(1.06);
 }
 
-.hw-sub-pill.tier-inv:nth-child(2) {
-  background: linear-gradient(180deg, #2894bf 0%, #17698f 100%);
-  color: #e0f2fe;
-}
-
-.hw-sub-pill.tier-inv:nth-child(3) {
-  background: linear-gradient(180deg, #1b658a 0%, #0f425e 100%);
-  color: #bae6fd;
-}
-
-/* Row 2: Diatonic Extensions (7th vivid amethyst -> 9th royal purple -> 11th deep velvet plum) */
-.hw-sub-pill.tier-ext:nth-child(4) {
-  background: linear-gradient(180deg, #b570f5 0%, #8b45cf 100%);
-  color: #ffffff;
-}
-
-.hw-sub-pill.tier-ext:nth-child(5) {
-  background: linear-gradient(180deg, #8445bf 0%, #5e2c91 100%);
-  color: #f3e8ff;
-}
-
-.hw-sub-pill.tier-ext:nth-child(6) {
-  background: linear-gradient(180deg, #5d2f8f 0%, #3d1c63 100%);
-  color: #e9d5ff;
-}
-
-/* Row 3: Upper Color & Tension (13th warm amber -> alt burnt copper -> diss deep ruby-crimson) */
-.hw-sub-pill.tier-alt:nth-child(7) {
-  background: linear-gradient(180deg, #e88e33 0%, #b86214 100%);
-  color: #fff7ed;
-}
-
-.hw-sub-pill.tier-alt:nth-child(8) {
-  background: linear-gradient(180deg, #b84f25 0%, #7d2f11 100%);
-  color: #ffedd5;
-}
-
-.hw-sub-pill.tier-alt:nth-child(9) {
-  background: linear-gradient(180deg, #e03559 0%, #8f1632 100%);
-  color: #fff1f2;
+.hw-pad-cell.diss-high .hw-sub-pill.tier-alt {
+  filter: saturate(1.26) brightness(1.16);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.34), 0 0 6px rgba(var(--fn-rgb, 239, 68, 68), 0.36);
 }
 
 .hw-sub-pill.is-soft {
   opacity: 0.24;
-  filter: saturate(0.45) brightness(0.65);
+  filter: saturate(0.42) brightness(0.62);
 }
 
 .hw-sub-pill.is-on {
-  outline: 1.5px solid #ffffff;
-  filter: brightness(1.42) saturate(1.25);
-  box-shadow: 0 0 11px rgba(255, 255, 255, 0.78), inset 0 0 4px rgba(255, 255, 255, 0.55);
-  z-index: 1;
+  outline: 2px solid #ffffff;
+  outline-offset: -0.5px;
+  filter: brightness(1.45) saturate(1.22) !important;
+  box-shadow:
+    0 0 13px rgba(255, 255, 255, 0.92),
+    inset 0 0 6px rgba(255, 255, 255, 0.72);
+  z-index: 2;
 }
 
 /* ================================================================
@@ -1830,12 +1925,16 @@ body,
 .chassis-bottom-row {
   display: flex;
   flex-direction: column;
+  justify-content: flex-end;
 }
 
 .hw-glyph-section {
   display: flex;
   flex-direction: column;
   gap: 3px;
+  padding-top: 10px;
+  border-top: 1px solid rgba(255, 255, 255, 0.065);
+  box-shadow: inset 0 1px 0 rgba(0, 0, 0, 0.58);
 }
 
 .hw-touch-banner {
@@ -1844,6 +1943,10 @@ body,
   justify-content: center;
   gap: 8px;
   height: 15px;
+  line-height: 15px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
   font-family: 'JetBrains Mono', monospace;
   font-size: 8.5px;
   letter-spacing: 0.08em;
@@ -1871,7 +1974,8 @@ body,
   color: #fef3c7;
   font-family: 'JetBrains Mono', monospace;
   font-size: 8px;
-  padding: 1px 6px;
+  padding: 0 6px;
+  line-height: 12px;
   border-radius: 3px;
   cursor: pointer;
 }
@@ -1886,7 +1990,14 @@ body,
   display: grid;
   grid-template-columns: 98px minmax(0, 1fr);
   gap: 8px;
-  align-items: center;
+  align-items: start;
+}
+
+.hw-glyph-right-col {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
 }
 
 .hw-rail-mode-col {
@@ -2186,20 +2297,30 @@ body,
   gap: 3px;
 }
 
+.audit-fn.fn-tonic,
+.audit-fn.fn-tonic-sub,
+.audit-fn.fn-cold,
+.audit-fn.fn-predominant,
+.audit-fn.fn-dominant {
+  color: var(--fn-bright);
+  text-shadow: 0 0 8px rgba(var(--fn-rgb), 0.55);
+}
+
 .oled-next-chip {
   font-size: 8px;
   font-weight: 700;
   padding: 1px 5px;
   border-radius: 3px;
-  border: 1px solid rgba(16, 185, 129, 0.45);
-  background: rgba(16, 185, 129, 0.12);
-  color: #a7f3d0;
+  border: 1px solid rgba(var(--fn-rgb, 16, 185, 129), 0.58);
+  background: rgba(var(--fn-rgb, 16, 185, 129), 0.16);
+  color: var(--fn-light, #a7f3d0);
 }
 
 .oled-next-chip.is-cadence {
-  border-color: rgba(56, 189, 248, 0.55);
-  background: rgba(56, 189, 248, 0.14);
-  color: #bae6fd;
+  border-color: var(--fn-bright, #38bdf8);
+  background: rgba(var(--fn-rgb, 56, 189, 248), 0.28);
+  color: #ffffff;
+  box-shadow: 0 0 8px rgba(var(--fn-rgb, 56, 189, 248), 0.42);
 }
 
 /* Screen C Persistent Compose Assistant Toggle & Compact Live Readout */
@@ -2636,41 +2757,138 @@ body,
   text-shadow: none;
 }
 
-/* Stationary Armed Edit Bar Indicator (emerald top LED strip — independent of live cyan play shell!) */
-.hw-perf-cap.is-bar-mode.is-armed-loc {
-  border-top: 2px solid #10b981;
+/* ================================================================
+   16-BAR LIVE FUNCTIONAL TENSION MAP ON BOTTOM SSL KEYCAPS
+   Green (T) | Teal (T-sub) | Blue (Cold) | Yellow (SD) | Red (D)
+   ================================================================ */
+.hw-perf-cap.is-bar-mode.has-chord.fn-tonic {
+  border-color: #a7f3d0;
+  border-bottom-color: #065f46;
+  background: linear-gradient(180deg, #a7f3d0 0%, #34d399 54%, #10b981 100%);
+}
+.hw-perf-cap.is-bar-mode.has-chord.fn-tonic .hw-perf-num { color: #064e3b; }
+.hw-perf-cap.is-bar-mode.has-chord.fn-tonic .hw-perf-sub { color: #022c22; }
+
+.hw-perf-cap.is-bar-mode.has-chord.fn-tonic-sub {
+  border-color: #99f6e4;
+  border-bottom-color: #115e59;
+  background: linear-gradient(180deg, #99f6e4 0%, #2dd4bf 54%, #0d9488 100%);
+}
+.hw-perf-cap.is-bar-mode.has-chord.fn-tonic-sub .hw-perf-num { color: #134e4a; }
+.hw-perf-cap.is-bar-mode.has-chord.fn-tonic-sub .hw-perf-sub { color: #042f2e; }
+
+.hw-perf-cap.is-bar-mode.has-chord.fn-cold {
+  border-color: #bfdbfe;
+  border-bottom-color: #1e40af;
+  background: linear-gradient(180deg, #bfdbfe 0%, #60a5fa 54%, #2563eb 100%);
+}
+.hw-perf-cap.is-bar-mode.has-chord.fn-cold .hw-perf-num { color: #1e3a8a; }
+.hw-perf-cap.is-bar-mode.has-chord.fn-cold .hw-perf-sub { color: #0b1e4a; }
+
+.hw-perf-cap.is-bar-mode.has-chord.fn-predominant {
+  border-color: #fef9c3;
+  border-bottom-color: #854d0e;
+  background: linear-gradient(180deg, #fef08a 0%, #facc15 54%, #ca8a04 100%);
+}
+.hw-perf-cap.is-bar-mode.has-chord.fn-predominant .hw-perf-num { color: #713f12; }
+.hw-perf-cap.is-bar-mode.has-chord.fn-predominant .hw-perf-sub { color: #361d03; }
+
+.hw-perf-cap.is-bar-mode.has-chord.fn-dominant {
+  border-color: #fecdd3;
+  border-bottom-color: #991b1b;
+  background: linear-gradient(180deg, #fda4af 0%, #f43f5e 54%, #dc2626 100%);
+}
+.hw-perf-cap.is-bar-mode.has-chord.fn-dominant .hw-perf-num { color: #7f1d1d; }
+.hw-perf-cap.is-bar-mode.has-chord.fn-dominant .hw-perf-sub { color: #3b060d; }
+
+/* Per-bar dissonance depth across the 16-bar tension map (resting state — calm rich backlit plastic so live playhead blazes!) */
+.hw-perf-cap.is-bar-mode.has-chord.diss-low {
+  filter: saturate(0.76) brightness(0.74);
   box-shadow:
     0 0 0 1.5px #070a0f,
-    0 -1px 7px rgba(16, 185, 129, 0.52),
-    0 3px 5px rgba(0, 0, 0, 0.72),
-    inset 0 2px 1px rgba(167, 243, 208, 0.85),
-    inset 0 -2px 3px rgba(30, 41, 59, 0.28);
+    0 0 4px rgba(var(--fn-rgb, 56, 189, 248), 0.18),
+    0 3px 5px rgba(0, 0, 0, 0.78),
+    inset 0 1.5px 1px rgba(255, 255, 255, 0.72),
+    inset 0 -2px 3px rgba(15, 23, 42, 0.36);
 }
 
-/* Live Playing / Jammed Bar (Blazing Backlit SSL Electric Cyan!) */
-.hw-perf-cap.is-bar-mode.is-live-playing {
-  border-color: #e0f2fe;
-  border-bottom-color: #0369a1;
-  background: radial-gradient(ellipse at 50% 40%, #f0f9ff 0%, #38bdf8 54%, #0284c7 100%);
+.hw-perf-cap.is-bar-mode.has-chord.diss-mid {
+  filter: saturate(0.92) brightness(0.80);
   box-shadow:
     0 0 0 1.5px #070a0f,
-    0 0 14px rgba(56, 189, 248, 0.78),
-    0 3px 5px rgba(0, 0, 0, 0.72),
-    inset 0 1.5px 1.5px rgba(255, 255, 255, 0.94),
-    inset 0 -2px 3px rgba(7, 89, 133, 0.44);
+    0 0 7px rgba(var(--fn-rgb, 56, 189, 248), 0.32),
+    0 3px 5px rgba(0, 0, 0, 0.78),
+    inset 0 1.5px 1px rgba(255, 255, 255, 0.78),
+    inset 0 -2px 3px rgba(15, 23, 42, 0.38);
+}
+
+.hw-perf-cap.is-bar-mode.has-chord.diss-high {
+  filter: saturate(1.08) brightness(0.84);
+  box-shadow:
+    0 0 0 1.5px #070a0f,
+    0 0 10px rgba(var(--fn-rgb, 56, 189, 248), 0.46),
+    0 3px 5px rgba(0, 0, 0, 0.78),
+    inset 0 1.5px 1.5px rgba(255, 255, 255, 0.82),
+    inset 0 -2px 3px rgba(15, 23, 42, 0.42);
+}
+
+/* Stationary Armed Edit Bar Indicator (amber-gold top LED rail — independent of live playhead!) */
+.hw-perf-cap.is-bar-mode.is-armed-loc {
+  border-top: 2.5px solid #fbbf24;
+  box-shadow:
+    0 0 0 1.5px #070a0f,
+    0 -2px 8px rgba(251, 191, 36, 0.72),
+    0 3px 5px rgba(0, 0, 0, 0.78),
+    inset 0 2px 1px rgba(254, 243, 199, 0.9),
+    inset 0 -2px 3px rgba(30, 41, 59, 0.34);
+}
+
+/* Live Playing / Jammed Bar (UNMISTAKABLE BLAZING BACKLIT LED BEACON + Pure White Frame + Micro-Lift!) */
+.hw-perf-cap.is-bar-mode.has-chord.is-live-playing {
+  border: 2px solid #ffffff;
+  background: radial-gradient(
+    ellipse at 50% 34%,
+    #ffffff 0%,
+    var(--fn-light, #e0f2fe) 46%,
+    rgb(var(--fn-rgb, 56, 189, 248)) 100%
+  );
+  filter: brightness(1.16) saturate(1.26);
+  transform: translateY(-2px);
+  box-shadow:
+    0 0 0 1.5px #ffffff,
+    0 0 22px rgba(var(--fn-rgb, 56, 189, 248), 1),
+    0 0 12px rgba(255, 255, 255, 0.82),
+    0 4px 8px rgba(0, 0, 0, 0.82),
+    inset 0 2px 3px rgba(255, 255, 255, 0.98),
+    inset 0 -2px 3px rgba(15, 23, 42, 0.25);
+  z-index: 4;
+}
+
+.hw-perf-cap.is-bar-mode.has-chord.is-live-playing::after {
+  content: '';
+  position: absolute;
+  top: 2px;
+  right: 3px;
+  width: 4.5px;
+  height: 4.5px;
+  border-radius: 50%;
+  background: #ffffff;
+  box-shadow: 0 0 6px #ffffff, 0 0 10px rgba(var(--fn-rgb, 56, 189, 248), 1);
+}
+
+.hw-perf-cap.is-bar-mode.has-chord.is-live-playing .hw-perf-num {
+  color: #020617;
+  font-weight: 900;
+}
+
+.hw-perf-cap.is-bar-mode.has-chord.is-live-playing .hw-perf-sub {
+  color: #020617;
+  font-weight: 900;
+  text-shadow: 0 0.5px 0 rgba(255, 255, 255, 0.85);
 }
 
 .hw-perf-cap.is-bar-mode.is-live-playing.is-armed-loc {
-  border-top: 2px solid #34d399;
-}
-
-.hw-perf-cap.is-bar-mode.is-live-playing .hw-perf-num {
-  color: #075985;
-}
-
-.hw-perf-cap.is-bar-mode.is-live-playing .hw-perf-sub {
-  color: #031926;
-  text-shadow: 0 0.5px 0 rgba(224, 242, 254, 0.65);
+  border-top: 2.5px solid #fbbf24;
 }
 
 /* Active Composer Engine in COMP mode (Blazing Backlit SSL Warm Amber-Gold!) */

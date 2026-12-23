@@ -1,5 +1,10 @@
 import React from 'react';
-import { DEGREE_TEMPLATES, lookupTransitionEdge } from '../../engine/harmonyLut';
+import {
+  DEGREE_TEMPLATES,
+  getDegreeColorFamily,
+  getHarmonicColorFamily,
+  lookupTransitionEdge,
+} from '../../engine/harmonyLut';
 import type {
   ChordModifier,
   InessaCommand,
@@ -38,6 +43,13 @@ export const HarmonicMatrix: React.FC<HarmonicMatrixProps> = ({
 }) => {
   const { key, chords, voiceLeading, interaction, transport } = snapshot;
   const cursorBar = chords.bars[interaction.writeCursorBar];
+  const liveStepIdx = Math.max(0, Math.min(chords.bars.length - 1, transport.step));
+  const liveBar = chords.bars[liveStepIdx];
+  const useLiveBar =
+    Boolean(liveBar && liveBar.voicingMidi.length > 0) &&
+    (transport.playing || liveStepIdx !== interaction.writeCursorBar);
+  const displaySelectionBar = useLiveBar ? liveBar : cursorBar;
+  const displayHasNotes = Boolean(displaySelectionBar && displaySelectionBar.voicingMidi.length > 0);
   const prevBar = interaction.writeCursorBar > 0 ? chords.bars[interaction.writeCursorBar - 1] : null;
   const prevHasNotes = Boolean(prevBar && prevBar.voicingMidi.length > 0);
   const fromDeg = transport.playing
@@ -52,6 +64,7 @@ export const HarmonicMatrix: React.FC<HarmonicMatrixProps> = ({
       : chords.activeRegister;
   const activeRowIdx = REGISTER_ROWS.findIndex((r) => r.row === fromRow);
   const strictLock = voiceLeading.autoFree === 'AUTO' && !voiceLeading.override;
+  const liveDiss = Math.max(0, Math.min(1, snapshot.modMatrix.dissonance.effective));
 
   const colHeaders = DEGREE_TEMPLATES.map((tpl) => {
     if (key.mode === 'major') return tpl.romanMajor;
@@ -98,11 +111,13 @@ export const HarmonicMatrix: React.FC<HarmonicMatrixProps> = ({
           const isPrime = isLitCol && (edgeWeight >= 0.85 || isCadence);
           const isActiveCol = chords.activeDegreeIdx === colIdx;
           const isDarkCol = strictLock && !isActiveCol && !isLitCol;
+          const fnFamily = getDegreeColorFamily(colIdx);
           return (
             <div
               key={colIdx}
               className={[
                 'hw-col-label',
+                `fn-${fnFamily}`,
                 isActiveCol
                   ? 'is-active'
                   : isCadence && isLitCol
@@ -143,9 +158,30 @@ export const HarmonicMatrix: React.FC<HarmonicMatrixProps> = ({
                 const isOverrideCand = Boolean(edge && !edge.strict);
                 const isActivePad =
                   chords.activeDegreeIdx === tpl.degreeIdx && chords.activeRegister === row;
-                const isCursorPad =
-                  cursorBar.degreeIdx === tpl.degreeIdx && cursorBar.registerRow === row;
+                const isSelectedPad =
+                  displayHasNotes &&
+                  displaySelectionBar.degreeIdx === tpl.degreeIdx &&
+                  displaySelectionBar.registerRow === row;
                 const isSameRegister = octDist === 0;
+                const fnFamily = getHarmonicColorFamily(tpl.functionTag);
+
+                // Compute per-pad dissonance heat (0..1) from live DISSONANCE knob + chord's own extensions/tension
+                let padDiss = liveDiss;
+                if (isSelectedPad) {
+                  const extBoost =
+                    displaySelectionBar.extensions.includes('diss') ||
+                    displaySelectionBar.extensions.includes('alt')
+                      ? 0.35
+                      : displaySelectionBar.extensions.length > 0
+                        ? 0.16
+                        : 0;
+                  padDiss = Math.max(
+                    displaySelectionBar.dissonance ?? liveDiss,
+                    Math.min(1, liveDiss + extBoost)
+                  );
+                }
+                const dissTier =
+                  padDiss >= 0.68 ? 'diss-high' : padDiss >= 0.34 ? 'diss-mid' : 'diss-low';
 
                 // 2D Harmony x Octave Register Corridor Illumination:
                 // Same-octave smooth voice-leading lane shines brightest; adjacent octaves step down
@@ -187,7 +223,10 @@ export const HarmonicMatrix: React.FC<HarmonicMatrixProps> = ({
 
                 const padClass = [
                   'hw-pad-cell',
+                  `fn-${fnFamily}`,
+                  dissTier,
                   isActivePad ? 'is-active-pad' : '',
+                  isActivePad && transport.playing ? 'is-playing-now' : '',
                   corridorTier,
                   !isActivePad && isStrictNext && isSameRegister && edgeWeight >= 0.68
                     ? 'is-lane-center'
@@ -200,6 +239,7 @@ export const HarmonicMatrix: React.FC<HarmonicMatrixProps> = ({
                   <div
                     key={`${row}-${tpl.degreeIdx}`}
                     className={padClass}
+                    style={{ '--diss-heat': padDiss.toFixed(2) } as React.CSSProperties}
                     onClick={() => handlePadBodyClick(tpl.degreeIdx, row)}
                     role="button"
                     tabIndex={0}
@@ -214,9 +254,9 @@ export const HarmonicMatrix: React.FC<HarmonicMatrixProps> = ({
                     <div className="hw-pad-subgrid">
                       {CELL_MODIFIERS.map((mod) => {
                         const isModActive =
-                          isCursorPad &&
-                          (cursorBar.inversion === mod.id ||
-                            cursorBar.extensions.includes(mod.id as never));
+                          isSelectedPad &&
+                          (displaySelectionBar.inversion === mod.id ||
+                            displaySelectionBar.extensions.includes(mod.id as never));
                         const isDimmedByDissonance =
                           (mod.id === 'alt' || mod.id === 'diss') &&
                           strictLock &&

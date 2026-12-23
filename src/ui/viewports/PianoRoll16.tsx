@@ -1,7 +1,15 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { COMPOSER_PROFILES, projectArpPattern16 } from '../../engine/arpEngine';
 import { getGlyphMeta } from '../../engine/contourTable';
-import { DEGREE_TEMPLATES, getPrimaryNextEdges, midiToNoteName, NOTE_NAMES } from '../../engine/harmonyLut';
+import {
+  DEGREE_TEMPLATES,
+  getDegreeColorFamily,
+  getHarmonicColorFamily,
+  getPrimaryNextEdges,
+  HARMONIC_COLOR_HEX,
+  midiToNoteName,
+  NOTE_NAMES,
+} from '../../engine/harmonyLut';
 import { durationRatioToSixteenths } from '../../engine/satbRhythms';
 import type { ArpRate, InessaCommand, InessaSnapshot } from '../../types/state';
 
@@ -225,17 +233,22 @@ export const PianoRoll16: React.FC<PianoRoll16Props> = ({ snapshot, dispatch }) 
           ctx.fillRect(x, HEADER_H, colW, gridH);
         }
         if (isPlayCol) {
-          // Live moving cyan gradient shell tracking each played/jammed chord (leaves armed bar title untouched!)
-          const grad = ctx.createLinearGradient(0, HEADER_H, 0, h);
-          grad.addColorStop(0, 'rgba(56, 189, 248, 0.30)');
-          grad.addColorStop(0.55, 'rgba(34, 211, 238, 0.14)');
-          grad.addColorStop(1, 'rgba(56, 189, 248, 0.05)');
+          // Live moving functional-tension gradient shell tracking each played/jammed chord (leaves armed bar title untouched!)
+          const playSlot = snapshot.chords.bars[barNum];
+          const playFn = playSlot && playSlot.voicingMidi.length > 0
+            ? HARMONIC_COLOR_HEX[getHarmonicColorFamily(playSlot.functionTag)]
+            : null;
+          const shellRgb = playFn ? playFn.rgb : '56, 189, 248';
+          const grad = ctx.createLinearGradient(x, HEADER_H, x, h);
+          grad.addColorStop(0, `rgba(${shellRgb}, 0.34)`);
+          grad.addColorStop(0.55, `rgba(${shellRgb}, 0.16)`);
+          grad.addColorStop(1, `rgba(${shellRgb}, 0.05)`);
           ctx.fillStyle = grad;
           ctx.fillRect(x, HEADER_H, colW, gridH);
-          // Crisp luminous top edge + subtle shell rim
+          // Crisp luminous shell rim
           ctx.save();
-          ctx.strokeStyle = 'rgba(56, 189, 248, 0.72)';
-          ctx.lineWidth = 1.2;
+          ctx.strokeStyle = `rgba(${shellRgb}, 0.80)`;
+          ctx.lineWidth = 1.25;
           ctx.strokeRect(x + 0.6, HEADER_H + 0.6, colW - 1.2, gridH - 1.2);
           ctx.restore();
         }
@@ -277,14 +290,27 @@ export const PianoRoll16: React.FC<PianoRoll16Props> = ({ snapshot, dispatch }) 
         const hasNotes = barSlot.voicingMidi.length > 0 || (barSlot.noteEvents?.length ?? 0) > 0;
         const label = showArpOverlay ? `${i + 1}` : hasNotes ? `${barNum + 1} ${barSlot.roman}` : `${barNum + 1}`;
         const fontSize = label.length >= 6 ? 7.5 : 8.5;
-        ctx.font = `${isCursorCol ? 800 : 500} ${fontSize}px "JetBrains Mono", monospace`;
+        const barColor =
+          hasNotes && !showArpOverlay
+            ? HARMONIC_COLOR_HEX[getHarmonicColorFamily(barSlot.functionTag)].bright
+            : '#7c8da6';
+        // Subtle functional tension hairline along bottom of populated bar header
+        if (hasNotes && !showArpOverlay && !isCursorCol && !isOutsideLoop) {
+          ctx.fillStyle = barColor;
+          ctx.globalAlpha = isPlayCol ? 0.95 : 0.45;
+          ctx.fillRect(x + 2, HEADER_H - 2, Math.max(6, colW - 4), 1.5);
+          ctx.globalAlpha = 1;
+        }
+        ctx.font = `${isCursorCol || isPlayCol ? 800 : 600} ${fontSize}px "JetBrains Mono", monospace`;
         ctx.fillStyle = isCursorCol
           ? '#041218'
-          : isPlayCol
-            ? '#38bdf8'
-            : isOutsideLoop
-              ? '#475569'
-              : '#7c8da6';
+          : isOutsideLoop
+            ? '#475569'
+            : isPlayCol
+              ? '#ffffff'
+              : hasNotes && !showArpOverlay
+                ? barColor
+                : '#7c8da6';
         ctx.fillText(label, x + 3, LOOP_RAIL_H + 11.5, Math.max(12, colW - 5));
       }
     }
@@ -866,7 +892,9 @@ export const PianoRoll16: React.FC<PianoRoll16Props> = ({ snapshot, dispatch }) 
               <div className={`oled-chord-zone ${assistLive ? 'is-compact' : ''}`}>
                 <div className="oled-audit-roman">
                   <span className="audit-sym">{activeBar.roman}</span>
-                  <span className="audit-fn">{activeBar.functionTag}</span>
+                  <span className={`audit-fn fn-${getHarmonicColorFamily(activeBar.functionTag)}`}>
+                    {activeBar.functionTag}
+                  </span>
                 </div>
 
                 <div className="oled-audit-notes">
@@ -921,7 +949,7 @@ export const PianoRoll16: React.FC<PianoRoll16Props> = ({ snapshot, dispatch }) 
                     <div className="oled-step-body">
                       <strong>TAP <span className="hl-cyan">C3 → R</span> ({rootRoman}):</strong> Drops{' '}
                       <strong>{tonicName}</strong> root — then follow{' '}
-                      <span className="hl-green">lit green pads</span>!
+                      <span className="hl-green">lit corridors</span>!
                     </div>
                   </div>
                 </div>
@@ -941,32 +969,36 @@ export const PianoRoll16: React.FC<PianoRoll16Props> = ({ snapshot, dispatch }) 
                   <div className="oled-assist-tip">
                     {isBarEmpty ? (
                       <>
-                        Tap a <span className="hl-green">lit green pad</span> below for{' '}
+                        Tap a <span className="hl-green">lit corridor</span> below for{' '}
                         <strong>Bar {activeBar.barIdx + 1}</strong>, tweak{' '}
                         <span className="hl-cyan">SPREAD/DISS</span>, or hit <strong>▶</strong>.
                       </>
                     ) : isCadenceNext ? (
                       <>
-                        Phrase ending ahead — land on <span className="hl-cyan">V7</span> or resolve to{' '}
+                        Phrase ending ahead — land on <strong style={{ color: '#fb7185' }}>V7</strong> or resolve to{' '}
                         <span className="hl-green">{rootRoman}</span> for a textbook cadence!
                       </>
                     ) : (
                       <>
-                        Keep walking <span className="hl-green">lit green pads</span> — or press{' '}
-                        <strong>▶</strong> &amp; cycle <strong>B·T·A·S</strong> / <strong>COMBO</strong>.
+                        Follow <span className="hl-green">T</span> ·{' '}
+                        <strong style={{ color: '#fde047' }}>SD</strong> ·{' '}
+                        <strong style={{ color: '#fb7185' }}>D</strong> tension corridors — or press{' '}
+                        <strong>▶</strong>!
                       </>
                     )}
                   </div>
 
                   <div className="oled-next-compass is-assist">
                     <span className="oled-next-head">
-                      {isCadenceNext ? 'CADENCE TARGETS' : 'NEXT LIT GREEN PADS'}
+                      {isCadenceNext ? 'CADENCE TARGETS' : 'NEXT LIT CORRIDORS'}
                     </span>
                     <div className="oled-next-chips">
                       {strictNext.map((edge) => (
                         <span
                           key={edge.toDegree}
-                          className={`oled-next-chip ${edge.cadenceType ? 'is-cadence' : ''}`}
+                          className={`oled-next-chip fn-${getDegreeColorFamily(edge.toDegree)} ${
+                            edge.cadenceType ? 'is-cadence' : ''
+                          }`}
                           title={edge.reason}
                         >
                           {romanFor(edge.toDegree)}
@@ -979,13 +1011,15 @@ export const PianoRoll16: React.FC<PianoRoll16Props> = ({ snapshot, dispatch }) 
             ) : (
               <div className="oled-next-compass">
                 <span className="oled-next-head">
-                  {isCadenceNext ? 'CADENCE TARGET (NEXT BAR)' : 'NEXT LIT GREEN PADS'}
+                  {isCadenceNext ? 'CADENCE TARGET (NEXT BAR)' : 'NEXT LIT CORRIDORS'}
                 </span>
                 <div className="oled-next-chips">
                   {strictNext.map((edge) => (
                     <span
                       key={edge.toDegree}
-                      className={`oled-next-chip ${edge.cadenceType ? 'is-cadence' : ''}`}
+                      className={`oled-next-chip fn-${getDegreeColorFamily(edge.toDegree)} ${
+                        edge.cadenceType ? 'is-cadence' : ''
+                      }`}
                       title={edge.reason}
                     >
                       {romanFor(edge.toDegree)}
