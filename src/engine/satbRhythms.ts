@@ -42,6 +42,134 @@ export const SOPRANO_PATTERN_ORDER: readonly SopranoPattern[] = Object.freeze([
   'OFF',
 ]);
 
+export interface OrchestrationCombo {
+  readonly num: number; // 1..10
+  readonly shortName: string;
+  readonly description: string;
+  readonly bass: BassPattern;
+  readonly tenor: TenorPattern;
+  readonly alto: AltoPattern;
+  readonly soprano: SopranoPattern;
+  readonly doubleBass: DoubleBassMode;
+  readonly pianoTone: 'grand' | 'felt';
+  readonly arpGlyphId?: number;
+}
+
+/** 10 Curated Conservatory & Film-Scoring SATB Combos (Strictly O(1) static lookup) */
+export const ORCHESTRATION_COMBOS: readonly OrchestrationCombo[] = Object.freeze([
+  {
+    num: 1,
+    shortName: 'CHORALE',
+    description: 'Pure 4-Part Burstein & Straus SATB Chorale (Grand)',
+    bass: 'PEDAL',
+    tenor: 'SUSTAIN',
+    alto: 'SUSTAIN',
+    soprano: 'HOLD',
+    doubleBass: 'OFF',
+    pianoTone: 'grand',
+  },
+  {
+    num: 2,
+    shortName: 'BAROQUE',
+    description: 'Walking 8vb Bass + Stride Tenor + Offbeat Alto + Mozart Galant',
+    bass: 'WALK',
+    tenor: 'STRIDE',
+    alto: 'OFFBEAT',
+    soprano: 'MOZART',
+    doubleBass: '8VB',
+    pianoTone: 'grand',
+  },
+  {
+    num: 3,
+    shortName: 'MOONLIGHT',
+    description: 'Nocturnal Beethoven Storm over 8vb Pedal & Felt Grand',
+    bass: 'PEDAL',
+    tenor: 'SUSTAIN',
+    alto: 'OFFBEAT',
+    soprano: 'BEETHOVEN',
+    doubleBass: '8VB',
+    pianoTone: 'felt',
+  },
+  {
+    num: 4,
+    shortName: 'IMPRESSN',
+    description: 'Debussy Arabesque Wash + Arco Habanera Bass + Counter Alto (Felt)',
+    bass: 'HABANERA',
+    tenor: 'SUSTAIN',
+    alto: 'COUNTER',
+    soprano: 'DEBUSSY',
+    doubleBass: 'ARCO',
+    pianoTone: 'felt',
+  },
+  {
+    num: 5,
+    shortName: 'TRISTAN',
+    description: 'Operatic Wagner Chromatic Surge + Arco Contrabass + Alto Tremolo',
+    bass: 'PEDAL',
+    tenor: 'PULSE',
+    alto: 'TREMOLO',
+    soprano: 'WAGNER',
+    doubleBass: 'ARCO',
+    pianoTone: 'grand',
+  },
+  {
+    num: 6,
+    shortName: 'GALLOP',
+    description: 'Berlioz Idée Fixe Gallop + Driving Octave 8vb Bass + Stride',
+    bass: 'OCTAVE',
+    tenor: 'STRIDE',
+    alto: 'OFFBEAT',
+    soprano: 'BERLIOZ',
+    doubleBass: '8VB',
+    pianoTone: 'grand',
+  },
+  {
+    num: 7,
+    shortName: 'CINEMA',
+    description: 'IMAX Thriller Ostinato + Arco Contrabass + Sawtooth Contour Arp',
+    bass: 'OSTINATO',
+    tenor: 'PULSE',
+    alto: 'TREMOLO',
+    soprano: 'CONTOUR',
+    doubleBass: 'ARCO',
+    pianoTone: 'grand',
+    arpGlyphId: 9,
+  },
+  {
+    num: 8,
+    shortName: '2-PART',
+    description: 'Outer-Voice Counterpoint X-Ray (Walking Bass + Mozart Soprano only)',
+    bass: 'WALK',
+    tenor: 'OFF',
+    alto: 'OFF',
+    soprano: 'MOZART',
+    doubleBass: '8VB',
+    pianoTone: 'grand',
+  },
+  {
+    num: 9,
+    shortName: 'NOCTURNE',
+    description: 'Intimate Chopin Felt Stride (Octave 8vb + Stride + Counter Alto)',
+    bass: 'OCTAVE',
+    tenor: 'STRIDE',
+    alto: 'COUNTER',
+    soprano: 'HOLD',
+    doubleBass: '8VB',
+    pianoTone: 'felt',
+  },
+  {
+    num: 10,
+    shortName: 'CHAMBER',
+    description: 'Interlocking Quartet Weave (Arco Habanera + Alberti + Tremolo + Debussy)',
+    bass: 'HABANERA',
+    tenor: 'ALBERTI',
+    alto: 'TREMOLO',
+    soprano: 'DEBUSSY',
+    doubleBass: 'ARCO',
+    pianoTone: 'grand',
+  },
+]);
+
 export interface SatbScheduledVoiceEvent {
   readonly voice: 'bass' | 'tenor' | 'alto' | 'soprano';
   readonly midiChannel: number; // 0-based: 1=B, 2=T, 3=A, 4=S

@@ -143,6 +143,7 @@ export interface InessaSnapshot {
     readonly writeCursorBar: number;     // 0..15
     readonly lastTriggerBar: number;     // 0..15
     readonly activeRepertoire: RepertoireId;
+    readonly activeComboIdx: number | null; // 0..9 (Combos 1-10) or null
     readonly importedTitle: string | null;
   };
   readonly midi: {
@@ -185,6 +186,7 @@ export type InessaCommand =
   | { type: 'CYCLE_DOUBLE_BASS' }
   | { type: 'CYCLE_SATB_PATTERN'; voice: SatbVoiceKey }
   | { type: 'TOGGLE_SATB_MUTE'; voice: SatbVoiceKey }
+  | { type: 'CYCLE_COMBO' }
   | { type: 'SET_ARP_ACTIVE'; active: boolean }
   | { type: 'TOGGLE_ARP_ACTIVE' }
   | { type: 'SET_ARP_COMPOSER'; composer: ComposerArpStyle }

@@ -15,6 +15,7 @@ import { REPERTOIRE_ORDER, REPERTOIRE_PRESETS, buildRepertoireBars } from './rep
 import {
   ALTO_PATTERN_ORDER,
   BASS_PATTERN_ORDER,
+  ORCHESTRATION_COMBOS,
   SOPRANO_PATTERN_ORDER,
   TENOR_PATTERN_ORDER,
 } from './satbRhythms';
@@ -230,6 +231,7 @@ export function createInitialSnapshot(): InessaSnapshot {
       writeCursorBar: 0,
       lastTriggerBar: 0,
       activeRepertoire: 'INESSA',
+      activeComboIdx: null,
       importedTitle: null,
     }),
     midi: Object.freeze({
@@ -255,6 +257,7 @@ function isUndoableCommand(cmd: InessaCommand): boolean {
     case 'ASSIGN_MOD_GLYPH':
     case 'LOAD_REPERTOIRE':
     case 'CYCLE_REPERTOIRE':
+    case 'CYCLE_COMBO':
     case 'IMPORT_MIDI_PHRASE':
     case 'CLEAR_PHRASE':
     case 'SET_MOTION':
@@ -707,6 +710,44 @@ export function reduceSnapshot(state: InessaSnapshot, cmd: InessaCommand): Iness
         version: nextVer,
         satbPatterns: Object.freeze({ ...p, soprano: nextSop }),
         arp: Object.freeze({ ...state.arp, active: false }),
+      });
+    }
+
+    case 'CYCLE_COMBO': {
+      const prevIdx = state.interaction.activeComboIdx;
+      const nextIdx = prevIdx === null ? 0 : (prevIdx + 1) % ORCHESTRATION_COMBOS.length;
+      const combo = ORCHESTRATION_COMBOS[nextIdx];
+      const isArpMode = combo.soprano !== 'HOLD' && combo.soprano !== 'OFF';
+
+      return Object.freeze({
+        ...state,
+        version: nextVer,
+        chords: Object.freeze({
+          ...state.chords,
+          active: true,
+          doubleBass: combo.doubleBass,
+        }),
+        satbPatterns: Object.freeze({
+          bass: combo.bass,
+          tenor: combo.tenor,
+          alto: combo.alto,
+          soprano: combo.soprano,
+        }),
+        arp: Object.freeze({
+          ...state.arp,
+          active: isArpMode,
+          composer: isArpMode ? combo.soprano : state.arp.composer,
+          glyphId: combo.arpGlyphId ?? state.arp.glyphId,
+        }),
+        audio: Object.freeze({
+          ...state.audio,
+          tone: combo.pianoTone,
+        }),
+        interaction: Object.freeze({
+          ...state.interaction,
+          activeComboIdx: nextIdx,
+          railMode: isArpMode ? 'ARP' : 'CHORDS',
+        }),
       });
     }
 

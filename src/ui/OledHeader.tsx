@@ -3,6 +3,7 @@ import type { SampleLoadStatus } from '../audio/pianoSynth';
 import type { MidiOutputInfo } from '../audio/webMidiBus';
 import { NOTE_NAMES } from '../engine/harmonyLut';
 import { REPERTOIRE_PRESETS } from '../engine/repertoirePresets';
+import { ORCHESTRATION_COMBOS } from '../engine/satbRhythms';
 import type { CameraPreset, InessaCommand, InessaSnapshot } from '../types/state';
 
 interface OledHeaderProps {
@@ -139,6 +140,28 @@ export const OledHeader: React.FC<OledHeaderProps> = ({
             ? 'PIECE'
             : snapshot.interaction.activeRepertoire}
         </button>
+
+        {/* Single Orchestration Combo Button (10 Curated SATB + Arp + Bass Combos inside 1 button) */}
+        {(() => {
+          const combo =
+            snapshot.interaction.activeComboIdx !== null
+              ? ORCHESTRATION_COMBOS[snapshot.interaction.activeComboIdx]
+              : null;
+          return (
+            <button
+              type="button"
+              className={`oled-pill is-composer ${combo ? 'is-on' : ''}`}
+              onClick={() => dispatch({ type: 'CYCLE_COMBO' })}
+              title={
+                combo
+                  ? `Combo ${combo.num}/10 — ${combo.description} (Click to cycle 1–10 without changing your chords)`
+                  : 'Recommended Orchestration Combos (1–10): Click to cycle 10 curated SATB + Arp + Bass setups'
+              }
+            >
+              {combo ? `${String(combo.num).padStart(2, '0')} ${combo.shortName}` : 'COMBO'}
+            </button>
+          );
+        })()}
 
         {/* Desktop Pop-Out (EXT VIEW) */}
         <button
