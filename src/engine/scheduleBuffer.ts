@@ -88,17 +88,27 @@ function createSlot(): BinaryScheduleSlot {
 export class AtomicDoubleBufferSchedule {
   private readonly slots: readonly [BinaryScheduleSlot, BinaryScheduleSlot];
   private readonly activeIndex: Int32Array;
+  private readonly useAtomics: boolean;
   readonly byteFootprint: number;
 
   constructor() {
     this.slots = [createSlot(), createSlot()];
-    // Uses SharedArrayBuffer when crossOriginIsolated (AudioWorklet-ready), graceful Int32Array fallback otherwise
-    const ctrlBuf =
-      typeof SharedArrayBuffer !== 'undefined'
-        ? new SharedArrayBuffer(4)
-        : new ArrayBuffer(4);
+    // Uses SharedArrayBuffer when crossOriginIsolated (AudioWorklet-ready), graceful ArrayBuffer fallback otherwise
+    let ctrlBuf: ArrayBuffer | SharedArrayBuffer;
+    let sharedOk = false;
+    try {
+      if (typeof SharedArrayBuffer !== 'undefined' && typeof Atomics !== 'undefined') {
+        ctrlBuf = new SharedArrayBuffer(4);
+        sharedOk = true;
+      } else {
+        ctrlBuf = new ArrayBuffer(4);
+      }
+    } catch {
+      ctrlBuf = new ArrayBuffer(4);
+    }
     this.activeIndex = new Int32Array(ctrlBuf);
     this.activeIndex[0] = 0;
+    this.useAtomics = sharedOk;
     this.byteFootprint = 256 * 2 + 4; // 516 bytes total (fits in L1 cache!)
   }
 
@@ -160,15 +170,12 @@ export class AtomicDoubleBufferSchedule {
   }
 
   private loadActiveIdx(): number {
-    if (typeof Atomics !== 'undefined' && this.activeIndex.buffer instanceof SharedArrayBuffer) {
-      return Atomics.load(this.activeIndex, 0) & 1;
-    }
-    return this.activeIndex[0] & 1;
+    return this.useAtomics ? Atomics.load(this.activeIndex, 0) & 1 : this.activeIndex[0] & 1;
   }
 
   private storeActiveIdx(idx: number): void {
     const clamped = idx & 1;
-    if (typeof Atomics !== 'undefined' && this.activeIndex.buffer instanceof SharedArrayBuffer) {
+    if (this.useAtomics) {
       Atomics.store(this.activeIndex, 0, clamped);
     } else {
       this.activeIndex[0] = clamped;
