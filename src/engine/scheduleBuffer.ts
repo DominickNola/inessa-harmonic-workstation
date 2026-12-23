@@ -1,4 +1,4 @@
-import type { InessaSnapshot } from '../types/state';
+import type { BarSlot, InessaSnapshot, MidiNoteEvent } from '../types/state';
 import { composerToCode } from './arpEngine';
 import {
   encodeAltoPattern,
@@ -8,10 +8,10 @@ import {
 } from './satbRhythms';
 
 /**
- * Lock-Free Atomic Double-Buffer Schedule (~4 KB L1-Cache POD Layout).
+ * Lock-Free Atomic Double-Buffer Schedule (~4.1 KB L1-Cache POD Layout, up to 256 Bars).
  *
  * Direct 1-to-1 mirror of a C++20 JUCE / Rust `nih-plug` real-time audio-thread contract:
- *   - Two pre-allocated fixed binary slots (Slot 0 & Slot 1) backed by flat TypedArrays.
+ *   - Two pre-allocated fixed binary slots (Slot 0 & Slot 1) backed by flat 2048-byte TypedArrays.
  *   - Control/UI thread writes strictly to the INACTIVE slot (`active ^ 1`), then atomically
  *     flips `activeSlotIndex` via `Atomics.store`.
  *   - Audio/MIDI scheduler (`processBlock` / `tick`) acquires the active slot via
@@ -20,7 +20,8 @@ import {
  */
 
 export const MAX_VOICES_PER_BAR = 6;
-export const NUM_BARS = 16;
+export const MAX_BARS = 256;
+export const NUM_BARS = MAX_BARS;
 
 // Float32 parameter indices inside paramsF32
 export const enum ParamF32 {
@@ -48,30 +49,36 @@ export const enum CodeU8 {
 }
 
 export interface BinaryScheduleSlot {
-  /** Packed 16 bars x 6 voices = 96 bytes */
+  /** Packed 256 bars x 6 voices = 1,536 bytes */
   readonly barVoices: Uint8Array;
-  /** Exact voice count per bar (0..6) = 16 bytes */
+  /** Exact voice count per bar (0..6) = 256 bytes */
   readonly barCounts: Uint8Array;
-  /** Pre-sliced subarray views for each bar 0..15 (created ONCE at boot -> zero runtime subarray allocs!) */
+  /** Pre-sliced subarray views for each bar 0..255 (created ONCE at boot -> zero runtime subarray allocs!) */
   readonly barViews: readonly Uint8Array[];
   /** Packed real-time scalar parameters = 32 bytes */
   readonly paramsF32: Float32Array;
   /** Packed integer state/pattern codes = 16 bytes */
   readonly codesU8: Uint8Array;
+  /** Active phrase/song length in bars (16..256) */
+  totalBars: number;
+  /** True when an imported .mid song with exact note timelines is active */
+  hasOriginalMidi: boolean;
+  /** Pre-indexed O(1) table [barIdx * 16 + subdiv] -> readonly MidiNoteEvent[] | null (built ONCE on import) */
+  importedGrid: readonly (readonly MidiNoteEvent[] | null)[] | null;
   /** Monotonic state version */
   version: number;
 }
 
 function createSlot(): BinaryScheduleSlot {
-  // Single contiguous 256-byte ArrayBuffer per slot (fits comfortably in 4 CPU cache lines!)
-  const raw = new ArrayBuffer(256);
-  const barVoices = new Uint8Array(raw, 0, NUM_BARS * MAX_VOICES_PER_BAR); // 0..95
-  const barCounts = new Uint8Array(raw, 96, NUM_BARS);                     // 96..111
-  const codesU8 = new Uint8Array(raw, 112, 16);                            // 112..127
-  const paramsF32 = new Float32Array(raw, 128, 8);                         // 128..159
+  // Single contiguous 2048-byte ArrayBuffer per slot (fits comfortably in L1 cache!)
+  const raw = new ArrayBuffer(2048);
+  const barVoices = new Uint8Array(raw, 0, MAX_BARS * MAX_VOICES_PER_BAR); // 0..1535
+  const barCounts = new Uint8Array(raw, 1536, MAX_BARS);                   // 1536..1791
+  const codesU8 = new Uint8Array(raw, 1792, 16);                           // 1792..1807
+  const paramsF32 = new Float32Array(raw, 1808, 8);                        // 1808..1839
 
-  const barViews: Uint8Array[] = new Array(NUM_BARS);
-  for (let b = 0; b < NUM_BARS; b++) {
+  const barViews: Uint8Array[] = new Array(MAX_BARS);
+  for (let b = 0; b < MAX_BARS; b++) {
     barViews[b] = barVoices.subarray(b * MAX_VOICES_PER_BAR, (b + 1) * MAX_VOICES_PER_BAR);
   }
 
@@ -81,8 +88,42 @@ function createSlot(): BinaryScheduleSlot {
     barViews: Object.freeze(barViews),
     paramsF32,
     codesU8,
+    totalBars: 16,
+    hasOriginalMidi: false,
+    importedGrid: null,
     version: 0,
   };
+}
+
+/** Builds a flat O(1) [barIdx * 16 + subdiv] lookup table ONCE when an imported song loads */
+function buildImportedGrid(bars: readonly BarSlot[]): readonly (readonly MidiNoteEvent[] | null)[] | null {
+  let hasAny = false;
+  for (let b = 0; b < bars.length; b++) {
+    if (bars[b].noteEvents && bars[b].noteEvents!.length > 0) {
+      hasAny = true;
+      break;
+    }
+  }
+  if (!hasAny) return null;
+
+  const totalSlots = bars.length * 16;
+  const grid: (MidiNoteEvent[] | null)[] = new Array(totalSlots).fill(null);
+  for (let b = 0; b < bars.length; b++) {
+    const evs = bars[b].noteEvents;
+    if (!evs || evs.length === 0) continue;
+    const base = b * 16;
+    for (let i = 0; i < evs.length; i++) {
+      const ev = evs[i];
+      const idx = base + (ev.startSubdiv & 15);
+      let bucket = grid[idx];
+      if (!bucket) {
+        bucket = [];
+        grid[idx] = bucket;
+      }
+      bucket.push(ev);
+    }
+  }
+  return grid;
 }
 
 export class AtomicDoubleBufferSchedule {
@@ -91,9 +132,12 @@ export class AtomicDoubleBufferSchedule {
   private readonly useAtomics: boolean;
   readonly byteFootprint: number;
 
+  // Cache reference to bars array so importedGrid is built ONCE per song import (0 work on normal ticks!)
+  private lastBarsRef: readonly BarSlot[] | null = null;
+  private cachedImportedGrid: readonly (readonly MidiNoteEvent[] | null)[] | null = null;
+
   constructor() {
     this.slots = [createSlot(), createSlot()];
-    // Uses SharedArrayBuffer when crossOriginIsolated (AudioWorklet-ready), graceful ArrayBuffer fallback otherwise
     let ctrlBuf: ArrayBuffer | SharedArrayBuffer;
     let sharedOk = false;
     try {
@@ -109,7 +153,7 @@ export class AtomicDoubleBufferSchedule {
     this.activeIndex = new Int32Array(ctrlBuf);
     this.activeIndex[0] = 0;
     this.useAtomics = sharedOk;
-    this.byteFootprint = 256 * 2 + 4; // 516 bytes total (fits in L1 cache!)
+    this.byteFootprint = 2048 * 2 + 4; // 4,100 bytes total (~4 KB L1-cache resident!)
   }
 
   /**
@@ -121,9 +165,12 @@ export class AtomicDoubleBufferSchedule {
     const nextIdx = curIdx ^ 1;
     const dst = this.slots[nextIdx];
 
-    // Pack all 16 bars into flat 96-byte voice array
     const bars = snap.chords.bars;
-    for (let b = 0; b < NUM_BARS; b++) {
+    const barTotal = Math.max(1, Math.min(MAX_BARS, bars.length));
+    dst.totalBars = barTotal;
+
+    // Pack all active bars (16..256) into flat voice array
+    for (let b = 0; b < barTotal; b++) {
       const v = bars[b].voicingMidi;
       const count = v.length < MAX_VOICES_PER_BAR ? v.length : MAX_VOICES_PER_BAR;
       dst.barCounts[b] = count;
@@ -132,6 +179,14 @@ export class AtomicDoubleBufferSchedule {
         dst.barVoices[base + i] = v[i] & 0x7f;
       }
     }
+
+    // Re-index imported original MIDI note grid ONLY when bars array identity changes
+    if (bars !== this.lastBarsRef) {
+      this.lastBarsRef = bars;
+      this.cachedImportedGrid = buildImportedGrid(bars);
+    }
+    dst.importedGrid = this.cachedImportedGrid;
+    dst.hasOriginalMidi = this.cachedImportedGrid !== null;
 
     // Pack scalar float32 parameters
     dst.paramsF32[ParamF32.BPM] = snap.transport.bpm;

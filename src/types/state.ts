@@ -55,8 +55,16 @@ export interface ModSlot {
   readonly effective: number;      // Precomputed O(1) effective value 0.0 - 1.0
 }
 
+export interface MidiNoteEvent {
+  readonly midi: number;          // 21..108
+  readonly startSubdiv: number;   // 0..15 16th-note slot inside bar
+  readonly subFrac: number;       // 0.0..0.999 sub-16th timing offset (triplets/rubato)
+  readonly durSixteenths: number; // exact duration in 16th-note units
+  readonly velocity: number;      // 1..127
+}
+
 export interface BarSlot {
-  readonly barIdx: number;               // 0..15
+  readonly barIdx: number;               // 0..totalBars-1 (16..256)
   readonly degreeIdx: number;            // 0..7 (i, ii, iii, IV, V7, vi, vii°7, i')
   readonly roman: string;                // Display label
   readonly functionTag: 'TONIC' | 'PREDOMINANT' | 'MEDIANT' | 'DOMINANT' | 'SUBMEDIANT' | 'LEADING';
@@ -64,6 +72,7 @@ export interface BarSlot {
   readonly inversion: InversionModifier;
   readonly extensions: readonly ExtensionModifier[];
   readonly voicingMidi: readonly number[]; // Sorted low->high MIDI notes (B, T, A, S [+ ext])
+  readonly noteEvents?: readonly MidiNoteEvent[]; // Exact imported MIDI notes for full-song playback & roll
   readonly regTarget: number;            // 0.0 - 1.0 elevation for 3D corridor slice
   readonly disTarget: number;            // 0.0 - 1.0 corridor wall width/roughness
   readonly icv: string;                  // Precomputed Interval Class Vector e.g. "<001110>"
@@ -86,10 +95,10 @@ export interface InessaSnapshot {
     readonly recording: boolean;
     readonly bpm: number;                // 40..220
     readonly ppmFine: number;            // -1.0..+1.0 fine tempo trim (approx +/- 4 BPM)
-    readonly bar: number;                // 1..16
+    readonly bar: number;                // 1..totalBars
     readonly beat: number;               // 1..4
     readonly subTick: number;            // 0..99
-    readonly step: number;               // 0..15
+    readonly step: number;               // 0..totalBars-1
     readonly lookaheadK: number;         // 16 desktop / 8 compact
   };
   readonly chords: {
@@ -104,7 +113,7 @@ export interface InessaSnapshot {
     readonly voicingMidi: readonly number[];
     readonly regTarget: number;
     readonly disTarget: number;
-    readonly bars: readonly BarSlot[];   // Fixed 16-bar phrase ring
+    readonly bars: readonly BarSlot[];   // 16-bar native ring or up to 256-bar imported song
   };
   readonly arp: {
     readonly active: boolean;

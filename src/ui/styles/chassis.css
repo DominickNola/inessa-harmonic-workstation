@@ -1434,10 +1434,31 @@ body,
 }
 
 .oled-pill.is-import.is-on {
-  border-color: #10b981;
-  background: rgba(16, 185, 129, 0.24);
-  color: #ecfdf5;
-  box-shadow: 0 0 10px rgba(16, 185, 129, 0.35);
+  border-color: #f97316;
+  background: linear-gradient(180deg, rgba(234, 88, 12, 0.36) 0%, rgba(220, 38, 38, 0.30) 100%);
+  color: #ffedd5;
+  box-shadow: 0 0 11px rgba(249, 115, 22, 0.48), inset 0 0 5px rgba(251, 146, 60, 0.28);
+}
+
+.oled-panel-head-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+}
+
+.oled-page-nav {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.oled-page-lbl {
+  font-size: 9px;
+  color: #fb923c;
+  letter-spacing: 0.04em;
+  min-width: 30px;
+  text-align: center;
 }
 
 .chassis-stage.is-midi-dragover .chassis-body {

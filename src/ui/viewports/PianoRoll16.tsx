@@ -35,7 +35,16 @@ export const PianoRoll16: React.FC<PianoRoll16Props> = ({ snapshot, dispatch }) 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const showArpOverlay = snapshot.interaction.railMode === 'ARP' && snapshot.arp.active;
 
-  const activeBar = snapshot.chords.bars[snapshot.transport.step] ?? snapshot.chords.bars[0];
+  const totalBars = snapshot.chords.bars.length;
+  const focusBarIdx = snapshot.transport.playing
+    ? snapshot.transport.step
+    : snapshot.interaction.writeCursorBar;
+  const pageIdx = Math.floor(Math.max(0, Math.min(totalBars - 1, focusBarIdx)) / 16);
+  const pageStart = pageIdx * 16;
+  const pageEnd = Math.min(totalBars, pageStart + 16);
+  const totalPages = Math.max(1, Math.ceil(totalBars / 16));
+
+  const activeBar = snapshot.chords.bars[focusBarIdx] ?? snapshot.chords.bars[0];
   const arpGlyph = getGlyphMeta(snapshot.arp.glyphId);
   const disGlyph = getGlyphMeta(snapshot.modMatrix.dissonance.glyphId);
   const chordGlyph = getGlyphMeta(snapshot.chords.glyphId);
@@ -68,23 +77,20 @@ export const PianoRoll16: React.FC<PianoRoll16Props> = ({ snapshot, dispatch }) 
     const gridH = h - HEADER_H;
     const colW = gridW / 16;
 
-    // 1. Vertical Piano Keyboard Reference (C1–C5+)
+    // 1. Vertical Piano Keyboard Reference (C1–C6)
     const rowH = gridH / TOTAL_NOTES;
     for (let m = MIN_MIDI; m <= MAX_MIDI; m++) {
       const y = HEADER_H + (MAX_MIDI - m) * rowH;
       const black = isBlackKey(m);
 
-      // Subtle pitch row guide
       ctx.fillStyle = black ? 'rgba(6, 10, 18, 0.55)' : 'rgba(20, 30, 48, 0.28)';
       ctx.fillRect(KEYBOARD_W, y, gridW, Math.max(1, rowH));
 
-      // Octave C line
       if (m % 12 === 0) {
         ctx.fillStyle = 'rgba(56, 189, 248, 0.18)';
         ctx.fillRect(KEYBOARD_W, y + rowH - 0.8, gridW, 0.8);
       }
 
-      // Keyboard key graphic
       ctx.fillStyle = black ? '#111622' : '#d6deec';
       ctx.fillRect(0, y, black ? KEYBOARD_W * 0.62 : KEYBOARD_W - 2, Math.max(1, rowH - 0.25));
 
@@ -95,18 +101,23 @@ export const PianoRoll16: React.FC<PianoRoll16Props> = ({ snapshot, dispatch }) 
       }
     }
 
-    // 2. Column Headers & Vertical Bar Dividers (1..16)
+    // 2. Column Headers & Vertical Bar Dividers for active 16-bar page
     ctx.fillStyle = '#0d1421';
     ctx.fillRect(0, 0, w, HEADER_H);
     ctx.strokeStyle = 'rgba(148, 163, 184, 0.16)';
     ctx.lineWidth = 1;
 
     for (let i = 0; i < 16; i++) {
+      const barNum = pageStart + i;
       const x = KEYBOARD_W + i * colW;
-      const isPlayCol = snapshot.transport.playing && snapshot.transport.step === i;
-      const isCursorCol = snapshot.interaction.writeCursorBar === i;
+      const hasBar = barNum < totalBars;
+      const isPlayCol = snapshot.transport.playing && snapshot.transport.step === barNum;
+      const isCursorCol = snapshot.interaction.writeCursorBar === barNum;
 
-      if (isPlayCol) {
+      if (!hasBar) {
+        ctx.fillStyle = 'rgba(4, 7, 13, 0.55)';
+        ctx.fillRect(x, HEADER_H, colW, gridH);
+      } else if (isPlayCol) {
         ctx.fillStyle = 'rgba(56, 189, 248, 0.14)';
         ctx.fillRect(x, HEADER_H, colW, gridH);
       } else if (isCursorCol) {
@@ -120,13 +131,14 @@ export const PianoRoll16: React.FC<PianoRoll16Props> = ({ snapshot, dispatch }) 
       ctx.strokeStyle = i % 4 === 0 ? 'rgba(148, 163, 184, 0.28)' : 'rgba(148, 163, 184, 0.10)';
       ctx.stroke();
 
-      // Bar number & Roman numeral label
-      const barSlot = snapshot.chords.bars[i];
-      const label = showArpOverlay ? `${i + 1}` : `${i + 1} ${barSlot.roman}`;
-      const fontSize = label.length >= 6 ? 7.5 : 8.5;
-      ctx.font = `${isCursorCol ? 700 : 500} ${fontSize}px "JetBrains Mono", monospace`;
-      ctx.fillStyle = isPlayCol ? '#38bdf8' : isCursorCol ? '#fbbf24' : '#7c8da6';
-      ctx.fillText(label, x + 2.5, 12, Math.max(12, colW - 4));
+      if (hasBar) {
+        const barSlot = snapshot.chords.bars[barNum];
+        const label = showArpOverlay ? `${i + 1}` : `${barNum + 1} ${barSlot.roman}`;
+        const fontSize = label.length >= 6 ? 7.5 : 8.5;
+        ctx.font = `${isCursorCol ? 700 : 500} ${fontSize}px "JetBrains Mono", monospace`;
+        ctx.fillStyle = isPlayCol ? '#38bdf8' : isCursorCol ? '#fbbf24' : '#7c8da6';
+        ctx.fillText(label, x + 2.5, 12, Math.max(12, colW - 4));
+      }
     }
 
     // 3A. ARP PATTERN MODE (16 Glowing Steps)
@@ -157,59 +169,103 @@ export const PianoRoll16: React.FC<PianoRoll16Props> = ({ snapshot, dispatch }) 
         ctx.restore();
       }
     } else {
-      // 3B. 16-BAR CHORD & SATB VOICING ROLL
+      // 3B. EXACT IMPORTED MIDI ROLL OR 16-BAR SATB VOICING ROLL
       const durRatio = Math.max(0.2, snapshot.modMatrix.duration.effective);
-      for (let b = 0; b < 16; b++) {
-        const slot = snapshot.chords.bars[b];
-        const x = KEYBOARD_W + b * colW + 1.5;
-        const noteW = Math.max(6, (colW - 3) * Math.min(0.96, durRatio + 0.14));
-        const isCurrentBar = snapshot.transport.step === b;
+      for (let i = 0; i < 16; i++) {
+        const barNum = pageStart + i;
+        if (barNum >= totalBars) break;
+        const slot = snapshot.chords.bars[barNum];
+        const barX = KEYBOARD_W + i * colW;
+        const isCurrentBar = snapshot.transport.step === barNum;
 
-        for (let v = 0; v < slot.voicingMidi.length; v++) {
-          const midi = Math.max(MIN_MIDI, Math.min(MAX_MIDI, slot.voicingMidi[v]));
-          const y = HEADER_H + (MAX_MIDI - midi) * rowH;
-          const noteH = Math.max(4.5, rowH * 1.9);
-          const color = VOICE_COLORS[Math.min(v, VOICE_COLORS.length - 1)];
+        if (slot.noteEvents && slot.noteEvents.length > 0) {
+          // Render exact imported MIDI notes at their real sub-bar timing & duration!
+          for (let n = 0; n < slot.noteEvents.length; n++) {
+            const ev = slot.noteEvents[n];
+            const midi = Math.max(MIN_MIDI, Math.min(MAX_MIDI, ev.midi));
+            const startFrac = (ev.startSubdiv + ev.subFrac) / 16;
+            const nx = barX + startFrac * colW;
+            const maxSpanW = Math.max(3, (16 - i - startFrac) * colW - 1);
+            const noteW = Math.min(maxSpanW, Math.max(2.5, (ev.durSixteenths / 16) * colW));
+            const y = HEADER_H + (MAX_MIDI - midi) * rowH;
+            const noteH = Math.max(3.5, rowH * 1.65);
 
-          ctx.save();
-          ctx.fillStyle = color;
-          ctx.globalAlpha = isCurrentBar ? 0.96 : 0.72;
-          if (isCurrentBar) {
-            ctx.shadowColor = color;
-            ctx.shadowBlur = 8;
+            // Pitch-register color gradient: Bass cyan -> Tenor indigo -> Alto violet -> Melody warm orange-gold
+            const color =
+              midi < 48
+                ? VOICE_COLORS[0]
+                : midi < 60
+                  ? VOICE_COLORS[1]
+                  : midi < 72
+                    ? VOICE_COLORS[2]
+                    : '#fb923c';
+
+            ctx.fillStyle = color;
+            ctx.globalAlpha = isCurrentBar ? 0.96 : 0.78;
+            ctx.fillRect(nx, y - noteH * 0.2, noteW, noteH);
           }
-          ctx.fillRect(x, y - noteH * 0.25, noteW, noteH);
-          ctx.restore();
+          ctx.globalAlpha = 1;
+        } else {
+          // Native SATB block voicings
+          const x = barX + 1.5;
+          const noteW = Math.max(6, (colW - 3) * Math.min(0.96, durRatio + 0.14));
+
+          for (let v = 0; v < slot.voicingMidi.length; v++) {
+            const midi = Math.max(MIN_MIDI, Math.min(MAX_MIDI, slot.voicingMidi[v]));
+            const y = HEADER_H + (MAX_MIDI - midi) * rowH;
+            const noteH = Math.max(4.5, rowH * 1.9);
+            const color = VOICE_COLORS[Math.min(v, VOICE_COLORS.length - 1)];
+
+            ctx.save();
+            ctx.fillStyle = color;
+            ctx.globalAlpha = isCurrentBar ? 0.96 : 0.72;
+            if (isCurrentBar) {
+              ctx.shadowColor = color;
+              ctx.shadowBlur = 8;
+            }
+            ctx.fillRect(x, y - noteH * 0.25, noteW, noteH);
+            ctx.restore();
+          }
         }
       }
     }
 
     // 4. Active Playhead Line
     if (snapshot.transport.playing) {
-      const fracBar =
-        snapshot.transport.step +
-        (snapshot.transport.beat - 1) / 4 +
-        snapshot.transport.subTick / 400;
-      const px = showArpOverlay
-        ? KEYBOARD_W + snapshot.arp.stepIdx * colW + colW * 0.5
-        : KEYBOARD_W + fracBar * colW;
-      ctx.strokeStyle = '#fbbf24';
-      ctx.lineWidth = 1.5;
-      ctx.beginPath();
-      ctx.moveTo(px, HEADER_H);
-      ctx.lineTo(px, h);
-      ctx.stroke();
+      if (showArpOverlay) {
+        const px = KEYBOARD_W + snapshot.arp.stepIdx * colW + colW * 0.5;
+        ctx.strokeStyle = '#fbbf24';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(px, HEADER_H);
+        ctx.lineTo(px, h);
+        ctx.stroke();
+      } else if (snapshot.transport.step >= pageStart && snapshot.transport.step < pageStart + 16) {
+        const localStep = snapshot.transport.step - pageStart;
+        const fracBar =
+          localStep +
+          (snapshot.transport.beat - 1) / 4 +
+          snapshot.transport.subTick / 400;
+        const px = KEYBOARD_W + fracBar * colW;
+        ctx.strokeStyle = '#fbbf24';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(px, HEADER_H);
+        ctx.lineTo(px, h);
+        ctx.stroke();
+      }
     }
 
     ctx.restore();
-  }, [snapshot, showArpOverlay]);
+  }, [snapshot, showArpOverlay, pageStart, totalBars]);
 
   const handleCanvasClick = (e: React.MouseEvent<HTMLCanvasElement>) => {
     const rect = e.currentTarget.getBoundingClientRect();
     const x = e.clientX - rect.left - KEYBOARD_W;
     if (x < 0) return;
     const colW = (rect.width - KEYBOARD_W) / 16;
-    const barIdx = Math.max(0, Math.min(15, Math.floor(x / colW)));
+    const localCol = Math.max(0, Math.min(15, Math.floor(x / colW)));
+    const barIdx = Math.max(0, Math.min(totalBars - 1, pageStart + localCol));
     dispatch({ type: 'SET_WRITE_CURSOR', barIdx });
   };
 
@@ -340,20 +396,53 @@ export const PianoRoll16: React.FC<PianoRoll16Props> = ({ snapshot, dispatch }) 
         </div>
       </aside>
 
-      {/* Main 16-Bar Piano Roll / Arp Pattern Canvas */}
+      {/* Main Piano Roll / Arp Pattern Canvas */}
       <div className="oled-canvas-center">
         <canvas
           ref={canvasRef}
           className="oled-roll-canvas"
           onClick={handleCanvasClick}
-          title="Click any bar (1-16) to move the Write Cursor"
+          title={`Click any bar (${pageStart + 1}-${pageEnd}) to move the Write Cursor`}
         />
       </div>
 
       {/* Right Live Voice-Leading & ICV Audit Wing */}
       <aside className="oled-side-panel is-right">
-        <div className="oled-panel-head">
-          <span>HARMONIC AUDIT • BAR {activeBar.barIdx + 1}</span>
+        <div className="oled-panel-head oled-panel-head-row">
+          <span>
+            BAR {activeBar.barIdx + 1}/{totalBars}
+          </span>
+          {totalPages > 1 && (
+            <div className="oled-page-nav" title="Page through 16-bar song banks">
+              <button
+                type="button"
+                className="oled-mini-btn"
+                onClick={() =>
+                  dispatch({
+                    type: 'SET_WRITE_CURSOR',
+                    barIdx: Math.max(0, (pageIdx - 1) * 16),
+                  })
+                }
+              >
+                ◀
+              </button>
+              <span className="oled-page-lbl">
+                {pageStart + 1}–{pageEnd}
+              </span>
+              <button
+                type="button"
+                className="oled-mini-btn"
+                onClick={() =>
+                  dispatch({
+                    type: 'SET_WRITE_CURSOR',
+                    barIdx: Math.min(totalBars - 1, (pageIdx + 1) * 16),
+                  })
+                }
+              >
+                ▶
+              </button>
+            </div>
+          )}
         </div>
 
         <div className="oled-audit-roman">

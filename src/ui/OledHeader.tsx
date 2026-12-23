@@ -72,7 +72,9 @@ export const OledHeader: React.FC<OledHeaderProps> = ({
             ? '3D HARMONIC CORRIDOR VIEW'
             : snapshot.arp.active && snapshot.interaction.railMode === 'ARP'
               ? 'ARP PATTERN MODE'
-              : '16-BAR PIANO ROLL'}
+              : snapshot.interaction.importedTitle
+                ? `${snapshot.chords.bars.length}-BAR MIDI • ${snapshot.interaction.importedTitle.slice(0, 14)}`
+                : `${snapshot.chords.bars.length}-BAR PIANO ROLL`}
         </span>
       </div>
 
@@ -102,7 +104,7 @@ export const OledHeader: React.FC<OledHeaderProps> = ({
             className={`oled-seg-btn ${corridorView.viewportMode === 'roll' ? 'is-on' : ''}`}
             onClick={() => dispatch({ type: 'SET_VIEWPORT_MODE', mode: 'roll' })}
           >
-            16-BAR ROLL
+            {snapshot.chords.bars.length > 16 ? `${snapshot.chords.bars.length}-BAR ROLL` : '16-BAR ROLL'}
           </button>
           <button
             type="button"
@@ -211,13 +213,13 @@ export const OledHeader: React.FC<OledHeaderProps> = ({
           {midi.enabled ? `MIDI: ${midi.outputName.slice(0, 10)}` : 'MIDI'}
         </button>
 
-        {/* Direct desktop .mid import (or drag & drop anywhere on chassis) */}
+        {/* Direct desktop .mid import (changes from +MID to glowing orange-red .MID when loaded) */}
         <label
           className={`oled-pill is-import ${snapshot.interaction.importedTitle ? 'is-on' : ''}`}
           title={
             snapshot.interaction.importedTitle
-              ? `Loaded MIDI: ${snapshot.interaction.importedTitle} — Click to import another .mid file (or drag & drop anywhere on chassis)`
-              : 'Import any Desktop .MID file into Inessa (or drag & drop .mid anywhere on chassis)'
+              ? `Loaded MIDI (${snapshot.chords.bars.length} bars): ${snapshot.interaction.importedTitle} — Click to import another .mid file (or drag & drop anywhere on chassis)`
+              : 'Import any full Desktop .MID song (up to 256 bars) into Inessa (or drag & drop .mid anywhere on chassis)'
           }
         >
           <input
@@ -230,7 +232,7 @@ export const OledHeader: React.FC<OledHeaderProps> = ({
               e.currentTarget.value = '';
             }}
           />
-          {snapshot.interaction.importedTitle ? `MID: ${snapshot.interaction.importedTitle.slice(0, 8)}` : '+MID'}
+          {snapshot.interaction.importedTitle ? '.MID' : '+MID'}
         </label>
 
         {/* Direct .mid export */}
@@ -238,9 +240,9 @@ export const OledHeader: React.FC<OledHeaderProps> = ({
           type="button"
           className="oled-pill is-export"
           onClick={onExportMidi}
-          title="Export 16-Bar 5-Track Standard MIDI File (.mid)"
+          title={`Export ${snapshot.chords.bars.length}-Bar 5-Track Standard MIDI File (.mid)`}
         >
-          .MID
+          ↓MID
         </button>
 
         <span className="oled-meta">{transport.bpm} BPM</span>

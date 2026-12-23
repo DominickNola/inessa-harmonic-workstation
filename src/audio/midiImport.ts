@@ -299,23 +299,61 @@ export function parseMidiFileToPhrase(arrayBuffer: ArrayBuffer, fileName: string
     throw new Error('No pitched MIDI notes found in file');
   }
 
-  // Normalize start tick so leading empty bars don't produce blank bars
+  // Normalize start tick so leading empty bars don't produce blank intro bars
   let firstTick = allNotes[0].startTick;
+  let lastTick = allNotes[0].endTick;
   for (let i = 1; i < allNotes.length; i++) {
     if (allNotes[i].startTick < firstTick) firstTick = allNotes[i].startTick;
+    if (allNotes[i].endTick > lastTick) lastTick = allNotes[i].endTick;
   }
   const barTicks = Math.max(ppq, Math.round(ppq * beatsPerBar));
   const barOffset = Math.floor(firstTick / barTicks) * barTicks;
+  const rawBars = Math.ceil(Math.max(barTicks, lastTick - barOffset) / barTicks);
+  const totalBars = Math.max(16, Math.min(256, rawBars));
 
   const { tonicPc, mode } = detectKeyAndMode(allNotes);
 
-  // Quantize notes across 16 bars, keeping the richest 4–6 voice polyphonic slice per bar
+  // Bucket exact original MIDI note events by bar (preserving sub-16th timing, exact lengths & velocities)
+  const notesByBar: {
+    midi: number;
+    startSubdiv: number;
+    subFrac: number;
+    durSixteenths: number;
+    velocity: number;
+  }[][] = Array.from({ length: totalBars }, () => []);
+
+  for (let i = 0; i < allNotes.length; i++) {
+    const n = allNotes[i];
+    const relTick = n.startTick - barOffset;
+    if (relTick < 0) continue;
+    const bIdx = Math.floor(relTick / barTicks);
+    if (bIdx < 0 || bIdx >= totalBars) continue;
+
+    const exactSubdiv = ((relTick - bIdx * barTicks) / barTicks) * 16;
+    const startSubdiv = Math.max(0, Math.min(15, Math.floor(exactSubdiv)));
+    const subFrac = Math.max(0, Math.min(0.99, exactSubdiv - startSubdiv));
+    const durSixteenths = Math.max(0.25, Math.min(64, ((n.endTick - n.startTick) / barTicks) * 16));
+    const clampedMidi = Math.max(21, Math.min(108, n.midi));
+
+    notesByBar[bIdx].push({
+      midi: clampedMidi,
+      startSubdiv,
+      subFrac,
+      durSixteenths,
+      velocity: Math.max(20, Math.min(127, n.velocity)),
+    });
+  }
+
+  // Analyze each bar (0..totalBars-1) into a 4–5 voice harmonic reduction + ICV for 3D Corridor, Audit & Arp
   const bars: BarSlot[] = [];
   let lastValidVoicing: number[] = [48, 55, 60, 64];
 
-  for (let b = 0; b < 16; b++) {
+  for (let b = 0; b < totalBars; b++) {
     const winStart = barOffset + b * barTicks;
     const winEnd = winStart + barTicks;
+
+    const barEvs = notesByBar[b];
+    barEvs.sort((a, c) => a.startSubdiv - c.startSubdiv || a.subFrac - c.subFrac || a.midi - c.midi);
 
     // Collect notes active inside this bar weighted by duration overlap
     const pitchWeights = new Map<number, number>();
@@ -331,13 +369,12 @@ export function parseMidiFileToPhrase(arrayBuffer: ArrayBuffer, fileName: string
     if (pitchWeights.size === 0) {
       voicing = [...lastValidVoicing];
     } else {
-      const sortedByPitch = Array.from(pitchWeights.entries()).sort((a, b) => a[0] - b[0]);
-      // Always preserve lowest bass note + highest melody note + top weighted distinct pitch classes
+      const sortedByPitch = Array.from(pitchWeights.entries()).sort((a, c) => a[0] - c[0]);
       const lowest = sortedByPitch[0][0];
       const highest = sortedByPitch[sortedByPitch.length - 1][0];
       const chosen = new Set<number>([lowest, highest]);
 
-      const byWeight = [...sortedByPitch].sort((a, b) => b[1] - a[1]);
+      const byWeight = [...sortedByPitch].sort((a, c) => c[1] - a[1]);
       const seenPcs = new Set<number>([lowest % 12, highest % 12]);
       for (let i = 0; i < byWeight.length && chosen.size < 5; i++) {
         const midi = byWeight[i][0];
@@ -346,14 +383,13 @@ export function parseMidiFileToPhrase(arrayBuffer: ArrayBuffer, fileName: string
           seenPcs.add(midi % 12);
         }
       }
-      // Fill up to 4 voices if sparse (e.g., 2-part counterpoint)
       for (let i = 0; i < byWeight.length && chosen.size < 4; i++) {
         chosen.add(byWeight[i][0]);
       }
 
       voicing = Array.from(chosen)
         .map((m) => Math.max(24, Math.min(88, m)))
-        .sort((a, b) => a - b);
+        .sort((a, c) => a - c);
       lastValidVoicing = voicing;
     }
 
@@ -375,18 +411,19 @@ export function parseMidiFileToPhrase(arrayBuffer: ArrayBuffer, fileName: string
         inversion: 'R',
         extensions: Object.freeze([]),
         voicingMidi: Object.freeze(voicing),
+        noteEvents: Object.freeze(barEvs.map((ev) => Object.freeze(ev))),
         regTarget: Math.round(regTarget * 1000) / 1000,
         disTarget: analysis.tension,
         icv,
         tension: analysis.tension,
-        auditText: `MIDI Import Bar ${b + 1}: ${analysis.roman} • ${icv} • Outer ${outer}`,
+        auditText: `MIDI Song Bar ${b + 1}/${totalBars}: ${analysis.roman} • ${icv} • Outer ${outer}`,
         parallelClean: true,
         overrideUsed: false,
       })
     );
   }
 
-  const cleanTitle = fileName.replace(/\.(mid|midi)$/i, '').slice(0, 22).toUpperCase();
+  const cleanTitle = fileName.replace(/\.(mid|midi)$/i, '').slice(0, 28).toUpperCase();
 
   return {
     title: cleanTitle || 'IMPORTED',

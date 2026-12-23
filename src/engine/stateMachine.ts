@@ -334,7 +334,8 @@ export function reduceSnapshot(state: InessaSnapshot, cmd: InessaCommand): Iness
     }
 
     case 'SCRUB_BAR': {
-      const step = (state.transport.step + cmd.delta + 16) % 16;
+      const totalBars = Math.max(1, state.chords.bars.length);
+      const step = (state.transport.step + cmd.delta + totalBars) % totalBars;
       const barSlot = state.chords.bars[step];
       return Object.freeze({
         ...state,
@@ -343,7 +344,7 @@ export function reduceSnapshot(state: InessaSnapshot, cmd: InessaCommand): Iness
         interaction: Object.freeze({ ...state.interaction, writeCursorBar: step }),
         chords: Object.freeze({
           ...state.chords,
-          stepIdx: step,
+          stepIdx: step & 15,
           activeDegreeIdx: barSlot.degreeIdx,
           activeRegister: barSlot.registerRow,
           activeRoman: barSlot.roman,
@@ -355,7 +356,8 @@ export function reduceSnapshot(state: InessaSnapshot, cmd: InessaCommand): Iness
     }
 
     case 'SET_WRITE_CURSOR': {
-      const idx = Math.max(0, Math.min(15, cmd.barIdx));
+      const maxBar = Math.max(0, state.chords.bars.length - 1);
+      const idx = Math.max(0, Math.min(maxBar, cmd.barIdx));
       const barSlot = state.chords.bars[idx];
       return Object.freeze({
         ...state,
@@ -364,7 +366,7 @@ export function reduceSnapshot(state: InessaSnapshot, cmd: InessaCommand): Iness
         interaction: Object.freeze({ ...state.interaction, writeCursorBar: idx }),
         chords: Object.freeze({
           ...state.chords,
-          stepIdx: idx,
+          stepIdx: idx & 15,
           activeDegreeIdx: barSlot.degreeIdx,
           activeRegister: barSlot.registerRow,
           activeRoman: barSlot.roman,
@@ -945,6 +947,10 @@ export function reduceSnapshot(state: InessaSnapshot, cmd: InessaCommand): Iness
           disTarget: b0.disTarget,
           bars: cmd.bars,
         }),
+        corridorView: Object.freeze({
+          ...state.corridorView,
+          viewportMode: 'roll',
+        }),
         voiceLeading: Object.freeze({
           ...state.voiceLeading,
           autoFree: 'FREE',
@@ -952,6 +958,7 @@ export function reduceSnapshot(state: InessaSnapshot, cmd: InessaCommand): Iness
         }),
         interaction: Object.freeze({
           ...state.interaction,
+          railMode: 'CHORDS',
           importedTitle: cmd.title,
           writeCursorBar: 0,
           lastTriggerBar: 0,
@@ -1032,8 +1039,9 @@ export function reduceSnapshot(state: InessaSnapshot, cmd: InessaCommand): Iness
         nextBars[targetBarIdx] = newSlot;
       }
 
+      const totalBars = Math.max(1, state.chords.bars.length);
       const advanceCursor = writeToBar && !state.transport.playing && cmd.inversion === undefined && !cmd.toggleExtension;
-      const nextCursor = advanceCursor ? (targetBarIdx + 1) % 16 : targetBarIdx;
+      const nextCursor = advanceCursor ? (targetBarIdx + 1) % totalBars : targetBarIdx;
 
       return Object.freeze({
         ...state,
@@ -1070,7 +1078,8 @@ export function reduceSnapshot(state: InessaSnapshot, cmd: InessaCommand): Iness
     }
 
     case 'STEP_CLOCK_BAR': {
-      const barIdx = ((cmd.barIdx % 16) + 16) % 16;
+      const totalBars = Math.max(1, state.chords.bars.length);
+      const barIdx = ((cmd.barIdx % totalBars) + totalBars) % totalBars;
 
       // Advance independent rate clocks for every parameter
       const advMod = (slot: ModSlot): ModSlot => {
@@ -1234,7 +1243,13 @@ export function reduceSnapshot(state: InessaSnapshot, cmd: InessaCommand): Iness
       return Object.freeze({
         ...state,
         version: nextVer,
-        interaction: Object.freeze({ ...state.interaction, writeCursorBar: 0, lastTriggerBar: 0 }),
+        transport: Object.freeze({ ...state.transport, bar: 1, beat: 1, subTick: 0, step: 0 }),
+        interaction: Object.freeze({
+          ...state.interaction,
+          importedTitle: null,
+          writeCursorBar: 0,
+          lastTriggerBar: 0,
+        }),
         chords: Object.freeze({
           ...state.chords,
           activeDegreeIdx: 0,

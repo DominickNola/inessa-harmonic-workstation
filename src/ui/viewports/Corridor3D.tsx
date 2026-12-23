@@ -147,9 +147,11 @@ export const Corridor3D: React.FC<Corridor3DProps> = ({
       rightNode: Pt2 | null;
     }
 
+    const totalBars = Math.max(1, chords.bars.length);
+    const pageBase = preset === 3 ? transport.step : Math.floor(transport.step / 16) * 16;
     const slices: SliceGeo[] = [];
     for (let i = 0; i < K; i++) {
-      const barIdx = (i + (preset === 3 ? transport.step : 0)) % 16;
+      const barIdx = (pageBase + i) % totalBars;
       const bar = chords.bars[barIdx];
       const z = i * 0.84 + 0.32;
 
