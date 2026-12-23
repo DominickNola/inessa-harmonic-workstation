@@ -83,6 +83,10 @@ export function buildRepertoireBars(preset: RepertoirePreset): readonly BarSlot[
   return Object.freeze(preset.bars.map((seed, idx) => makeBar(idx, seed)));
 }
 
+function freezeBars(bars: readonly RepertoireBarSeed[]): readonly RepertoireBarSeed[] {
+  return Object.freeze(bars);
+}
+
 /**
  * 100% Public-Domain, Score-Verified 16-Bar Historical Repertoire Bank (O(1) static lookup).
  * Traces 300 years of harmonic architecture from Bach WTC -> Beethoven -> Wagner Tristan -> Debussy Arabesque & Voiles.
@@ -130,7 +134,7 @@ export const REPERTOIRE_PRESETS: Readonly<Record<RepertoireId, RepertoirePreset>
     arpActive: true,
     arpComposer: 'MOZART',
     pianoTone: 'grand',
-    bars: Object.freeze([
+    bars: freezeBars([
       { degreeIdx: 0, roman: 'I',       functionTag: 'TONIC',       registerRow: 'C3', inversion: 'R',   extensions: [],      voicingMidi: [48, 52, 55, 60, 64], regTarget: 0.62, disTarget: 0.14, note: 'BWV 846 m.1: Pure C Major Tonic pedal' },
       { degreeIdx: 1, roman: 'ii4/2',   functionTag: 'PREDOMINANT', registerRow: 'C3', inversion: 'R',   extensions: ['7th'], voicingMidi: [48, 50, 57, 62, 65], regTarget: 0.68, disTarget: 0.42, note: 'm.2: Dm7/C oblique bass suspension' },
       { degreeIdx: 4, roman: 'V6/5',    functionTag: 'DOMINANT',    registerRow: 'C3', inversion: '1st', extensions: ['7th'], voicingMidi: [47, 50, 55, 62, 65], regTarget: 0.66, disTarget: 0.62, note: 'm.3: G7/B leading-tone in bass' },
@@ -170,7 +174,7 @@ export const REPERTOIRE_PRESETS: Readonly<Record<RepertoireId, RepertoirePreset>
     arpActive: true,
     arpComposer: 'BEETHOVEN',
     pianoTone: 'felt',
-    bars: Object.freeze([
+    bars: freezeBars([
       { degreeIdx: 0, roman: 'i',      functionTag: 'TONIC',       registerRow: 'C2', inversion: 'R',   extensions: [],      voicingMidi: [37, 49, 56, 61, 64], regTarget: 0.48, disTarget: 0.18, note: 'm.1: C#m nocturnal open-octave bass' },
       { degreeIdx: 0, roman: 'i4/2',   functionTag: 'TONIC',       registerRow: 'C2', inversion: 'R',   extensions: ['7th'], voicingMidi: [35, 47, 56, 61, 64], regTarget: 0.44, disTarget: 0.36, note: 'm.2: Lament bass steps down C# -> B' },
       { degreeIdx: 5, roman: 'VI',     functionTag: 'SUBMEDIANT',  registerRow: 'C2', inversion: 'R',   extensions: [],      voicingMidi: [33, 45, 57, 61, 64], regTarget: 0.42, disTarget: 0.28, note: 'm.3: A Major warm lament descent' },
@@ -210,7 +214,7 @@ export const REPERTOIRE_PRESETS: Readonly<Record<RepertoireId, RepertoirePreset>
     arpActive: true,
     arpComposer: 'WAGNER',
     pianoTone: 'grand',
-    bars: Object.freeze([
+    bars: freezeBars([
       { degreeIdx: 0, roman: 'i(sigh)', functionTag: 'TONIC',       registerRow: 'C2', inversion: 'R',   extensions: [],              voicingMidi: [45, 53, 57, 64],     regTarget: 0.34, disTarget: 0.42, note: 'm.1: Cello yearning leap A -> F -> E' },
       { degreeIdx: 1, roman: 'TRISTAN', functionTag: 'PREDOMINANT', registerRow: 'C3', inversion: 'R',   extensions: ['7th', 'alt'],  voicingMidi: [53, 59, 63, 68],     regTarget: 0.56, disTarget: 0.92, note: 'm.2: THE TRISTAN CHORD (F-B-D#-G#, ICV <012111>)', overrideUsed: true },
       { degreeIdx: 4, roman: 'V7',      functionTag: 'DOMINANT',    registerRow: 'C3', inversion: 'R',   extensions: ['7th'],         voicingMidi: [52, 56, 59, 62, 68], regTarget: 0.58, disTarget: 0.76, note: 'm.3: E7 unresolved chromatic sigh G# -> A -> B' },
@@ -250,7 +254,7 @@ export const REPERTOIRE_PRESETS: Readonly<Record<RepertoireId, RepertoirePreset>
     arpActive: true,
     arpComposer: 'DEBUSSY',
     pianoTone: 'felt',
-    bars: Object.freeze([
+    bars: freezeBars([
       { degreeIdx: 3, roman: 'IV6',    functionTag: 'PREDOMINANT', registerRow: 'C4', inversion: '1st', extensions: [],             voicingMidi: [49, 52, 57, 61, 64], regTarget: 0.84, disTarget: 0.32, note: 'm.1: Opening A/C# descending parallel 6/3 planing', parallelClean: false, overrideUsed: true },
       { degreeIdx: 2, roman: 'iii6',   functionTag: 'MEDIANT',     registerRow: 'C4', inversion: '1st', extensions: [],             voicingMidi: [47, 51, 56, 59, 63], regTarget: 0.76, disTarget: 0.36, note: 'm.2: G#m/B fauxbourdon parallel 6/3 stream', parallelClean: false, overrideUsed: true },
       { degreeIdx: 1, roman: 'ii6',    functionTag: 'PREDOMINANT', registerRow: 'C3', inversion: '1st', extensions: [],             voicingMidi: [45, 49, 54, 57, 61], regTarget: 0.68, disTarget: 0.40, note: 'm.3: F#m/A impressionist stepwise descent', parallelClean: false, overrideUsed: true },
