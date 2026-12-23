@@ -8,6 +8,7 @@ import type {
   ModSlot,
   RegisterRow,
 } from '../types/state';
+import { COMPOSER_ORDER } from './arpEngine';
 import { computeEffectiveMod, sampleContour } from './contourTable';
 import { NOTE_NAMES, lookupTransitionEdge } from './harmonyLut';
 import { buildBarSlot, selectNextDegreeO1 } from './voiceLeading';
@@ -180,6 +181,7 @@ export function createInitialSnapshot(): InessaSnapshot {
     }),
     arp: Object.freeze({
       active: false,
+      composer: 'CONTOUR',
       glyphId: 9,
       stepIdx: 0,
       rate: '1/16',
@@ -597,6 +599,39 @@ export function reduceSnapshot(state: InessaSnapshot, cmd: InessaCommand): Iness
         version: nextVer,
         arp: Object.freeze({ ...state.arp, active: cmd.active }),
       });
+
+    case 'SET_ARP_COMPOSER':
+      return Object.freeze({
+        ...state,
+        version: nextVer,
+        arp: Object.freeze({
+          ...state.arp,
+          composer: cmd.composer,
+          active: cmd.composer !== 'CONTOUR' ? true : state.arp.active,
+        }),
+        interaction: Object.freeze({
+          ...state.interaction,
+          railMode: cmd.composer !== 'CONTOUR' ? 'ARP' : state.interaction.railMode,
+        }),
+      });
+
+    case 'CYCLE_ARP_COMPOSER': {
+      const idx = COMPOSER_ORDER.indexOf(state.arp.composer);
+      const nextComposer = COMPOSER_ORDER[(idx + 1) % COMPOSER_ORDER.length];
+      return Object.freeze({
+        ...state,
+        version: nextVer,
+        arp: Object.freeze({
+          ...state.arp,
+          composer: nextComposer,
+          active: nextComposer !== 'CONTOUR' ? true : state.arp.active,
+        }),
+        interaction: Object.freeze({
+          ...state.interaction,
+          railMode: nextComposer !== 'CONTOUR' ? 'ARP' : state.interaction.railMode,
+        }),
+      });
+    }
 
     case 'SET_ARP_PARAMS':
       return Object.freeze({

@@ -1,4 +1,5 @@
 import React, { useEffect, useRef } from 'react';
+import { COMPOSER_PROFILES } from '../../engine/arpEngine';
 import { getGlyphMeta } from '../../engine/contourTable';
 import type { CameraPreset, InessaSnapshot } from '../../types/state';
 
@@ -434,6 +435,11 @@ export const Corridor3D: React.FC<Corridor3DProps> = ({
     );
     ctx.fillStyle = '#e2e8f0';
     ctx.fillText(`STEP: BAR ${transport.bar}/16 • ${chords.activeRoman}`, w - 12, 42);
+    if (snapshot.arp.active) {
+      const comp = COMPOSER_PROFILES[snapshot.arp.composer];
+      ctx.fillStyle = '#fde68a';
+      ctx.fillText(`ARP: ${comp.label} • ${comp.technique}`, w - 12, 54);
+    }
 
     ctx.restore();
   }, [snapshot, isPopout]);

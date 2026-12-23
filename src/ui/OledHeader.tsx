@@ -1,6 +1,7 @@
 import React from 'react';
 import type { SampleLoadStatus } from '../audio/pianoSynth';
 import type { MidiOutputInfo } from '../audio/webMidiBus';
+import { COMPOSER_PROFILES } from '../engine/arpEngine';
 import { NOTE_NAMES } from '../engine/harmonyLut';
 import type { CameraPreset, InessaCommand, InessaSnapshot } from '../types/state';
 
@@ -124,6 +125,16 @@ export const OledHeader: React.FC<OledHeaderProps> = ({
             ))}
           </div>
         )}
+
+        {/* Composer Arpeggiator Bank (Mozart, Beethoven, Debussy, Wagner, Berlioz) */}
+        <button
+          type="button"
+          className={`oled-pill is-composer ${snapshot.arp.composer !== 'CONTOUR' ? 'is-on' : ''}`}
+          onClick={() => dispatch({ type: 'CYCLE_ARP_COMPOSER' })}
+          title={`Composer Arp: ${COMPOSER_PROFILES[snapshot.arp.composer].label} (${COMPOSER_PROFILES[snapshot.arp.composer].technique}) — Click to cycle Mozart / Beethoven / Debussy / Wagner / Berlioz / Contour`}
+        >
+          {snapshot.arp.composer === 'CONTOUR' ? 'COMPOSER' : snapshot.arp.composer}
+        </button>
 
         {/* Desktop Pop-Out (EXT VIEW) */}
         <button

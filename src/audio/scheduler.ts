@@ -136,6 +136,7 @@ export class UnifiedScheduler {
             const stepIdx = this.arpCounter % 16;
             const proj = evaluateArpStepO1({
               voicingMidi: latest.chords.voicingMidi,
+              composer: latest.arp.composer,
               glyphId: latest.arp.glyphId,
               stepIdx,
               spread: latest.modMatrix.spread.effective,
@@ -143,8 +144,9 @@ export class UnifiedScheduler {
             });
 
             if (proj.midi !== null) {
-              pianoSynth.scheduleNote(proj.midi, arpAudioT, stepDurSec, proj.velocity);
-              webMidiBus.scheduleArpNote(proj.midi, arpMidiT, stepDurSec * 1000, proj.velocity);
+              const effDur = stepDurSec * proj.gateMul;
+              pianoSynth.scheduleNote(proj.midi, arpAudioT, effDur, proj.velocity);
+              webMidiBus.scheduleArpNote(proj.midi, arpMidiT, effDur * 1000, proj.velocity);
             }
 
             inessaStore.dispatch({

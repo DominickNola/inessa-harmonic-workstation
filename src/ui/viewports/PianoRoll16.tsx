@@ -1,5 +1,5 @@
 import React, { useEffect, useRef } from 'react';
-import { projectArpPattern16 } from '../../engine/arpEngine';
+import { COMPOSER_PROFILES, projectArpPattern16 } from '../../engine/arpEngine';
 import { getGlyphMeta } from '../../engine/contourTable';
 import { midiToNoteName } from '../../engine/harmonyLut';
 import type { ArpRate, InessaCommand, InessaSnapshot } from '../../types/state';
@@ -133,6 +133,7 @@ export const PianoRoll16: React.FC<PianoRoll16Props> = ({ snapshot, dispatch }) 
     if (showArpOverlay) {
       const pattern = projectArpPattern16(
         snapshot.chords.voicingMidi,
+        snapshot.arp.composer,
         snapshot.arp.glyphId,
         snapshot.modMatrix.spread.effective,
         snapshot.modMatrix.dissonance.effective
@@ -228,6 +229,18 @@ export const PianoRoll16: React.FC<PianoRoll16Props> = ({ snapshot, dispatch }) 
             onClick={() => dispatch({ type: 'SET_ARP_ACTIVE', active: !snapshot.arp.active })}
           >
             {snapshot.arp.active ? 'ON' : 'OFF'}
+          </button>
+        </div>
+
+        <div className="oled-inline-row">
+          <span className="oled-k">COMP</span>
+          <button
+            type="button"
+            className={`oled-mini-btn ${snapshot.arp.composer !== 'CONTOUR' ? 'is-amber' : ''}`}
+            onClick={() => dispatch({ type: 'CYCLE_ARP_COMPOSER' })}
+            title={COMPOSER_PROFILES[snapshot.arp.composer].technique}
+          >
+            {snapshot.arp.composer}
           </button>
         </div>
 
