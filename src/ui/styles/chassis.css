@@ -581,108 +581,262 @@ body,
   border: 1px solid rgba(148, 163, 184, 0.22);
 }
 
-/* Locked Hardware Transport Strip */
-.hw-transport-strip {
-  display: flex;
+/* ================================================================
+   PRO SSL CONSOLE TRANSPORT & 4-VOICE SATB PATTERN DECK
+   ================================================================ */
+.ssl-console-bar {
+  display: grid;
+  grid-template-columns: auto auto minmax(0, 1fr);
   align-items: center;
-  justify-content: space-between;
   gap: 10px;
-  height: 38px;
-  padding: 0 4px;
+  height: 44px;
+  padding: 4px 8px;
+  border-radius: 8px;
+  background: linear-gradient(180deg, #161920 0%, #101319 100%);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  box-shadow:
+    inset 0 2px 6px rgba(0, 0, 0, 0.78),
+    0 1px 0 rgba(255, 255, 255, 0.06);
   flex-shrink: 0;
 }
 
-.hw-transport-left,
-.hw-transport-right,
-.hw-scrub-group {
+.ssl-section {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
 }
 
-.hw-trans-btn {
-  height: 30px;
-  padding: 0 12px;
+.ssl-vsep {
+  width: 1px;
+  height: 24px;
+  background: linear-gradient(180deg, transparent, rgba(148, 163, 184, 0.25), transparent);
+  margin: 0 2px;
+}
+
+.ssl-key {
+  position: relative;
+  height: 32px;
+  min-width: 34px;
+  padding: 0 9px;
   border-radius: 5px;
-  border: 1px solid #353d4b;
-  background: linear-gradient(180deg, #272c36 0%, #181c23 100%);
+  border: 1px solid #384150;
+  background: linear-gradient(180deg, #2b313d 0%, #1a1e26 60%, #151820 100%);
   color: #cbd5e1;
-  font-family: 'Inter', sans-serif;
-  font-size: 10px;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 10.5px;
   font-weight: 700;
-  letter-spacing: 0.05em;
   cursor: pointer;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 4px;
-  box-shadow: 0 3px 6px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  box-shadow:
+    0 3px 6px rgba(0, 0, 0, 0.55),
+    inset 0 1px 0 rgba(255, 255, 255, 0.14),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.45);
+  transition: all 85ms ease;
 }
 
-.hw-trans-btn.is-play.is-on {
-  border-color: var(--emerald);
-  color: #a7f3d0;
-  background: linear-gradient(180deg, #133b2d 0%, #0b221a 100%);
-  box-shadow: 0 0 12px rgba(16, 185, 129, 0.45);
+.ssl-key:hover {
+  border-color: #55637a;
+  color: #fff;
 }
 
-.hw-trans-btn.is-rec.is-on {
-  border-color: var(--crimson);
-  color: #fecaca;
-  background: linear-gradient(180deg, #4b151c 0%, #2a0b0f 100%);
-  box-shadow: 0 0 12px rgba(239, 68, 68, 0.5);
+.ssl-key:active {
+  transform: translateY(1px);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.65);
 }
 
-.hw-clear-undo {
-  flex-direction: column;
-  gap: 0;
-  padding: 0 10px;
-  line-height: 1.05;
+.ssl-key-led {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: #334155;
+  box-shadow: inset 0 1px 1px rgba(0, 0, 0, 0.8);
 }
 
-.hw-trans-mini {
+.ssl-play.is-lit {
+  border-color: #10b981;
+  color: #d1fae5;
+  background: linear-gradient(180deg, #164835 0%, #0d2a1f 100%);
+  box-shadow: 0 0 12px rgba(16, 185, 129, 0.48), inset 0 1px 0 rgba(167, 243, 208, 0.35);
+}
+
+.ssl-play.is-lit .ssl-key-led {
+  background: #34d399;
+  box-shadow: 0 0 8px #10b981;
+}
+
+.ssl-stop.is-idle .ssl-key-led {
+  background: #f59e0b;
+  box-shadow: 0 0 6px rgba(245, 158, 11, 0.65);
+}
+
+.ssl-rec.is-lit {
+  border-color: #ef4444;
+  color: #fee2e2;
+  background: linear-gradient(180deg, #521820 0%, #2e0d12 100%);
+  box-shadow: 0 0 12px rgba(239, 68, 68, 0.5), inset 0 1px 0 rgba(254, 202, 202, 0.35);
+}
+
+.ssl-rec.is-lit .ssl-key-led {
+  background: #f87171;
+  box-shadow: 0 0 8px #ef4444;
+}
+
+.ssl-mini {
+  min-width: 26px;
+  padding: 0 6px;
+  font-size: 11px;
+}
+
+.ssl-undo {
+  font-size: 9px;
+  letter-spacing: 0.06em;
+  padding: 0 8px;
+}
+
+.ssl-lcd-well {
+  padding: 2px;
+  border-radius: 6px;
+  background: #080b11;
+  border: 1px solid #283244;
+  box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.92);
+}
+
+.ssl-lcd-glass {
   font-family: 'JetBrains Mono', monospace;
-  font-size: 7.5px;
-  color: #7c8da6;
-}
-
-.hw-scrub-btn {
-  width: 34px;
-  padding: 0;
-  font-family: 'JetBrains Mono', monospace;
-  font-size: 12px;
-}
-
-.hw-bar-readout-wrap {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 1px;
-}
-
-.hw-bar-readout-label {
-  font-size: 7.5px;
-  font-weight: 700;
-  letter-spacing: 0.1em;
-  color: #7c8da6;
-}
-
-.hw-bar-lcd {
-  font-family: 'JetBrains Mono', monospace;
-  font-size: 14px;
+  font-size: 13.5px;
   font-weight: 700;
   letter-spacing: 0.08em;
-  padding: 2px 12px;
-  border-radius: 4px;
-  background: #070b12;
-  border: 1px solid #263245;
+  padding: 3px 10px;
   color: #f59e0b;
-  box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.85);
+  text-shadow: 0 0 8px rgba(245, 158, 11, 0.35);
 }
 
-.hw-bar-lcd .lcd-beat,
-.hw-bar-lcd .lcd-sub {
-  color: var(--cyan);
+.ssl-lcd-glass .lcd-beat,
+.ssl-lcd-glass .lcd-sub {
+  color: #38bdf8;
+  text-shadow: 0 0 8px rgba(56, 189, 248, 0.35);
+}
+
+/* 4-Voice SATB Console Pattern Buttons (B · T · A · S) */
+.ssl-satb-deck {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+  width: 100%;
+}
+
+.ssl-satb-key {
+  height: 34px;
+  border-radius: 5px;
+  border: 1px solid #353e4e;
+  background: linear-gradient(180deg, #242934 0%, #161a22 100%);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 2px 5px 3px;
+  box-shadow:
+    0 3px 6px rgba(0, 0, 0, 0.5),
+    inset 0 1px 0 rgba(255, 255, 255, 0.1);
+  transition: all 90ms ease;
+  overflow: hidden;
+}
+
+.ssl-satb-key.voice-b { border-top: 2px solid #38bdf8; }
+.ssl-satb-key.voice-t { border-top: 2px solid #818cf8; }
+.ssl-satb-key.voice-a { border-top: 2px solid #c084fc; }
+.ssl-satb-key.voice-s { border-top: 2px solid #22d3ee; }
+
+.ssl-satb-key.is-pattern-hot.voice-b { box-shadow: 0 0 10px rgba(56, 189, 248, 0.32), inset 0 0 8px rgba(56, 189, 248, 0.14); }
+.ssl-satb-key.is-pattern-hot.voice-t { box-shadow: 0 0 10px rgba(129, 140, 248, 0.32), inset 0 0 8px rgba(129, 140, 248, 0.14); }
+.ssl-satb-key.is-pattern-hot.voice-a { box-shadow: 0 0 10px rgba(192, 132, 252, 0.32), inset 0 0 8px rgba(192, 132, 252, 0.14); }
+.ssl-satb-key.is-pattern-hot.voice-s {
+  border-top-color: #fbbf24;
+  box-shadow: 0 0 12px rgba(245, 158, 11, 0.38), inset 0 0 8px rgba(245, 158, 11, 0.16);
+}
+
+.ssl-satb-key.is-muted {
+  opacity: 0.45;
+  border-top-color: #475569;
+  box-shadow: none;
+}
+
+.ssl-satb-top {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  line-height: 1;
+}
+
+.ssl-satb-led {
+  width: 7px;
+  height: 7px;
+  padding: 0;
+  border-radius: 50%;
+  border: none;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.ssl-satb-key.voice-b .ssl-satb-led.is-on { background: #38bdf8; box-shadow: 0 0 6px #38bdf8; }
+.ssl-satb-key.voice-t .ssl-satb-led.is-on { background: #818cf8; box-shadow: 0 0 6px #818cf8; }
+.ssl-satb-key.voice-a .ssl-satb-led.is-on { background: #c084fc; box-shadow: 0 0 6px #c084fc; }
+.ssl-satb-key.voice-s .ssl-satb-led.is-on { background: #fbbf24; box-shadow: 0 0 6px #fbbf24; }
+.ssl-satb-led.is-off { background: #334155; }
+
+.ssl-satb-code {
+  font-family: 'Inter', sans-serif;
+  font-size: 8.5px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: #94a3b8;
+}
+
+.ssl-sub-badge {
+  margin-left: auto;
+  border: 1px solid #334155;
+  background: #10151f;
+  color: #7c8da6;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 7px;
+  font-weight: 700;
+  padding: 0 4px;
+  border-radius: 3px;
+  cursor: pointer;
+  line-height: 1.3;
+}
+
+.ssl-sub-badge.is-on {
+  border-color: #818cf8;
+  background: rgba(99, 102, 241, 0.32);
+  color: #eef2ff;
+  box-shadow: 0 0 6px rgba(129, 140, 248, 0.45);
+}
+
+.ssl-satb-pattern-btn {
+  border: none;
+  background: transparent;
+  padding: 0;
+  text-align: left;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: #f1f5f9;
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ssl-satb-key.is-pattern-hot.voice-s .ssl-satb-pattern-btn {
+  color: #fde68a;
+}
+
+.ssl-satb-pattern-btn:hover {
+  color: #ffffff;
 }
 
 /* ================================================================

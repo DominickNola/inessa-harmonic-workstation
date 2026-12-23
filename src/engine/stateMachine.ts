@@ -12,6 +12,12 @@ import { COMPOSER_ORDER } from './arpEngine';
 import { computeEffectiveMod, sampleContour } from './contourTable';
 import { NOTE_NAMES, lookupTransitionEdge } from './harmonyLut';
 import { REPERTOIRE_ORDER, REPERTOIRE_PRESETS, buildRepertoireBars } from './repertoirePresets';
+import {
+  ALTO_PATTERN_ORDER,
+  BASS_PATTERN_ORDER,
+  SOPRANO_PATTERN_ORDER,
+  TENOR_PATTERN_ORDER,
+} from './satbRhythms';
 import { buildBarSlot, selectNextDegreeO1 } from './voiceLeading';
 
 const MAX_HISTORY = 64;
@@ -191,6 +197,12 @@ export function createInitialSnapshot(): InessaSnapshot {
       gate: 0.65,
       swing: 0.12,
       lastNoteMidi: null,
+    }),
+    satbPatterns: Object.freeze({
+      bass: 'PEDAL',
+      tenor: 'SUSTAIN',
+      alto: 'SUSTAIN',
+      soprano: 'HOLD',
     }),
     modMatrix: Object.freeze({
       dissonance: dissonanceSlot,
@@ -621,19 +633,106 @@ export function reduceSnapshot(state: InessaSnapshot, cmd: InessaCommand): Iness
       });
     }
 
+    case 'CYCLE_SATB_PATTERN': {
+      const p = state.satbPatterns;
+      if (cmd.voice === 'bass') {
+        const next = BASS_PATTERN_ORDER[(BASS_PATTERN_ORDER.indexOf(p.bass) + 1) % BASS_PATTERN_ORDER.length];
+        return Object.freeze({
+          ...state,
+          version: nextVer,
+          satbPatterns: Object.freeze({ ...p, bass: next }),
+        });
+      }
+      if (cmd.voice === 'tenor') {
+        const next = TENOR_PATTERN_ORDER[(TENOR_PATTERN_ORDER.indexOf(p.tenor) + 1) % TENOR_PATTERN_ORDER.length];
+        return Object.freeze({
+          ...state,
+          version: nextVer,
+          satbPatterns: Object.freeze({ ...p, tenor: next }),
+        });
+      }
+      if (cmd.voice === 'alto') {
+        const next = ALTO_PATTERN_ORDER[(ALTO_PATTERN_ORDER.indexOf(p.alto) + 1) % ALTO_PATTERN_ORDER.length];
+        return Object.freeze({
+          ...state,
+          version: nextVer,
+          satbPatterns: Object.freeze({ ...p, alto: next }),
+        });
+      }
+      // Soprano unifies HOLD, CONTOUR, 5 Historical Composers, and OFF
+      const nextSop = SOPRANO_PATTERN_ORDER[(SOPRANO_PATTERN_ORDER.indexOf(p.soprano) + 1) % SOPRANO_PATTERN_ORDER.length];
+      const isArpMode = nextSop !== 'HOLD' && nextSop !== 'OFF';
+      return Object.freeze({
+        ...state,
+        version: nextVer,
+        satbPatterns: Object.freeze({ ...p, soprano: nextSop }),
+        arp: Object.freeze({
+          ...state.arp,
+          active: isArpMode,
+          composer: isArpMode ? nextSop : state.arp.composer,
+        }),
+        interaction: Object.freeze({
+          ...state.interaction,
+          railMode: isArpMode ? 'ARP' : 'CHORDS',
+        }),
+      });
+    }
+
+    case 'TOGGLE_SATB_MUTE': {
+      const p = state.satbPatterns;
+      if (cmd.voice === 'bass') {
+        return Object.freeze({
+          ...state,
+          version: nextVer,
+          satbPatterns: Object.freeze({ ...p, bass: p.bass === 'OFF' ? 'PEDAL' : 'OFF' }),
+        });
+      }
+      if (cmd.voice === 'tenor') {
+        return Object.freeze({
+          ...state,
+          version: nextVer,
+          satbPatterns: Object.freeze({ ...p, tenor: p.tenor === 'OFF' ? 'SUSTAIN' : 'OFF' }),
+        });
+      }
+      if (cmd.voice === 'alto') {
+        return Object.freeze({
+          ...state,
+          version: nextVer,
+          satbPatterns: Object.freeze({ ...p, alto: p.alto === 'OFF' ? 'SUSTAIN' : 'OFF' }),
+        });
+      }
+      const nextSop = p.soprano === 'OFF' ? 'HOLD' : 'OFF';
+      return Object.freeze({
+        ...state,
+        version: nextVer,
+        satbPatterns: Object.freeze({ ...p, soprano: nextSop }),
+        arp: Object.freeze({ ...state.arp, active: false }),
+      });
+    }
+
     case 'SET_ARP_ACTIVE':
       return Object.freeze({
         ...state,
         version: nextVer,
         arp: Object.freeze({ ...state.arp, active: cmd.active }),
+        satbPatterns: Object.freeze({
+          ...state.satbPatterns,
+          soprano: cmd.active ? state.arp.composer : 'HOLD',
+        }),
       });
 
-    case 'TOGGLE_ARP_ACTIVE':
+    case 'TOGGLE_ARP_ACTIVE': {
+      const nextActive = !state.arp.active;
       return Object.freeze({
         ...state,
         version: nextVer,
-        arp: Object.freeze({ ...state.arp, active: !state.arp.active }),
+        arp: Object.freeze({ ...state.arp, active: nextActive }),
+        satbPatterns: Object.freeze({
+          ...state.satbPatterns,
+          soprano: nextActive ? state.arp.composer : 'HOLD',
+        }),
       });
+    }
 
     case 'SET_ARP_COMPOSER':
       return Object.freeze({
@@ -644,6 +743,10 @@ export function reduceSnapshot(state: InessaSnapshot, cmd: InessaCommand): Iness
           composer: cmd.composer,
           active: cmd.composer !== 'CONTOUR' ? true : state.arp.active,
         }),
+        satbPatterns: Object.freeze({
+          ...state.satbPatterns,
+          soprano: cmd.composer !== 'CONTOUR' ? cmd.composer : state.arp.active ? 'CONTOUR' : 'HOLD',
+        }),
         interaction: Object.freeze({
           ...state.interaction,
           railMode: cmd.composer !== 'CONTOUR' ? 'ARP' : state.interaction.railMode,
@@ -653,17 +756,22 @@ export function reduceSnapshot(state: InessaSnapshot, cmd: InessaCommand): Iness
     case 'CYCLE_ARP_COMPOSER': {
       const idx = COMPOSER_ORDER.indexOf(state.arp.composer);
       const nextComposer = COMPOSER_ORDER[(idx + 1) % COMPOSER_ORDER.length];
+      const nextActive = nextComposer !== 'CONTOUR';
       return Object.freeze({
         ...state,
         version: nextVer,
         arp: Object.freeze({
           ...state.arp,
           composer: nextComposer,
-          active: nextComposer !== 'CONTOUR' ? true : false,
+          active: nextActive,
+        }),
+        satbPatterns: Object.freeze({
+          ...state.satbPatterns,
+          soprano: nextActive ? nextComposer : 'HOLD',
         }),
         interaction: Object.freeze({
           ...state.interaction,
-          railMode: nextComposer !== 'CONTOUR' ? 'ARP' : 'CHORDS',
+          railMode: nextActive ? 'ARP' : 'CHORDS',
         }),
       });
     }
@@ -730,6 +838,12 @@ export function reduceSnapshot(state: InessaSnapshot, cmd: InessaCommand): Iness
           active: preset.arpActive,
           composer: preset.arpComposer,
           stepIdx: 0,
+        }),
+        satbPatterns: Object.freeze({
+          bass: 'PEDAL',
+          tenor: 'SUSTAIN',
+          alto: 'SUSTAIN',
+          soprano: preset.arpActive ? preset.arpComposer : 'HOLD',
         }),
         modMatrix: Object.freeze({
           ...state.modMatrix,

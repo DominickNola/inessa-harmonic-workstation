@@ -32,6 +32,18 @@ export type ArpRate = '1/8' | '1/16' | '1/32';
 export type ComposerArpStyle = 'CONTOUR' | 'MOZART' | 'BEETHOVEN' | 'DEBUSSY' | 'WAGNER' | 'BERLIOZ';
 export type RepertoireId = 'INESSA' | 'BACH' | 'BEETHOVEN' | 'TRISTAN' | 'ARABESQUE' | 'VOILES';
 export type DoubleBassMode = 'OFF' | '8VB' | 'ARCO';
+export type BassPattern = 'PEDAL' | 'OCTAVE' | 'HABANERA' | 'OSTINATO' | 'WALK' | 'OFF';
+export type TenorPattern = 'SUSTAIN' | 'STRIDE' | 'PULSE' | 'ALBERTI' | 'OFF';
+export type AltoPattern = 'SUSTAIN' | 'OFFBEAT' | 'COUNTER' | 'TREMOLO' | 'OFF';
+export type SopranoPattern = 'HOLD' | 'CONTOUR' | 'MOZART' | 'BEETHOVEN' | 'DEBUSSY' | 'WAGNER' | 'BERLIOZ' | 'OFF';
+export type SatbVoiceKey = 'bass' | 'tenor' | 'alto' | 'soprano';
+
+export interface SatbPatterns {
+  readonly bass: BassPattern;
+  readonly tenor: TenorPattern;
+  readonly alto: AltoPattern;
+  readonly soprano: SopranoPattern;
+}
 export type ViewportMode = 'roll' | 'corridor';
 export type CameraPreset = 1 | 2 | 3;
 
@@ -104,6 +116,7 @@ export interface InessaSnapshot {
     readonly swing: number;              // 0.0..0.45
     readonly lastNoteMidi: number | null;
   };
+  readonly satbPatterns: SatbPatterns;
   readonly modMatrix: {
     readonly dissonance: ModSlot;
     readonly spread: ModSlot;
@@ -170,6 +183,8 @@ export type InessaCommand =
   | { type: 'SET_CHORDS_ACTIVE'; active: boolean }
   | { type: 'TOGGLE_CHORDS_ACTIVE' }
   | { type: 'CYCLE_DOUBLE_BASS' }
+  | { type: 'CYCLE_SATB_PATTERN'; voice: SatbVoiceKey }
+  | { type: 'TOGGLE_SATB_MUTE'; voice: SatbVoiceKey }
   | { type: 'SET_ARP_ACTIVE'; active: boolean }
   | { type: 'TOGGLE_ARP_ACTIVE' }
   | { type: 'SET_ARP_COMPOSER'; composer: ComposerArpStyle }

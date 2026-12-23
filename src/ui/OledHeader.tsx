@@ -1,7 +1,6 @@
 import React from 'react';
 import type { SampleLoadStatus } from '../audio/pianoSynth';
 import type { MidiOutputInfo } from '../audio/webMidiBus';
-import { COMPOSER_PROFILES } from '../engine/arpEngine';
 import { NOTE_NAMES } from '../engine/harmonyLut';
 import { REPERTOIRE_PRESETS } from '../engine/repertoirePresets';
 import type { CameraPreset, InessaCommand, InessaSnapshot } from '../types/state';
@@ -141,16 +140,6 @@ export const OledHeader: React.FC<OledHeaderProps> = ({
             : snapshot.interaction.activeRepertoire}
         </button>
 
-        {/* Composer Arpeggiator Bank (Mozart, Beethoven, Debussy, Wagner, Berlioz) */}
-        <button
-          type="button"
-          className={`oled-pill is-composer ${snapshot.arp.composer !== 'CONTOUR' ? 'is-on' : ''}`}
-          onClick={() => dispatch({ type: 'CYCLE_ARP_COMPOSER' })}
-          title={`Composer Arp: ${COMPOSER_PROFILES[snapshot.arp.composer].label} (${COMPOSER_PROFILES[snapshot.arp.composer].technique}) — Click to cycle Mozart / Beethoven / Debussy / Wagner / Berlioz / Contour`}
-        >
-          {snapshot.arp.composer === 'CONTOUR' ? 'COMPOSER' : snapshot.arp.composer}
-        </button>
-
         {/* Desktop Pop-Out (EXT VIEW) */}
         <button
           type="button"
@@ -187,20 +176,6 @@ export const OledHeader: React.FC<OledHeaderProps> = ({
               : audio.tone === 'grand'
                 ? 'SALAMANDER'
                 : 'FELT'}
-        </button>
-
-        {/* Double Bass Mode (OFF -> 8VB Piano Octave Doubling -> ARCO Orchestral Contrabass) */}
-        <button
-          type="button"
-          className={`oled-pill is-dblbass ${snapshot.chords.doubleBass !== 'OFF' ? 'is-on' : ''}`}
-          onClick={() => dispatch({ type: 'CYCLE_DOUBLE_BASS' })}
-          title="Double Bass: Click to cycle OFF -> 8VB (Piano Left-Hand Octave Doubling) -> ARCO (Orchestral Bowed Contrabass Sub-Layer)"
-        >
-          {snapshot.chords.doubleBass === 'OFF'
-            ? 'BASS'
-            : snapshot.chords.doubleBass === '8VB'
-              ? 'BASS 8vb'
-              : 'ARCO BASS'}
         </button>
 
         {/* WebMIDI Out quick cycle */}

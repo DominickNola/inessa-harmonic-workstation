@@ -1,4 +1,5 @@
 import { evaluateArpStepO1 } from '../engine/arpEngine';
+import { evaluateSatbSubdivO1 } from '../engine/satbRhythms';
 import { inessaStore } from '../engine/stateMachine';
 import { pianoSynth } from './pianoSynth';
 import { webMidiBus } from './webMidiBus';
@@ -124,33 +125,9 @@ export class UnifiedScheduler {
       const deltaMs = (eventAudioTime - nowAudio) * 1000;
       const eventMidiTimeMs = nowPerf + deltaMs;
 
-      // 1. Bar boundary -> advance independent CHORDS/MOD clocks & fire chord / double bass
+      // 1. Advance independent CHORDS/MOD clocks on bar boundary (or subtick clock inside bar)
       if (subdivInBar === 0) {
-        const updated = inessaStore.dispatch({ type: 'STEP_CLOCK_BAR', barIdx });
-        const barSlot = updated.chords.bars[barIdx];
-        const durRatio = Math.max(0.18, updated.modMatrix.duration.effective);
-        const chordDurSec = sixteenthSec * 16 * durRatio;
-        const { pianoVoicing, subBassNote } = this.expandWithDoubleBass(
-          barSlot.voicingMidi,
-          updated.chords.doubleBass
-        );
-
-        if (updated.chords.active) {
-          pianoSynth.scheduleChord(pianoVoicing, eventAudioTime, chordDurSec, 90);
-          const midiNotes =
-            subBassNote !== null && !pianoVoicing.includes(subBassNote)
-              ? [subBassNote, ...pianoVoicing]
-              : pianoVoicing;
-          webMidiBus.scheduleChord(midiNotes, eventMidiTimeMs, chordDurSec * 1000, 90);
-        } else if (updated.chords.doubleBass === '8VB' && subBassNote !== null) {
-          // Even with block chords muted, 8VB anchors a clean solo bass pedal under solo Arps!
-          pianoSynth.scheduleNote(subBassNote, eventAudioTime, chordDurSec * 1.1, 96);
-          webMidiBus.scheduleChord([subBassNote], eventMidiTimeMs, chordDurSec * 1000, 96);
-        }
-
-        if (updated.chords.doubleBass === 'ARCO' && subBassNote !== null) {
-          pianoSynth.scheduleArcoContrabass(subBassNote, eventAudioTime, chordDurSec * 1.18, 94);
-        }
+        inessaStore.dispatch({ type: 'STEP_CLOCK_BAR', barIdx });
       } else {
         inessaStore.dispatch({
           type: 'STEP_CLOCK_SUBTICK',
@@ -158,6 +135,48 @@ export class UnifiedScheduler {
           beat,
           subTick,
         });
+      }
+
+      // 2. O(1) 4-Voice SATB Register Polyrhythms (Bass, Tenor, Alto, Soprano Hold)
+      const updated = inessaStore.getSnapshot();
+      if (updated.chords.active) {
+        const barSlot = updated.chords.bars[barIdx];
+        const nextBarSlot = updated.chords.bars[(barIdx + 1) % 16];
+        const nextBarBassMidi = nextBarSlot.voicingMidi[0] ?? barSlot.voicingMidi[0] ?? 48;
+
+        const satbEvents = evaluateSatbSubdivO1({
+          subdiv: subdivInBar,
+          voicingMidi: barSlot.voicingMidi,
+          nextBarBassMidi,
+          bassPattern: updated.satbPatterns.bass,
+          tenorPattern: updated.satbPatterns.tenor,
+          altoPattern: updated.satbPatterns.alto,
+          sopranoPattern: updated.satbPatterns.soprano,
+          doubleBass: updated.chords.doubleBass,
+          durationRatio: updated.modMatrix.duration.effective,
+        });
+
+        for (let eIdx = 0; eIdx < satbEvents.length; eIdx++) {
+          const ev = satbEvents[eIdx];
+          const durSec = Math.max(0.08, ev.durSixteenths * sixteenthSec);
+          // Subtle voice micro-roll on bar downbeat so voices breathe like a real pianist
+          const voiceOffsetSec = subdivInBar === 0 ? (ev.midiChannel - 1) * 0.004 : 0;
+          const vAudioT = eventAudioTime + voiceOffsetSec;
+          const vMidiT = eventMidiTimeMs + voiceOffsetSec * 1000;
+
+          if (ev.notes.length === 1) {
+            pianoSynth.scheduleNote(ev.notes[0], vAudioT, durSec, ev.velocity);
+          } else {
+            pianoSynth.scheduleChord(ev.notes, vAudioT, durSec, ev.velocity);
+          }
+
+          if (ev.triggerArco && ev.notes.length > 0) {
+            const arcoNote = ev.notes[0] - 12 >= 24 ? ev.notes[0] - 12 : ev.notes[0];
+            pianoSynth.scheduleArcoContrabass(arcoNote, vAudioT, durSec * 1.12, ev.velocity);
+          }
+
+          webMidiBus.scheduleVoiceNotes(ev.midiChannel, ev.notes, vMidiT, durSec * 1000, ev.velocity);
+        }
       }
 
       // 2. Independent ARP clock firing on 1/8, 1/16, or 1/32 rate
