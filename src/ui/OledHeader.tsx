@@ -1,0 +1,190 @@
+import React from 'react';
+import type { SampleLoadStatus } from '../audio/pianoSynth';
+import type { MidiOutputInfo } from '../audio/webMidiBus';
+import { NOTE_NAMES } from '../engine/harmonyLut';
+import type { CameraPreset, InessaCommand, InessaSnapshot } from '../types/state';
+
+interface OledHeaderProps {
+  snapshot: InessaSnapshot;
+  midiOutputs: readonly MidiOutputInfo[];
+  pianoStatus: SampleLoadStatus;
+  onRefreshMidi: () => void;
+  onExportMidi: () => void;
+  onToggleExtView: () => void;
+  dispatch: (cmd: InessaCommand) => void;
+}
+
+export const OledHeader: React.FC<OledHeaderProps> = ({
+  snapshot,
+  midiOutputs,
+  pianoStatus,
+  onRefreshMidi,
+  onExportMidi,
+  onToggleExtView,
+  dispatch,
+}) => {
+  const { key, transport, corridorView, midi, audio } = snapshot;
+
+  const cycleTonic = () => {
+    dispatch({ type: 'SET_KEY', tonicPc: (key.tonicPc + 1) % 12 });
+  };
+
+  const toggleMode = () => {
+    dispatch({ type: 'SET_KEY', mode: key.mode === 'minor' ? 'major' : 'minor' });
+  };
+
+  const cycleMidiOut = () => {
+    if (midiOutputs.length === 0) {
+      onRefreshMidi();
+      return;
+    }
+    if (!midi.enabled) {
+      dispatch({
+        type: 'SET_MIDI_CONFIG',
+        enabled: true,
+        outputId: midiOutputs[0].id,
+        outputName: midiOutputs[0].name,
+      });
+      return;
+    }
+    const curIdx = midiOutputs.findIndex((o) => o.id === midi.outputId);
+    if (curIdx === midiOutputs.length - 1) {
+      dispatch({ type: 'SET_MIDI_CONFIG', enabled: false, outputId: null, outputName: 'MIDI OFF' });
+    } else {
+      const next = midiOutputs[(curIdx + 1) % midiOutputs.length];
+      dispatch({ type: 'SET_MIDI_CONFIG', enabled: true, outputId: next.id, outputName: next.name });
+    }
+  };
+
+  return (
+    <header className="oled-header">
+      <div className="oled-brand">
+        <span className="oled-title">INESSA</span>
+        <span className="oled-pipe">|</span>
+        <span className="oled-subtitle">HARMONIC WORKSTATION</span>
+        <span className="oled-dot">•</span>
+        <span className="oled-view-tag">
+          {corridorView.viewportMode === 'corridor'
+            ? '3D HARMONIC CORRIDOR VIEW'
+            : snapshot.arp.active && snapshot.interaction.railMode === 'ARP'
+              ? 'ARP PATTERN MODE'
+              : '16-BAR PIANO ROLL'}
+        </span>
+      </div>
+
+      <div className="oled-controls">
+        {/* Direct Key & Mode pills (zero nested menus) */}
+        <button
+          type="button"
+          className="oled-pill"
+          onClick={cycleTonic}
+          title="Click to cycle Key Tonic"
+        >
+          KEY: {NOTE_NAMES[key.tonicPc]}
+        </button>
+        <button
+          type="button"
+          className="oled-pill"
+          onClick={toggleMode}
+          title="Toggle Minor / Major"
+        >
+          {key.mode.toUpperCase()}
+        </button>
+
+        {/* Viewport mode toggle */}
+        <div className="oled-seg">
+          <button
+            type="button"
+            className={`oled-seg-btn ${corridorView.viewportMode === 'roll' ? 'is-on' : ''}`}
+            onClick={() => dispatch({ type: 'SET_VIEWPORT_MODE', mode: 'roll' })}
+          >
+            16-BAR ROLL
+          </button>
+          <button
+            type="button"
+            className={`oled-seg-btn ${corridorView.viewportMode === 'corridor' ? 'is-on' : ''}`}
+            onClick={() => dispatch({ type: 'SET_VIEWPORT_MODE', mode: 'corridor' })}
+          >
+            3D CORRIDOR
+          </button>
+        </div>
+
+        {/* 3 Lightweight Camera Presets when in 3D Corridor */}
+        {corridorView.viewportMode === 'corridor' && (
+          <div className="oled-seg" title="3D Corridor Camera Presets (1: Tunnel, 2: Iso Orbit, 3: Chase)">
+            {([1, 2, 3] as CameraPreset[]).map((p) => (
+              <button
+                key={p}
+                type="button"
+                className={`oled-seg-btn is-cam ${corridorView.cameraPreset === p ? 'is-on-amber' : ''}`}
+                onClick={() => dispatch({ type: 'SET_CAMERA_PRESET', preset: p })}
+              >
+                C{p}
+              </button>
+            ))}
+          </div>
+        )}
+
+        {/* Desktop Pop-Out (EXT VIEW) */}
+        <button
+          type="button"
+          className={`oled-pill is-ext ${corridorView.extWindowOpen ? 'is-on' : ''}`}
+          onClick={onToggleExtView}
+          title="Spawn chromeless 60 FPS 3D Corridor pop-out via BroadcastChannel"
+        >
+          EXT VIEW
+        </button>
+
+        {/* Audio Piano Mode (Salamander Grand -> Studio Felt -> Off) */}
+        <button
+          type="button"
+          className={`oled-pill ${!audio.muted ? 'is-audio-on' : ''}`}
+          onClick={() => {
+            if (audio.muted) {
+              dispatch({ type: 'SET_AUDIO_CONFIG', muted: false, tone: 'grand' });
+            } else if (audio.tone === 'grand') {
+              dispatch({ type: 'SET_AUDIO_CONFIG', muted: false, tone: 'felt' });
+            } else {
+              dispatch({ type: 'SET_AUDIO_CONFIG', muted: true });
+            }
+          }}
+          title={
+            pianoStatus.loaded > 0
+              ? `Salamander Grand (${pianoStatus.loaded}/${pianoStatus.total} zones • 0-crossing trimmed avg -${pianoStatus.avgTrimMs}ms) — Click to cycle GRAND / FELT / OFF`
+              : 'Loading 25-zone Salamander Grand Piano (zero-crossing trimmed)... Click to cycle GRAND / FELT / OFF'
+          }
+        >
+          {audio.muted
+            ? 'PIANO OFF'
+            : !pianoStatus.ready && pianoStatus.loaded > 0
+              ? `SAL ${pianoStatus.loaded}/${pianoStatus.total}`
+              : audio.tone === 'grand'
+                ? 'SALAMANDER'
+                : 'FELT'}
+        </button>
+
+        {/* WebMIDI Out quick cycle */}
+        <button
+          type="button"
+          className={`oled-pill ${midi.enabled ? 'is-midi-on' : ''}`}
+          onClick={cycleMidiOut}
+          title="Connect / Cycle WebMIDI Output (Ch 1 Full + Ch 2-5 SATB + Ch 6 Arp)"
+        >
+          {midi.enabled ? `MIDI: ${midi.outputName.slice(0, 10)}` : 'MIDI'}
+        </button>
+
+        {/* Direct .mid export */}
+        <button
+          type="button"
+          className="oled-pill is-export"
+          onClick={onExportMidi}
+          title="Export 16-Bar 5-Track Standard MIDI File (.mid)"
+        >
+          .MID
+        </button>
+
+        <span className="oled-meta">{transport.bpm} BPM</span>
+      </div>
+    </header>
+  );
+};

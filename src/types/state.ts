@@ -1,0 +1,183 @@
+export type MotionMode = 'CONTRARY' | 'OBLIQUE' | 'PARALLEL' | 'SIMILAR';
+export type AutoFreeMode = 'AUTO' | 'FREE';
+export type WedgeExchMode = 'OFF' | 'WEDGE' | 'EXCH';
+export type LatchPrevMode = 'OFF' | 'LATCH' | 'PREV';
+
+export type ModDestination =
+  | 'chords'
+  | 'arp'
+  | 'dissonance'
+  | 'spread'
+  | 'cadence'
+  | 'duration';
+
+export type KnobDestination = 'dissonance' | 'spread' | 'cadence' | 'duration';
+
+export type ChordModifier =
+  | 'R'
+  | '1st'
+  | '2nd'
+  | '7th'
+  | '9th'
+  | '11th'
+  | '13th'
+  | 'alt'
+  | 'diss';
+
+export type InversionModifier = 'R' | '1st' | '2nd';
+export type ExtensionModifier = '7th' | '9th' | '11th' | '13th' | 'alt' | 'diss';
+
+export type RegisterRow = 'C4' | 'C3' | 'C2';
+export type ArpRate = '1/8' | '1/16' | '1/32';
+export type ViewportMode = 'roll' | 'corridor';
+export type CameraPreset = 1 | 2 | 3;
+
+export interface ModSlot {
+  readonly base: number;           // 0.0 - 1.0 base rotary value
+  readonly glyphId: number | null; // 1..16 or null
+  readonly rateDiv: number;        // Independent clock divisor (0.25, 0.5, 1, 2, 4)
+  readonly stepIdx: number;        // Independent step index 0..15
+  readonly effective: number;      // Precomputed O(1) effective value 0.0 - 1.0
+}
+
+export interface BarSlot {
+  readonly barIdx: number;               // 0..15
+  readonly degreeIdx: number;            // 0..7 (i, ii, iii, IV, V7, vi, vii°7, i')
+  readonly roman: string;                // Display label
+  readonly functionTag: 'TONIC' | 'PREDOMINANT' | 'MEDIANT' | 'DOMINANT' | 'SUBMEDIANT' | 'LEADING';
+  readonly registerRow: RegisterRow;
+  readonly inversion: InversionModifier;
+  readonly extensions: readonly ExtensionModifier[];
+  readonly voicingMidi: readonly number[]; // Sorted low->high MIDI notes (B, T, A, S [+ ext])
+  readonly regTarget: number;            // 0.0 - 1.0 elevation for 3D corridor slice
+  readonly disTarget: number;            // 0.0 - 1.0 corridor wall width/roughness
+  readonly icv: string;                  // Precomputed Interval Class Vector e.g. "<001110>"
+  readonly tension: number;              // 0..6 deterministic tension score
+  readonly auditText: string;            // Deterministic textbook explanation
+  readonly parallelClean: boolean;       // O(1) parallel 5th/8ve status
+  readonly overrideUsed: boolean;        // True if non-strict transition or diss override used
+}
+
+export interface InessaSnapshot {
+  readonly version: number;
+  readonly key: {
+    readonly tonicPc: number;            // 0..11 (0 = C)
+    readonly tonicName: string;          // e.g. "C"
+    readonly mode: 'minor' | 'major';
+    readonly minorVariant: 'harmonic' | 'natural';
+  };
+  readonly transport: {
+    readonly playing: boolean;
+    readonly recording: boolean;
+    readonly bpm: number;                // 40..220
+    readonly ppmFine: number;            // -1.0..+1.0 fine tempo trim (approx +/- 4 BPM)
+    readonly bar: number;                // 1..16
+    readonly beat: number;               // 1..4
+    readonly subTick: number;            // 0..99
+    readonly step: number;               // 0..15
+    readonly lookaheadK: number;         // 16 desktop / 8 compact
+  };
+  readonly chords: {
+    readonly glyphId: number;            // 1..16
+    readonly stepIdx: number;            // Independent CHORDS clock index 0..15
+    readonly rateDiv: number;
+    readonly activeDegreeIdx: number;    // 0..7
+    readonly activeRegister: RegisterRow;
+    readonly activeRoman: string;
+    readonly voicingMidi: readonly number[];
+    readonly regTarget: number;
+    readonly disTarget: number;
+    readonly bars: readonly BarSlot[];   // Fixed 16-bar phrase ring
+  };
+  readonly arp: {
+    readonly active: boolean;
+    readonly glyphId: number;            // 1..16
+    readonly stepIdx: number;            // Independent ARP clock index 0..15
+    readonly rate: ArpRate;
+    readonly gate: number;               // 0.1..1.0
+    readonly swing: number;              // 0.0..0.45
+    readonly lastNoteMidi: number | null;
+  };
+  readonly modMatrix: {
+    readonly dissonance: ModSlot;
+    readonly spread: ModSlot;
+    readonly cadence: ModSlot;
+    readonly duration: ModSlot;
+  };
+  readonly voiceLeading: {
+    readonly motion: MotionMode;
+    readonly autoFree: AutoFreeMode;
+    readonly wedgeExch: WedgeExchMode;
+    readonly latchPrev: LatchPrevMode;
+    readonly override: boolean;
+  };
+  readonly corridorView: {
+    readonly viewportMode: ViewportMode;
+    readonly cameraPreset: CameraPreset;
+    readonly orbitYaw: number;           // Radians
+    readonly orbitPitch: number;         // Radians
+    readonly extWindowOpen: boolean;
+  };
+  readonly interaction: {
+    readonly railMode: 'CHORDS' | 'ARP';
+    readonly armedDestination: ModDestination | null;
+    readonly writeCursorBar: number;     // 0..15
+    readonly lastTriggerBar: number;     // 0..15
+  };
+  readonly midi: {
+    readonly enabled: boolean;
+    readonly outputId: string | null;
+    readonly outputName: string;
+    readonly multiChannel: boolean;      // Ch 1 Full, Ch 2-5 SATB, Ch 6 Arp
+    readonly offsetMs: number;           // Per-port hardware compensation ms
+  };
+  readonly audio: {
+    readonly primed: boolean;
+    readonly muted: boolean;
+    readonly volume: number;             // 0..1
+    readonly tone: 'grand' | 'felt';
+  };
+}
+
+export type InessaCommand =
+  | { type: 'PLAY' }
+  | { type: 'STOP' }
+  | { type: 'TOGGLE_REC' }
+  | { type: 'SET_BPM'; bpm: number }
+  | { type: 'NUDGE_BPM'; delta: number }
+  | { type: 'SET_PPM_FINE'; value: number }
+  | { type: 'SCRUB_BAR'; delta: -1 | 1 }
+  | { type: 'SET_WRITE_CURSOR'; barIdx: number }
+  | { type: 'SET_KEY'; tonicPc?: number; mode?: 'minor' | 'major'; minorVariant?: 'harmonic' | 'natural' }
+  | { type: 'SET_MOTION'; motion: MotionMode }
+  | { type: 'CYCLE_AUTO_FREE' }
+  | { type: 'CYCLE_WEDGE_EXCH' }
+  | { type: 'CYCLE_LATCH_PREV' }
+  | { type: 'TOGGLE_OVERRIDE' }
+  | { type: 'SET_MOD_BASE'; dest: KnobDestination; value: number }
+  | { type: 'SET_MOD_RATE'; dest: KnobDestination | 'chords'; rateDiv: number }
+  | { type: 'ARM_MOD_DEST'; dest: ModDestination | null }
+  | { type: 'ASSIGN_MOD_GLYPH'; dest: ModDestination; glyphId: number | null }
+  | { type: 'SET_RAIL_MODE'; mode: 'CHORDS' | 'ARP' }
+  | { type: 'SET_ARP_ACTIVE'; active: boolean }
+  | { type: 'SET_ARP_PARAMS'; rate?: ArpRate; gate?: number; swing?: number }
+  | {
+      type: 'TRIGGER_PAD';
+      degreeIdx: number;
+      registerRow: RegisterRow;
+      inversion?: InversionModifier;
+      toggleExtension?: ExtensionModifier;
+      writeToBar?: boolean;
+    }
+  | { type: 'TOGGLE_CELL_MODIFIER'; degreeIdx: number; registerRow: RegisterRow; modifier: ChordModifier }
+  | { type: 'STEP_CLOCK_BAR'; barIdx: number }
+  | { type: 'STEP_CLOCK_SUBTICK'; bar: number; beat: number; subTick: number }
+  | { type: 'STEP_ARP_TICK'; stepIdx: number; noteMidi: number | null }
+  | { type: 'SET_VIEWPORT_MODE'; mode: ViewportMode }
+  | { type: 'SET_CAMERA_PRESET'; preset: CameraPreset }
+  | { type: 'SET_ORBIT'; yaw: number; pitch: number }
+  | { type: 'SET_EXT_WINDOW_OPEN'; open: boolean }
+  | { type: 'SET_MIDI_CONFIG'; enabled?: boolean; outputId?: string | null; outputName?: string; multiChannel?: boolean; offsetMs?: number }
+  | { type: 'SET_AUDIO_CONFIG'; primed?: boolean; muted?: boolean; volume?: number; tone?: 'grand' | 'felt' }
+  | { type: 'CLEAR_PHRASE' }
+  | { type: 'UNDO' };
