@@ -85,6 +85,9 @@ export const ChassisShell: React.FC = () => {
     };
 
     window.addEventListener('pointerdown', handleFirstGesture, { passive: true });
+    window.addEventListener('mousedown', handleFirstGesture, { passive: true });
+    window.addEventListener('click', handleFirstGesture, { passive: true });
+    window.addEventListener('touchend', handleFirstGesture, { passive: true });
     window.addEventListener('keydown', handleKeyDown);
 
     return () => {
@@ -92,6 +95,9 @@ export const ChassisShell: React.FC = () => {
       unsubPiano();
       publisher.destroy();
       window.removeEventListener('pointerdown', handleFirstGesture);
+      window.removeEventListener('mousedown', handleFirstGesture);
+      window.removeEventListener('click', handleFirstGesture);
+      window.removeEventListener('touchend', handleFirstGesture);
       window.removeEventListener('keydown', handleKeyDown);
     };
   }, []);

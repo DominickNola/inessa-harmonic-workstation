@@ -244,6 +244,7 @@ export class PianoSynth {
 
   /**
    * Synchronously wakes AudioContext on first user gesture so Chord #1 never drops silently.
+   * Handles both 'suspended' (Chrome/Firefox) and 'interrupted' (iOS/macOS Safari) states.
    */
   prime(): AudioContext | null {
     const ctx = this.ensureContext();
@@ -253,8 +254,22 @@ export class PianoSynth {
       this.startPreload();
     }
 
-    if (ctx.state === 'suspended') {
-      void ctx.resume();
+    if (ctx.state !== 'running') {
+      void ctx
+        .resume()
+        .then(() => {
+          this.primed = true;
+          if (this.masterGain && this.ctx) {
+            this.masterGain.gain.setValueAtTime(this.muted ? 0 : this.volume, this.ctx.currentTime);
+            this.applyToneParams();
+          }
+          this.emitStatus();
+        })
+        .catch(() => {
+          // Will retry on next user gesture
+        });
+    } else {
+      this.primed = true;
     }
 
     if (!this.primed) {
@@ -264,7 +279,9 @@ export class PianoSynth {
         src.buffer = silent;
         src.connect(ctx.destination);
         src.start(ctx.currentTime);
-        this.primed = true;
+        if (ctx.state === 'running') {
+          this.primed = true;
+        }
       } catch {
         // Ignore if context is waking
       }

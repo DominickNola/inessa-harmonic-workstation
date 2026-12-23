@@ -114,8 +114,15 @@ export class UnifiedScheduler {
   private tick(): void {
     if (!this.isRunning) return;
     const ctx = pianoSynth.getAudioContext();
+    if (ctx && ctx.state !== 'running') {
+      void ctx.resume();
+    }
     const nowAudio = ctx ? ctx.currentTime : performance.now() / 1000;
     const nowPerf = performance.now();
+    // Guard against stale audio timestamp after tab suspend or async AudioContext wake
+    if (this.nextSubdivAudioTime < nowAudio - 0.25) {
+      this.nextSubdivAudioTime = nowAudio + 0.02;
+    }
 
     while (this.nextSubdivAudioTime < nowAudio + LOOKAHEAD_SEC) {
       const subdivInBar = this.subdivCounter & 15;
