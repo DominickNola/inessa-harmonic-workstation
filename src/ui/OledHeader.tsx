@@ -1,6 +1,7 @@
 import React from 'react';
 import { pianoSynth, type SampleLoadStatus } from '../audio/pianoSynth';
 import type { MidiOutputInfo } from '../audio/webMidiBus';
+import { COMPOSER_PROFILES } from '../engine/arpEngine';
 import { NOTE_NAMES } from '../engine/harmonyLut';
 import { REPERTOIRE_PRESETS } from '../engine/repertoirePresets';
 import { ORCHESTRATION_COMBOS } from '../engine/satbRhythms';
@@ -173,6 +174,55 @@ export const OledHeader: React.FC<OledHeaderProps> = ({
             </button>
           );
         })()}
+
+        {/* Composer Melody Engine (Ch 7) Toggle + Independent Melody Composer + Motion + 4B/8B/16B Swell */}
+        <div
+          className={`oled-seg is-melody-seg ${snapshot.melody.active ? 'is-melody-on' : ''}`}
+          title={`Composer Melody Engine (Ch 7): ${snapshot.melody.active ? 'ON' : 'OFF'} • Melody Composer: ${snapshot.melody.composer} • Motion: ${snapshot.melody.motion} • Swell: ${snapshot.melody.arcBars}B`}
+        >
+          <button
+            type="button"
+            className={`oled-seg-btn ${snapshot.melody.active ? 'is-on-gold' : ''}`}
+            onClick={() => dispatch({ type: 'TOGGLE_MELODY_ACTIVE' })}
+            title="Toggle O(1) Composer Melody Engine ON/OFF (Ch 7)"
+          >
+            MEL
+          </button>
+          {snapshot.melody.active && (
+            <>
+              <button
+                type="button"
+                className="oled-seg-btn is-on-gold-sub"
+                onClick={() => dispatch({ type: 'CYCLE_MELODY_COMPOSER' })}
+                title={`Independent Melody Composer: ${snapshot.melody.composer} — Click to cycle all 16 composers strictly for Melody (Ch 7) without changing Chords/Arp!`}
+              >
+                {COMPOSER_PROFILES[snapshot.melody.composer].shortLabel}
+              </button>
+              <button
+                type="button"
+                className="oled-seg-btn is-on-gold-sub"
+                onClick={() => dispatch({ type: 'CYCLE_MELODY_MOTION' })}
+                title="Cycle Melody Motion: ARCH -> CONTRARY -> OBLIQUE -> WEAVE -> GLYPH"
+              >
+                {snapshot.melody.motion === 'CONTRARY'
+                  ? 'CNTR'
+                  : snapshot.melody.motion === 'OBLIQUE'
+                    ? 'OBLQ'
+                    : snapshot.melody.motion}
+              </button>
+              <button
+                type="button"
+                className="oled-seg-btn is-on-gold-arc"
+                onClick={() => dispatch({ type: 'CYCLE_MELODY_ARC' })}
+                title={`Melody Phrasing Swell: ${
+                  snapshot.melody.arcBars === 1 ? '1B (Per-Bar Manual pp–ff)' : `${snapshot.melody.arcBars} Bars`
+                } — Click to cycle 1B (Per-Bar) -> 4B (Classical) -> 8B (Romantic) -> 16B (Symphonic)`}
+              >
+                {snapshot.melody.arcBars}B
+              </button>
+            </>
+          )}
+        </div>
 
         {/* Desktop Pop-Out (EXT VIEW) */}
         <button

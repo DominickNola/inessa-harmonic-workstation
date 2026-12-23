@@ -69,6 +69,7 @@ export const GlyphRail: React.FC<GlyphRailProps> = ({ snapshot, dispatch, onJamB
 
   const hasActivePatterns =
     arp.active ||
+    snapshot.melody.active ||
     !chords.active ||
     chords.doubleBass !== 'OFF' ||
     chords.glyphId !== 1 ||
@@ -181,7 +182,9 @@ export const GlyphRail: React.FC<GlyphRailProps> = ({ snapshot, dispatch, onJamB
                   GLYPH ROW (1–16): TOUCH KNOB + GLYPH TO MOD &nbsp;•&nbsp; BOTTOM ROW:{' '}
                   {perfMode === 'BARS'
                     ? 'LIVE BAR HOT-CUES 1–16 (TAP TO JAM CHORDS)'
-                    : '16 COMPOSER ARP ENGINES (1-TAP INSTANT SWITCH)'}
+                    : snapshot.melody.active && railMode === 'CHORDS'
+                      ? '16 COMPOSERS → MELODY CREATOR (Ch 7) • CLICK ARP TO STEER ARP'
+                      : '16 COMPOSERS → ARP ENGINE (Ch 6)'}
                 </span>
               )}
             </div>
@@ -291,21 +294,26 @@ export const GlyphRail: React.FC<GlyphRailProps> = ({ snapshot, dispatch, onJamB
                 })
               : COMPOSER_ORDER.map((compId, idx) => {
                   const profile = COMPOSER_PROFILES[compId];
-                  const isActiveComp = arp.active && arp.composer === compId;
+                  const targetMelody = snapshot.melody.active && railMode === 'CHORDS';
+                  const isActiveComp = targetMelody
+                    ? snapshot.melody.composer === compId
+                    : arp.active && arp.composer === compId;
                   return (
                     <button
                       key={compId}
                       type="button"
                       className={`hw-perf-cap is-comp-mode ${isActiveComp ? 'is-comp-on' : ''}`}
                       onClick={() => {
-                        if (compId === 'CONTOUR') {
+                        if (targetMelody) {
+                          dispatch({ type: 'SET_MELODY_COMPOSER', composer: compId });
+                        } else if (compId === 'CONTOUR') {
                           dispatch({ type: 'SET_ARP_COMPOSER', composer: 'CONTOUR' });
                           if (!arp.active) dispatch({ type: 'SET_ARP_ACTIVE', active: true });
                         } else {
                           dispatch({ type: 'SET_ARP_COMPOSER', composer: compId });
                         }
                       }}
-                      title={`${idx + 1}. ${profile.label} — ${profile.technique}`}
+                      title={`${idx + 1}. ${profile.label} — ${profile.technique} (${targetMelody ? 'Melody Ch 7' : 'Arp Ch 6'})`}
                     >
                       <span className="hw-perf-num">{idx + 1}</span>
                       <span className="hw-perf-sub">{profile.shortLabel}</span>

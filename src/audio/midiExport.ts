@@ -1,3 +1,8 @@
+import {
+  encodeDynamicLevel,
+  projectMelodyBarEvents,
+  scaleVelocityByDynamic,
+} from '../engine/melodyEngine';
 import { durationRatioToSixteenths } from '../engine/satbRhythms';
 import type { InessaSnapshot } from '../types/state';
 
@@ -42,17 +47,22 @@ function encodeTrackName(name: string): number[] {
 
 /**
  * Zero-dependency Standard MIDI File (Format 1, 480 PPQ) exporter.
- * Writes Track 0 (Tempo), Track 1 (Full Harmony), and Tracks 2-5 (Bass, Tenor, Alto, Soprano)
- * directly from the immutable 16-bar InessaSnapshot.
+ * Writes Track 0 (Tempo), Track 1 (Full Harmony), Tracks 2-5 (Bass, Tenor, Alto, Soprano),
+ * and optional Track 6 (Composer Melody on Ch 7) directly from the immutable InessaSnapshot.
  */
 export function buildStandardMidiFile(snapshot: InessaSnapshot): Uint8Array {
   const bpm = Math.max(40, Math.min(220, snapshot.transport.bpm));
   const microPerQuarter = Math.round(60_000_000 / bpm);
   const barTicks = PPQ * 4;
+  const sixteenthTicks = PPQ / 4;
   const gateTicksForBar = (barIdx: number): number => {
     const dur = snapshot.chords.bars[barIdx]?.duration ?? snapshot.modMatrix.duration.base;
     const frac16 = durationRatioToSixteenths(dur) / 16;
     return Math.max(PPQ / 4, Math.round(barTicks * frac16));
+  };
+  const velForBar = (barIdx: number, base = 92): number => {
+    const dyn = snapshot.chords.bars[barIdx]?.dynamic ?? snapshot.voiceLeading.dynamic;
+    return scaleVelocityByDynamic(base, encodeDynamicLevel(dyn));
   };
 
   // Track 0: Tempo & Time Signature Meta Track
@@ -76,11 +86,12 @@ export function buildStandardMidiFile(snapshot: InessaSnapshot): Uint8Array {
       continue;
     }
     const barGateTicks = gateTicksForBar(b);
+    const vel = velForBar(b, 92);
     const subNote =
       snapshot.chords.doubleBass !== 'OFF' && raw[0] - 12 >= 24 ? raw[0] - 12 : null;
     const notes = subNote !== null && !raw.includes(subNote) ? [subNote, ...raw] : raw;
     for (let i = 0; i < notes.length; i++) {
-      fullEvents.push(...writeVarLen(i === 0 ? carryGap : 0), 0x90, notes[i] & 0x7f, 92);
+      fullEvents.push(...writeVarLen(i === 0 ? carryGap : 0), 0x90, notes[i] & 0x7f, vel);
     }
     for (let i = 0; i < notes.length; i++) {
       fullEvents.push(...writeVarLen(i === 0 ? barGateTicks : 0), 0x80, notes[i] & 0x7f, 0);
@@ -102,8 +113,9 @@ export function buildStandardMidiFile(snapshot: InessaSnapshot): Uint8Array {
         continue;
       }
       const barGateTicks = gateTicksForBar(b);
+      const vel = velForBar(b, 92);
       const note = voicing[Math.min(vIdx, voicing.length - 1)] & 0x7f;
-      evs.push(...writeVarLen(gap), 0x90 | ch, note, 92);
+      evs.push(...writeVarLen(gap), 0x90 | ch, note, vel);
       evs.push(...writeVarLen(barGateTicks), 0x80 | ch, note, 0);
       gap = barTicks - barGateTicks;
     }
@@ -112,6 +124,53 @@ export function buildStandardMidiFile(snapshot: InessaSnapshot): Uint8Array {
   });
 
   const allTracks = [metaTrack, fullEvents, ...voiceTracks];
+
+  // Track 6 (optional): Composer Melody Engine on dedicated Ch 7 (status 0x96 / 0x86)
+  if (snapshot.melody.active) {
+    const melRaw: { tick: number; type: 0 | 1; note: number; vel: number }[] = [];
+    const totalBars = snapshot.chords.bars.length;
+    for (let b = 0; b < totalBars; b++) {
+      const cur = snapshot.chords.bars[b];
+      if (cur.voicingMidi.length === 0) continue;
+      const prev = b > 0 ? snapshot.chords.bars[b - 1] : snapshot.chords.bars[totalBars - 1];
+      const next = b + 1 < totalBars ? snapshot.chords.bars[b + 1] : snapshot.chords.bars[0];
+      const melNotes = projectMelodyBarEvents({
+        barIdx: b,
+        curVoicing: cur.voicingMidi,
+        prevVoicing: prev && prev.voicingMidi.length > 0 ? prev.voicingMidi : null,
+        nextVoicing: next && next.voicingMidi.length > 0 ? next.voicingMidi : null,
+        composer: snapshot.melody.composer,
+        motion: snapshot.melody.motion,
+        arcBars: snapshot.melody.arcBars,
+        glyphId: snapshot.chords.glyphId,
+        tonicPc: snapshot.key.tonicPc,
+        mode: snapshot.key.mode,
+        minorVariant: snapshot.key.minorVariant,
+        barDurRatio: cur.duration ?? snapshot.modMatrix.duration.effective,
+        dissonanceEff: cur.dissonance ?? snapshot.modMatrix.dissonance.effective,
+        dynamic: cur.dynamic ?? snapshot.voiceLeading.dynamic,
+      });
+      for (let i = 0; i < melNotes.length; i++) {
+        const mn = melNotes[i];
+        const onTick = b * barTicks + Math.round(mn.startSubdiv * sixteenthTicks);
+        const offTick = onTick + Math.max(30, Math.round(mn.durSixteenths * sixteenthTicks));
+        melRaw.push({ tick: onTick, type: 1, note: mn.midi & 0x7f, vel: mn.velocity & 0x7f });
+        melRaw.push({ tick: offTick, type: 0, note: mn.midi & 0x7f, vel: 0 });
+      }
+    }
+    melRaw.sort((a, b) => (a.tick !== b.tick ? a.tick - b.tick : a.type - b.type));
+    const melEvents: number[] = [...encodeTrackName('Inessa Melody (Ch 7)')];
+    let lastTick = 0;
+    for (let i = 0; i < melRaw.length; i++) {
+      const ev = melRaw[i];
+      const delta = Math.max(0, ev.tick - lastTick);
+      lastTick = ev.tick;
+      melEvents.push(...writeVarLen(delta), (ev.type === 1 ? 0x96 : 0x86), ev.note, ev.vel);
+    }
+    melEvents.push(0x00, 0xff, 0x2f, 0x00);
+    allTracks.push(melEvents);
+  }
+
   const header = [
     0x4d, 0x54, 0x68, 0x64, // "MThd"
     ...uint32Bytes(6),

@@ -1,6 +1,12 @@
 import type { BarSlot, InessaSnapshot, MidiNoteEvent } from '../types/state';
 import { composerToCode } from './arpEngine';
 import {
+  buildKeyScaleMask,
+  encodeDynamicLevel,
+  encodeMelodyArc,
+  encodeMelodyMotion,
+} from './melodyEngine';
+import {
   encodeAltoPattern,
   encodeBassPattern,
   encodeDoubleBass,
@@ -8,10 +14,10 @@ import {
 } from './satbRhythms';
 
 /**
- * Lock-Free Atomic Double-Buffer Schedule (~4.1 KB L1-Cache POD Layout, up to 256 Bars).
+ * Lock-Free Atomic Double-Buffer Schedule (~5.1 KB L1-Cache POD Layout, up to 256 Bars).
  *
  * Direct 1-to-1 mirror of a C++20 JUCE / Rust `nih-plug` real-time audio-thread contract:
- *   - Two pre-allocated fixed binary slots (Slot 0 & Slot 1) backed by flat 2048-byte TypedArrays.
+ *   - Two pre-allocated fixed binary slots (Slot 0 & Slot 1) backed by flat 2560-byte TypedArrays.
  *   - Control/UI thread writes strictly to the INACTIVE slot (`active ^ 1`), then atomically
  *     flips `activeSlotIndex` via `Atomics.store`.
  *   - Audio/MIDI scheduler (`processBlock` / `tick`) acquires the active slot via
@@ -34,7 +40,7 @@ export const enum ParamF32 {
   ARP_SWING = 6,
 }
 
-// Uint8 control code indices inside codesU8
+// Uint8 control code indices inside codesU8 (24 bytes total)
 export const enum CodeU8 {
   CHORDS_ACTIVE = 0,
   ARP_ACTIVE = 1,
@@ -45,7 +51,14 @@ export const enum CodeU8 {
   DOUBLE_BASS = 6,
   ARP_COMPOSER = 7,
   ARP_GLYPH = 8,
-  ARP_RATE = 9, // 0=1/8, 1=1/16, 2=1/32
+  ARP_RATE = 9,        // 0=1/8, 1=1/16, 2=1/32
+  DYNAMIC_GLOBAL = 10, // 0=pp .. 5=ff
+  MELODY_ACTIVE = 11,  // 0=OFF, 1=ON
+  MELODY_MOTION = 12,  // low 4 bits: motion 0..4, bits 4-5: arcBars 0=4B, 1=8B, 2=16B
+  CHORDS_GLYPH = 13,   // 1..16
+  SCALE_MASK_LO = 14,  // low 8 bits of 12-bit key scale bitmask
+  SCALE_MASK_HI = 15,  // high 4 bits of 12-bit key scale bitmask
+  MELODY_COMPOSER = 16, // Independent Melody composer DNA (0..15)
 }
 
 export interface BinaryScheduleSlot {
@@ -55,11 +68,13 @@ export interface BinaryScheduleSlot {
   readonly barCounts: Uint8Array;
   /** Per-bar locked duration in 16ths (1..16, or 0 = use global DURATION_EFF) = 256 bytes */
   readonly barDurations: Uint8Array;
+  /** Per-bar locked dynamic level (0..5 = pp..ff, or 255 = use DYNAMIC_GLOBAL) = 256 bytes */
+  readonly barDynamics: Uint8Array;
   /** Pre-sliced subarray views for each bar 0..255 (created ONCE at boot -> zero runtime subarray allocs!) */
   readonly barViews: readonly Uint8Array[];
   /** Packed real-time scalar parameters = 32 bytes */
   readonly paramsF32: Float32Array;
-  /** Packed integer state/pattern codes = 16 bytes */
+  /** Packed integer state/pattern codes = 24 bytes */
   readonly codesU8: Uint8Array;
   /** Active phrase/song length in bars (16..256) */
   totalBars: number;
@@ -76,13 +91,15 @@ export interface BinaryScheduleSlot {
 }
 
 function createSlot(): BinaryScheduleSlot {
-  // Single contiguous 2304-byte ArrayBuffer per slot (4.6 KB total — L1-cache resident!)
-  const raw = new ArrayBuffer(2304);
+  // Single contiguous 2560-byte ArrayBuffer per slot (5.1 KB total — L1-cache resident!)
+  const raw = new ArrayBuffer(2560);
   const barVoices = new Uint8Array(raw, 0, MAX_BARS * MAX_VOICES_PER_BAR); // 0..1535
   const barCounts = new Uint8Array(raw, 1536, MAX_BARS);                   // 1536..1791
   const barDurations = new Uint8Array(raw, 1792, MAX_BARS);                // 1792..2047
-  const codesU8 = new Uint8Array(raw, 2048, 16);                           // 2048..2063
-  const paramsF32 = new Float32Array(raw, 2064, 8);                        // 2064..2095
+  const barDynamics = new Uint8Array(raw, 2048, MAX_BARS);                 // 2048..2303
+  const codesU8 = new Uint8Array(raw, 2304, 24);                           // 2304..2327
+  const paramsF32 = new Float32Array(raw, 2328, 8);                        // 2328..2359
+  barDynamics.fill(255);
 
   const barViews: Uint8Array[] = new Array(MAX_BARS);
   for (let b = 0; b < MAX_BARS; b++) {
@@ -93,6 +110,7 @@ function createSlot(): BinaryScheduleSlot {
     barVoices,
     barCounts,
     barDurations,
+    barDynamics,
     barViews: Object.freeze(barViews),
     paramsF32,
     codesU8,
@@ -163,7 +181,7 @@ export class AtomicDoubleBufferSchedule {
     this.activeIndex = new Int32Array(ctrlBuf);
     this.activeIndex[0] = 0;
     this.useAtomics = sharedOk;
-    this.byteFootprint = 2304 * 2 + 4; // 4,612 bytes total (~4.6 KB L1-cache resident!)
+    this.byteFootprint = 2560 * 2 + 4; // 5,124 bytes total (~5.1 KB L1-cache resident!)
   }
 
   /**
@@ -188,7 +206,7 @@ export class AtomicDoubleBufferSchedule {
       dst.loopEndBar = barTotal;
     }
 
-    // Pack all active bars (16..256) into flat voice & per-bar duration arrays
+    // Pack all active bars (16..256) into flat voice, per-bar duration & per-bar dynamic arrays
     for (let b = 0; b < barTotal; b++) {
       const barSlot = bars[b];
       const v = barSlot.voicingMidi;
@@ -198,6 +216,8 @@ export class AtomicDoubleBufferSchedule {
         barSlot.duration !== undefined
           ? Math.max(1, Math.min(16, Math.round(barSlot.duration * 16)))
           : 0;
+      dst.barDynamics[b] =
+        barSlot.dynamic !== undefined ? encodeDynamicLevel(barSlot.dynamic) : 255;
       const base = b * MAX_VOICES_PER_BAR;
       for (let i = 0; i < count; i++) {
         dst.barVoices[base + i] = v[i] & 0x7f;
@@ -222,6 +242,11 @@ export class AtomicDoubleBufferSchedule {
     dst.paramsF32[ParamF32.ARP_SWING] = snap.arp.swing;
 
     // Pack integer state codes (zero strings on audio thread!)
+    const scaleMask = buildKeyScaleMask(
+      snap.key.tonicPc,
+      snap.key.mode === 'major',
+      snap.key.minorVariant === 'natural'
+    );
     dst.codesU8[CodeU8.CHORDS_ACTIVE] = snap.chords.active ? 1 : 0;
     dst.codesU8[CodeU8.ARP_ACTIVE] = snap.arp.active ? 1 : 0;
     dst.codesU8[CodeU8.BASS_PATTERN] = encodeBassPattern(snap.satbPatterns.bass);
@@ -233,6 +258,15 @@ export class AtomicDoubleBufferSchedule {
     dst.codesU8[CodeU8.ARP_GLYPH] = snap.arp.glyphId;
     dst.codesU8[CodeU8.ARP_RATE] =
       snap.arp.rate === '1/8' ? 0 : snap.arp.rate === '1/32' ? 2 : 1;
+    dst.codesU8[CodeU8.DYNAMIC_GLOBAL] = encodeDynamicLevel(snap.voiceLeading.dynamic);
+    dst.codesU8[CodeU8.MELODY_ACTIVE] = snap.melody.active ? 1 : 0;
+    dst.codesU8[CodeU8.MELODY_MOTION] =
+      ((encodeMelodyArc(snap.melody.arcBars) & 0x03) << 4) |
+      (encodeMelodyMotion(snap.melody.motion) & 0x0f);
+    dst.codesU8[CodeU8.CHORDS_GLYPH] = snap.chords.glyphId;
+    dst.codesU8[CodeU8.SCALE_MASK_LO] = scaleMask & 0xff;
+    dst.codesU8[CodeU8.SCALE_MASK_HI] = (scaleMask >>> 8) & 0x0f;
+    dst.codesU8[CodeU8.MELODY_COMPOSER] = composerToCode(snap.melody.composer);
 
     dst.version = snap.version;
 

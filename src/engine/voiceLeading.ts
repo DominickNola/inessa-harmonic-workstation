@@ -1,8 +1,10 @@
 import type {
   AutoFreeMode,
   BarSlot,
+  DynamicLevel,
   ExtensionModifier,
   InversionModifier,
+  MotionDirection,
   MotionMode,
   RegisterRow,
   WedgeExchMode,
@@ -208,7 +210,8 @@ export function solveVoicingNumericO1(
   spread: number,
   motionCode: 0 | 1 | 2 | 3 | 4, // 0=CONTRARY, 1=OBLIQUE, 2=PARALLEL, 3=SIMILAR, 4=AUTO (Functional)
   wedgeExchCode: 0 | 1 | 2,  // 0=OFF, 1=WEDGE, 2=EXCH
-  out: NumericVoicingBuffer = DEFAULT_SOLVE_OUT
+  out: NumericVoicingBuffer = DEFAULT_SOLVE_OUT,
+  motionDir: 1 | -1 = 1
 ): NumericVoicingBuffer {
   const tpl = DEGREE_TEMPLATES[degreeIdx & 7];
   fillChordPitchClassesO1(
@@ -236,7 +239,23 @@ export function solveVoicingNumericO1(
   const prevSop = hasPrev ? prevVoicing[prevCount - 1] : regBase + 15;
 
   const bassCenter = registerRow === 'C2' ? 40 : registerRow === 'C4' ? 52 : 46;
-  const bass = nearestPitchForPc(bassPc, bassCenter + (prevBass - bassCenter) * 0.25, 36, 58);
+  let bassTarget = bassCenter + (prevBass - bassCenter) * 0.25;
+  if (hasPrev && wedgeExchCode === 0) {
+    if (motionCode === 2) {
+      // PARALLEL UP (+1) vs DOWN (-1): steer bass decisively in chosen direction
+      bassTarget = prevBass + motionDir * 4;
+    } else if (motionCode === 3) {
+      // SIMILAR UP (+1) vs DOWN (-1): gentle bass step in chosen direction
+      bassTarget = prevBass + motionDir * 3;
+    } else if (motionCode === 1 && motionDir === -1) {
+      // OBLIQUE BASS-HOLD: anchor bass tightly to previous bass register
+      bassTarget = prevBass;
+    } else if (motionCode === 0) {
+      // CONTRARY OUT (+1: bass dips, sop rises) vs IN (-1: bass climbs, sop drops)
+      bassTarget = prevBass - motionDir * 3;
+    }
+  }
+  const bass = nearestPitchForPc(bassPc, bassTarget, 36, 58);
   const bassDelta = bass - prevBass;
   const absBassDelta = bassDelta < 0 ? -bassDelta : bassDelta;
 
@@ -271,13 +290,22 @@ export function solveVoicingNumericO1(
         sopTarget = nearestPitchForPc(prevBassPc, prevSop, 60, 84);
       }
     } else if (effMotion === 0) {
-      sopTarget = bassDelta > 0 ? prevSop - 2 : bassDelta < 0 ? prevSop + 2 : prevSop;
+      // CONTRARY: OUT (+1) opens outward, IN (-1) converges inward
+      if (bassDelta !== 0) {
+        sopTarget = bassDelta > 0 ? prevSop - 2 : prevSop + 2;
+      } else {
+        sopTarget = prevSop + motionDir * 2;
+      }
     } else if (effMotion === 1) {
-      sopTarget = prevSop;
+      // OBLIQUE: SOP HOLD (+1) freezes soprano; BASS HOLD (-1) moves soprano freely!
+      sopTarget = motionDir === 1 ? prevSop : prevSop + (prevSop > 74 ? -4 : 4);
     } else if (effMotion === 2) {
-      sopTarget = prevSop + bassDelta;
+      // PARALLEL UP (+1) vs DOWN (-1): soprano moves in exact parallel direction
+      const step = absBassDelta > 0 ? absBassDelta : 3;
+      sopTarget = prevSop + motionDir * step;
     } else {
-      sopTarget = prevSop + (bassDelta >= 0 ? 3 : -3);
+      // SIMILAR UP (+1) vs DOWN (-1): soprano moves in same direction by wider interval
+      sopTarget = prevSop + motionDir * (absBassDelta >= 4 ? 2 : 5);
     }
   }
 
@@ -291,8 +319,9 @@ export function solveVoicingNumericO1(
     if (cost < 0) cost = -cost;
     const sopDelta = cand - prevSop;
     if (effMotion === 0 && bassDelta !== 0 && sopDelta * bassDelta > 0) cost += 7;
-    if (effMotion === 1 && sopDelta !== 0) cost += 5;
-    if (effMotion === 2 && bassDelta !== 0 && sopDelta * bassDelta < 0) cost += 7;
+    if (effMotion === 1 && motionDir === 1 && sopDelta !== 0) cost += 5;
+    if (effMotion === 1 && motionDir === -1 && sopDelta === 0) cost += 4;
+    if ((effMotion === 2 || effMotion === 3) && sopDelta * motionDir < 0) cost += 8;
     if (hasPrev && hasParallelPerfect(prevBass, prevSop, bass, cand)) cost += 18;
     if (i === 1 || i === 3) cost -= 1.2;
     if (cost < bestSopCost) {
@@ -456,14 +485,17 @@ export function buildBarSlot(params: {
   disTarget: number;
   spread: number;
   motion: MotionMode;
+  motionDir?: MotionDirection;
   wedgeExch: WedgeExchMode;
   overrideUsed: boolean;
   duration?: number;
   cadence?: number;
   dissonance?: number;
+  dynamic?: DynamicLevel;
 }): BarSlot {
   const tpl = DEGREE_TEMPLATES[params.degreeIdx & 7];
   const extMask = encodeExtensionMask(params.extensions);
+  const motionDir: MotionDirection = params.motionDir ?? 1;
   const solved = solveVoicingNumericO1(
     params.prevBar ? params.prevBar.voicingMidi : null,
     params.prevBar ? params.prevBar.voicingMidi.length : 0,
@@ -477,7 +509,9 @@ export function buildBarSlot(params: {
     extMask,
     params.spread,
     motionToCode(params.motion),
-    wedgeToCode(params.wedgeExch)
+    wedgeToCode(params.wedgeExch),
+    DEFAULT_SOLVE_OUT,
+    motionDir
   );
 
   const voicingCopy: number[] = new Array(solved.count);
@@ -520,5 +554,7 @@ export function buildBarSlot(params: {
     cadence: params.cadence ?? 0.5,
     dissonance: params.dissonance ?? params.disTarget,
     motion: params.motion,
+    motionDir,
+    dynamic: params.dynamic ?? 'mf',
   });
 }

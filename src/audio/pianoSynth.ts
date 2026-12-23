@@ -551,6 +551,13 @@ export class PianoSynth {
     }
   }
 
+  /** True acoustic piano exponential velocity curve (~20 dB dynamic range from pp=34 to ff=124) */
+  private acousticVelocityGain(velocity: number): { gain: number; normVel: number } {
+    const normVel = Math.max(0.08, Math.min(1, velocity / 127));
+    const gain = 0.035 + 0.965 * Math.pow(normVel, 2.05);
+    return { gain, normVel };
+  }
+
   /**
    * Passive sink: schedules a full SATB chord voicing on the exact shared AudioContext timestamp.
    */
@@ -567,7 +574,7 @@ export class PianoSynth {
 
     const now = ctx.currentTime;
     const startT = Math.max(now + 0.002, audioTime);
-    const velBase = Math.max(0.18, Math.min(1, velocity / 127));
+    const { gain: velBase, normVel } = this.acousticVelocityGain(velocity);
     const polyAtten = 1 / Math.sqrt(Math.max(1.25, count) * 0.86);
 
     for (let i = 0; i < count; i++) {
@@ -583,7 +590,8 @@ export class PianoSynth {
         voicingMidi[i],
         startT + microRoll,
         Math.max(0.16, voiceDur),
-        velBase * voiceBalance * polyAtten
+        velBase * voiceBalance * polyAtten,
+        normVel
       );
     }
   }
@@ -597,8 +605,9 @@ export class PianoSynth {
     if (!ctx) return;
 
     const startT = Math.max(ctx.currentTime + 0.002, audioTime);
-    const velScale = Math.max(0.18, Math.min(1, velocity / 127)) * 0.72;
-    this.playNoteInternal(ctx, midi, startT, Math.max(0.12, durationSec), velScale);
+    const { gain, normVel } = this.acousticVelocityGain(velocity);
+    const velScale = gain * 0.84;
+    this.playNoteInternal(ctx, midi, startT, Math.max(0.12, durationSec), velScale, normVel);
   }
 
   /**
@@ -695,7 +704,8 @@ export class PianoSynth {
     midi: number,
     startTime: number,
     durationSec: number,
-    gainPeak: number
+    gainPeak: number,
+    normVel = 0.75
   ): void {
     if (!this.voiceBus) return;
 
@@ -722,7 +732,7 @@ export class PianoSynth {
     }
 
     if (buf) {
-      this.playTrimmedSample(ctx, buf, playbackRate, startTime, durationSec, gainPeak);
+      this.playTrimmedSample(ctx, buf, playbackRate, startTime, durationSec, gainPeak, normVel);
     } else {
       // Ultra-brief offline/boot fallback so Chord #1 never drops silently while network wakes
       this.playWarmFallback(ctx, clampedMidi, startTime, durationSec, gainPeak);
@@ -735,7 +745,8 @@ export class PianoSynth {
     playbackRate: number,
     startTime: number,
     durationSec: number,
-    gainPeak: number
+    gainPeak: number,
+    normVel = 0.75
   ): void {
     if (!this.voiceBus) return;
 
@@ -754,7 +765,18 @@ export class PianoSynth {
     env.gain.setValueAtTime(targetGain, startTime + durationSec);
     env.gain.exponentialRampToValueAtTime(0.0001, stopTime);
 
-    src.connect(env);
+    // Authentic piano hammer-velocity timbre: soft notes mellow gently, climax notes open bright & crystalline
+    if (normVel < 0.78) {
+      const hammerLp = ctx.createBiquadFilter();
+      hammerLp.type = 'lowpass';
+      const cutoff = 780 + Math.pow(normVel / 0.78, 1.85) * 11200;
+      hammerLp.frequency.setValueAtTime(cutoff, startTime);
+      hammerLp.Q.value = 0.55;
+      src.connect(hammerLp);
+      hammerLp.connect(env);
+    } else {
+      src.connect(env);
+    }
     env.connect(this.voiceBus);
 
     src.start(startTime, 0);

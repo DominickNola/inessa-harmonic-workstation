@@ -10,7 +10,7 @@ interface ScheduledNote {
 }
 
 /**
- * Passive, hardware-timestamped WebMIDI Output Bus (Ch 1–6).
+ * Passive, hardware-timestamped WebMIDI Output Bus (Ch 1–7).
  * Contains ZERO setTimeout/setInterval timers: every Note-On and Note-Off uses the exact
  * shared DOMHighResTimeStamp computed by scheduler.ts so pianoSynth & Ableton stay phase-locked.
  *
@@ -21,6 +21,7 @@ interface ScheduledNote {
  *   Ch 4 (3): Alto (A)
  *   Ch 5 (4): Soprano (S)
  *   Ch 6 (5): Arpeggiator
+ *   Ch 7 (6): Composer Melody Engine
  */
 export class WebMidiBus {
   private access: MIDIAccess | null = null;
@@ -113,6 +114,18 @@ export class WebMidiBus {
     this.sendPair(ch, midiNote & 0x7f, vel, ts, offTs);
   }
 
+  /** Schedules a single Composer Melody lead note on dedicated Ch 7 (6) at exact midiTimeMs */
+  scheduleMelodyNote(midiNote: number, midiTimeMs: number, durationMs: number, velocity = 96): void {
+    if (!this.enabled || !this.output) return;
+    const ts = Math.max(performance.now(), midiTimeMs + this.offsetMs);
+    const offTs = ts + Math.max(35, durationMs);
+    const vel = Math.max(1, Math.min(127, Math.round(velocity)));
+    const ch = this.multiChannel ? 6 : 0;
+
+    this.flushChannelsBefore([ch], ts);
+    this.sendPair(ch, midiNote & 0x7f, vel, ts, offTs);
+  }
+
   /**
    * Schedules an individual SATB voice event on its dedicated Ableton stem channel
    * (1=Bass, 2=Tenor, 3=Alto, 4=Soprano) AND mirrors to Ch 1 (0) Full Mix at exact midiTimeMs.
@@ -144,7 +157,7 @@ export class WebMidiBus {
   allNotesOff(): void {
     if (!this.output) return;
     const now = performance.now();
-    for (let ch = 0; ch < 6; ch++) {
+    for (let ch = 0; ch < 7; ch++) {
       this.output.send([0xb0 | ch, 123, 0], now);
     }
     this.activeNotes = [];

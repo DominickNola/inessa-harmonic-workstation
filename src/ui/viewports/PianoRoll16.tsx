@@ -10,6 +10,12 @@ import {
   midiToNoteName,
   NOTE_NAMES,
 } from '../../engine/harmonyLut';
+import {
+  computeMelodySwellNorm,
+  encodeDynamicLevel,
+  MelodyRoleCode,
+  projectMelodyBarEvents,
+} from '../../engine/melodyEngine';
 import { durationRatioToSixteenths } from '../../engine/satbRhythms';
 import type { ArpRate, InessaCommand, InessaSnapshot } from '../../types/state';
 
@@ -19,7 +25,7 @@ interface PianoRoll16Props {
 }
 
 const MIN_MIDI = 24; // C1
-const MAX_MIDI = 84; // C6 (covers C1-C5 + upper arp/soprano)
+const MAX_MIDI = 91; // G6 (covers C1-C5 SATB + upper Composer Melody lead line)
 const TOTAL_NOTES = MAX_MIDI - MIN_MIDI + 1;
 const KEYBOARD_W = 36;
 const LOOP_RAIL_H = 12;
@@ -67,7 +73,6 @@ export const PianoRoll16: React.FC<PianoRoll16Props> = ({ snapshot, dispatch }) 
   const totalPages = Math.max(1, Math.ceil(totalBars / 16));
 
   const activeBar = snapshot.chords.bars[focusBarIdx] ?? snapshot.chords.bars[0];
-  const arpGlyph = getGlyphMeta(snapshot.arp.glyphId);
   const disGlyph = getGlyphMeta(snapshot.modMatrix.dissonance.glyphId);
   const chordGlyph = getGlyphMeta(snapshot.chords.glyphId);
 
@@ -485,6 +490,150 @@ export const PianoRoll16: React.FC<PianoRoll16Props> = ({ snapshot, dispatch }) 
           }
         }
       }
+
+      // 3C. PEARL-GOLD COMPOSER MELODY LEAD LINE (Ch 7) — 16-bar phrases, 16th flourishes & 1B/4B/8B/16B velocity swell curve!
+      if (snapshot.melody.active) {
+        // Subtle translucent phrasing swell ribbon along bottom of Piano Roll (1B = user's per-bar pp-ff; 4B/8B/16B = auto swell!)
+        const arcBars = snapshot.melody.arcBars;
+        const ribbonBaseY = h - 4;
+        const ribbonAmp = Math.min(26, gridH * 0.16);
+        ctx.save();
+        ctx.beginPath();
+        const totalSamples = 16 * 4; // quarter-bar smooth resolution
+        for (let s = 0; s <= totalSamples; s++) {
+          const barOffset = Math.floor(s / 4);
+          const sub = (s % 4) * 4;
+          const bIdx = pageStart + Math.min(15, barOffset);
+          let swell: number;
+          if (arcBars === 1) {
+            const barSlot = snapshot.chords.bars[Math.min(totalBars - 1, bIdx)];
+            const dyn = barSlot?.dynamic ?? snapshot.voiceLeading.dynamic;
+            swell = encodeDynamicLevel(dyn) / 5;
+          } else {
+            swell = computeMelodySwellNorm(
+              s === totalSamples ? pageStart + 15 : bIdx,
+              s === totalSamples ? 15 : sub,
+              arcBars
+            );
+          }
+          const sx = KEYBOARD_W + (s / totalSamples) * gridW;
+          const sy = ribbonBaseY - swell * ribbonAmp;
+          if (s === 0) ctx.moveTo(sx, sy);
+          else ctx.lineTo(sx, sy);
+        }
+        ctx.strokeStyle = 'rgba(253, 224, 71, 0.42)';
+        ctx.lineWidth = 1.4;
+        ctx.stroke();
+        // Soft fill under swell curve
+        ctx.lineTo(KEYBOARD_W + gridW, ribbonBaseY);
+        ctx.lineTo(KEYBOARD_W, ribbonBaseY);
+        ctx.closePath();
+        const swellGrad = ctx.createLinearGradient(0, ribbonBaseY - ribbonAmp, 0, ribbonBaseY);
+        swellGrad.addColorStop(0, 'rgba(250, 204, 21, 0.16)');
+        swellGrad.addColorStop(1, 'rgba(250, 204, 21, 0.01)');
+        ctx.fillStyle = swellGrad;
+        ctx.fill();
+        ctx.restore();
+
+        let prevCenterX: number | null = null;
+        let prevCenterY: number | null = null;
+        let prevBarEndSub = -999;
+
+        for (let i = 0; i < 16; i++) {
+          const barNum = pageStart + i;
+          if (barNum >= totalBars) break;
+          const curSlot = snapshot.chords.bars[barNum];
+          if (curSlot.voicingMidi.length === 0) continue;
+          const effLoopStart = loopEnabled ? loopStart : 0;
+          const effLoopEnd = loopEnabled ? loopEnd : totalBars;
+          const prevIdx = barNum > effLoopStart ? barNum - 1 : effLoopEnd - 1;
+          const nextIdx = barNum + 1 >= effLoopEnd ? effLoopStart : barNum + 1;
+          const prevSlot = snapshot.chords.bars[prevIdx];
+          const nextSlot = snapshot.chords.bars[nextIdx];
+          const isCurrentBar = snapshot.transport.step === barNum;
+
+          const melEvents = projectMelodyBarEvents({
+            barIdx: barNum,
+            curVoicing: curSlot.voicingMidi,
+            prevVoicing: prevSlot && prevSlot.voicingMidi.length > 0 ? prevSlot.voicingMidi : null,
+            nextVoicing: nextSlot && nextSlot.voicingMidi.length > 0 ? nextSlot.voicingMidi : null,
+            composer: snapshot.melody.composer,
+            motion: snapshot.melody.motion,
+            arcBars: snapshot.melody.arcBars,
+            glyphId: snapshot.chords.glyphId,
+            tonicPc: snapshot.key.tonicPc,
+            mode: snapshot.key.mode,
+            minorVariant: snapshot.key.minorVariant,
+            barDurRatio: curSlot.duration ?? globalDur,
+            dissonanceEff: curSlot.dissonance ?? snapshot.modMatrix.dissonance.effective,
+            dynamic: curSlot.dynamic ?? snapshot.voiceLeading.dynamic,
+          });
+
+          const barX = KEYBOARD_W + i * colW;
+          for (let m = 0; m < melEvents.length; m++) {
+            const ev = melEvents[m];
+            const clampedMidi = Math.max(MIN_MIDI, Math.min(MAX_MIDI, ev.midi));
+            const nx = barX + (ev.startSubdiv / 16) * colW;
+            const maxSpanW = Math.max(3, (16 - i - ev.startSubdiv / 16) * colW - 1);
+            const noteW = Math.min(maxSpanW, Math.max(2.6, (ev.durSixteenths / 16) * colW));
+            const y = HEADER_H + (MAX_MIDI - clampedMidi) * rowH;
+            const velNorm = Math.max(0.25, Math.min(1, ev.velocity / 122));
+            const noteH = Math.max(3.8, rowH * (1.55 + velNorm * 0.72));
+            const cy = y + noteH * 0.25;
+            const absSub = i * 16 + ev.startSubdiv;
+
+            // Connect singing legato phrase contour across adjacent notes (breaks cleanly on phrase breaths!)
+            if (prevCenterX !== null && prevCenterY !== null && absSub - prevBarEndSub <= 5) {
+              ctx.save();
+              ctx.strokeStyle = `rgba(253, 230, 138, ${(0.20 + ev.swellNorm * 0.34).toFixed(2)})`;
+              ctx.lineWidth = 1.1 + ev.swellNorm * 0.55;
+              ctx.beginPath();
+              ctx.moveTo(prevCenterX, prevCenterY);
+              ctx.lineTo(nx, cy);
+              ctx.stroke();
+              ctx.restore();
+            }
+
+            const isSus = ev.roleCode === MelodyRoleCode.SUSPENSION;
+            const isAntic = ev.roleCode === MelodyRoleCode.ANTICIPATION;
+            const isFlourish = ev.roleCode === MelodyRoleCode.FLOURISH;
+            const isOrnament =
+              ev.roleCode === MelodyRoleCode.PASSING || ev.roleCode === MelodyRoleCode.NEIGHBOR;
+
+            ctx.save();
+            ctx.shadowColor = isSus
+              ? '#fb7185'
+              : isFlourish
+                ? '#fef08a'
+                : isAntic
+                  ? '#ffffff'
+                  : '#fbbf24';
+            ctx.shadowBlur = isCurrentBar ? 13 : (isFlourish ? 8 : 5) + ev.swellNorm * 6;
+            ctx.fillStyle = isSus
+              ? '#fda4af' // Rose-pearl highlight for genuine 4-3 / 9-8 / 7-6 suspensions
+              : isFlourish
+                ? '#fffbeb' // Champagne-pearl sparkle for 16th-note classical flourishes!
+                : isAntic
+                  ? '#fef9c3' // White-gold spark for anticipations
+                  : isOrnament
+                    ? '#fcd34d' // Warm amber-gold for passing/neighbor tones
+                    : '#fde68a'; // Radiant pearl-gold for singing chord-tone lead
+            ctx.globalAlpha = isCurrentBar ? 1.0 : 0.62 + velNorm * 0.36;
+            ctx.fillRect(nx, y - noteH * 0.28, noteW, noteH);
+
+            // Crisp specular top glint scaled by swell intensity
+            ctx.shadowBlur = 0;
+            ctx.fillStyle = '#ffffff';
+            ctx.globalAlpha = isCurrentBar ? 0.9 : 0.38 + ev.swellNorm * 0.45;
+            ctx.fillRect(nx, y - noteH * 0.28, noteW, 1.1);
+            ctx.restore();
+
+            prevCenterX = nx + noteW;
+            prevCenterY = cy;
+            prevBarEndSub = absSub + Math.ceil(ev.durSixteenths);
+          }
+        }
+      }
     }
 
     // 4. Active Playhead Line
@@ -676,7 +825,7 @@ export const PianoRoll16: React.FC<PianoRoll16Props> = ({ snapshot, dispatch }) 
               onClick={() => dispatch({ type: 'TOGGLE_CHORDS_ACTIVE' })}
               title="Toggle Block Chords On/Off"
             >
-              CHD {snapshot.chords.active ? 'ON' : 'OFF'}
+              CHD
             </button>
             <button
               type="button"
@@ -684,21 +833,65 @@ export const PianoRoll16: React.FC<PianoRoll16Props> = ({ snapshot, dispatch }) 
               onClick={() => dispatch({ type: 'TOGGLE_ARP_ACTIVE' })}
               title="Toggle Arpeggiator On/Off"
             >
-              ARP {snapshot.arp.active ? 'ON' : 'OFF'}
+              ARP
+            </button>
+            <button
+              type="button"
+              className={`oled-mini-btn ${snapshot.melody.active ? 'is-gold' : ''}`}
+              onClick={() => dispatch({ type: 'TOGGLE_MELODY_ACTIVE' })}
+              title="Toggle Composer Melody Engine (Ch 7) On/Off"
+            >
+              MEL
             </button>
           </div>
         </div>
 
         <div className="oled-inline-row">
-          <span className="oled-k">COMP</span>
+          <span className="oled-k">ARP CMP</span>
           <button
             type="button"
             className={`oled-mini-btn ${snapshot.arp.composer !== 'CONTOUR' ? 'is-amber' : ''}`}
             onClick={() => dispatch({ type: 'CYCLE_ARP_COMPOSER' })}
-            title={COMPOSER_PROFILES[snapshot.arp.composer].technique}
+            title={`ARP Composer (Ch 6): ${snapshot.arp.composer} — ${COMPOSER_PROFILES[snapshot.arp.composer].technique}`}
           >
             {snapshot.arp.composer}
           </button>
+        </div>
+
+        <div className="oled-inline-row">
+          <span className="oled-k">MEL</span>
+          <div className="oled-mini-group">
+            <button
+              type="button"
+              className={`oled-mini-btn ${snapshot.melody.active ? 'is-gold' : ''}`}
+              onClick={() => dispatch({ type: 'CYCLE_MELODY_COMPOSER' })}
+              title={`Independent Melody Composer (Ch 7): ${snapshot.melody.composer} — Click to cycle all 16 composers strictly for Melody without changing Chords/Arp!`}
+            >
+              {COMPOSER_PROFILES[snapshot.melody.composer].shortLabel}
+            </button>
+            <button
+              type="button"
+              className={`oled-mini-btn ${snapshot.melody.active ? 'is-gold' : ''}`}
+              onClick={() => dispatch({ type: 'CYCLE_MELODY_MOTION' })}
+              title="Cycle Melody Motion: ARCH -> CONTRARY -> OBLIQUE -> WEAVE -> GLYPH"
+            >
+              {snapshot.melody.motion === 'CONTRARY'
+                ? 'CNTR'
+                : snapshot.melody.motion === 'OBLIQUE'
+                  ? 'OBLQ'
+                  : snapshot.melody.motion}
+            </button>
+            <button
+              type="button"
+              className={`oled-mini-btn ${snapshot.melody.active ? 'is-gold' : ''}`}
+              onClick={() => dispatch({ type: 'CYCLE_MELODY_ARC' })}
+              title={`Melody Swell Arc: ${
+                snapshot.melody.arcBars === 1 ? '1B (Per-Bar Manual pp–ff)' : `${snapshot.melody.arcBars} Bars`
+              } — Click to cycle 1B -> 4B -> 8B -> 16B`}
+            >
+              {snapshot.melody.arcBars}B
+            </button>
+          </div>
         </div>
 
         <div className="oled-inline-row">
@@ -780,9 +973,12 @@ export const PianoRoll16: React.FC<PianoRoll16Props> = ({ snapshot, dispatch }) 
         </div>
 
         <div className="oled-micro-stat">
-          <span>CHD: G{snapshot.chords.glyphId} {chordGlyph?.shortLabel}</span>
-          <span>ARP: G{snapshot.arp.glyphId} {arpGlyph?.shortLabel}</span>
-          <span>DIS: {disGlyph ? `G${disGlyph.id} ${disGlyph.shortLabel}` : 'STATIC'}</span>
+          <span>
+            MEL: {snapshot.melody.active ? `${snapshot.melody.motion} ${snapshot.melody.arcBars}B (Ch7)` : 'OFF'} • DYN: {(activeBar.dynamic ?? snapshot.voiceLeading.dynamic).toUpperCase()}
+          </span>
+          <span>
+            CHD: G{snapshot.chords.glyphId} {chordGlyph?.shortLabel} • DIS: {disGlyph ? `G${disGlyph.id}` : 'OFF'}
+          </span>
         </div>
       </aside>
 

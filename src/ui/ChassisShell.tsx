@@ -248,7 +248,12 @@ export const ChassisShell: React.FC = () => {
         {/* TOP HALF: Left Voice-Leading Modes | Central OLED + Locked Transport | Right Engine Overrides */}
         <section className="chassis-top-row">
           <div className="chassis-wing-left">
-            <LeftModeStack motion={snapshot.voiceLeading.motion} dispatch={dispatch} />
+            <LeftModeStack
+              motion={snapshot.voiceLeading.motion}
+              motionDir={snapshot.voiceLeading.motionDir}
+              dynamic={snapshot.voiceLeading.dynamic}
+              dispatch={dispatch}
+            />
           </div>
 
           <div className="chassis-center-oled">

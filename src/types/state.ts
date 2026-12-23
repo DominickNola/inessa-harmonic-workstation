@@ -1,4 +1,8 @@
 export type MotionMode = 'AUTO' | 'CONTRARY' | 'OBLIQUE' | 'PARALLEL' | 'SIMILAR';
+export type MotionDirection = 1 | -1;
+export type DynamicLevel = 'pp' | 'p' | 'mp' | 'mf' | 'f' | 'ff';
+export type MelodyMotion = 'ARCH' | 'CONTRARY' | 'OBLIQUE' | 'WEAVE' | 'GLYPH';
+export type MelodyArcBars = 1 | 4 | 8 | 16;
 export type AutoFreeMode = 'AUTO' | 'FREE';
 export type WedgeExchMode = 'OFF' | 'WEDGE' | 'EXCH';
 export type LatchPrevMode = 'OFF' | 'LATCH' | 'PREV';
@@ -103,6 +107,8 @@ export interface BarSlot {
   readonly cadence?: number;             // 0.0 - 1.0 locked bar cadence pull
   readonly dissonance?: number;          // 0.0 - 1.0 locked bar dissonance
   readonly motion?: MotionMode;          // locked bar voice-leading motion
+  readonly motionDir?: MotionDirection;  // locked bar motion direction (1 = up/out/sop, -1 = down/in/bass)
+  readonly dynamic?: DynamicLevel;       // locked bar dynamic level (pp..ff)
 }
 
 export interface InessaSnapshot {
@@ -151,6 +157,13 @@ export interface InessaSnapshot {
     readonly swing: number;              // 0.0..0.45
     readonly lastNoteMidi: number | null;
   };
+  readonly melody: {
+    readonly active: boolean;
+    readonly composer: ComposerArpStyle; // Independent Melody composer DNA (e.g. Beethoven melody over Debussy arp!)
+    readonly motion: MelodyMotion;       // ARCH | CONTRARY | OBLIQUE | WEAVE | GLYPH
+    readonly arcBars: MelodyArcBars;     // 4 | 8 | 16 bar phrasing swell & climax cycle
+    readonly lastNoteMidi: number | null;
+  };
   readonly satbPatterns: SatbPatterns;
   readonly modMatrix: {
     readonly dissonance: ModSlot;
@@ -160,6 +173,8 @@ export interface InessaSnapshot {
   };
   readonly voiceLeading: {
     readonly motion: MotionMode;
+    readonly motionDir: MotionDirection; // 1 = up/out/sop-hold, -1 = down/in/bass-hold
+    readonly dynamic: DynamicLevel;      // Active pp..ff dynamic level
     readonly autoFree: AutoFreeMode;
     readonly wedgeExch: WedgeExchMode;
     readonly latchPrev: LatchPrevMode;
@@ -187,7 +202,7 @@ export interface InessaSnapshot {
     readonly enabled: boolean;
     readonly outputId: string | null;
     readonly outputName: string;
-    readonly multiChannel: boolean;      // Ch 1 Full, Ch 2-5 SATB, Ch 6 Arp
+    readonly multiChannel: boolean;      // Ch 1 Full, Ch 2-5 SATB, Ch 6 Arp, Ch 7 Melody
     readonly offsetMs: number;           // Per-port hardware compensation ms
   };
   readonly audio: {
@@ -209,7 +224,16 @@ export type InessaCommand =
   | { type: 'SET_WRITE_CURSOR'; barIdx: number }
   | { type: 'JAM_TRIGGER_BAR'; barIdx: number }
   | { type: 'SET_KEY'; tonicPc?: number; mode?: 'minor' | 'major'; minorVariant?: 'harmonic' | 'natural' }
-  | { type: 'SET_MOTION'; motion: MotionMode }
+  | { type: 'SET_MOTION'; motion: MotionMode; motionDir?: MotionDirection }
+  | { type: 'SET_DYNAMIC'; dynamic: DynamicLevel }
+  | { type: 'TOGGLE_MELODY_ACTIVE' }
+  | { type: 'SET_MELODY_COMPOSER'; composer: ComposerArpStyle }
+  | { type: 'CYCLE_MELODY_COMPOSER' }
+  | { type: 'SET_MELODY_MOTION'; motion: MelodyMotion }
+  | { type: 'CYCLE_MELODY_MOTION' }
+  | { type: 'SET_MELODY_ARC'; arcBars: MelodyArcBars }
+  | { type: 'CYCLE_MELODY_ARC' }
+  | { type: 'STEP_MELODY_TICK'; noteMidi: number | null }
   | { type: 'CYCLE_AUTO_FREE' }
   | { type: 'CYCLE_WEDGE_EXCH' }
   | { type: 'CYCLE_LATCH_PREV' }
