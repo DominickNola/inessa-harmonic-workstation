@@ -31,6 +31,7 @@ export type RegisterRow = 'C4' | 'C3' | 'C2';
 export type ArpRate = '1/8' | '1/16' | '1/32';
 export type ComposerArpStyle = 'CONTOUR' | 'MOZART' | 'BEETHOVEN' | 'DEBUSSY' | 'WAGNER' | 'BERLIOZ';
 export type RepertoireId = 'INESSA' | 'BACH' | 'BEETHOVEN' | 'TRISTAN' | 'ARABESQUE' | 'VOILES';
+export type DoubleBassMode = 'OFF' | '8VB' | 'ARCO';
 export type ViewportMode = 'roll' | 'corridor';
 export type CameraPreset = 1 | 2 | 3;
 
@@ -81,6 +82,7 @@ export interface InessaSnapshot {
   };
   readonly chords: {
     readonly active: boolean;
+    readonly doubleBass: DoubleBassMode;
     readonly glyphId: number;            // 1..16
     readonly stepIdx: number;            // Independent CHORDS clock index 0..15
     readonly rateDiv: number;
@@ -167,6 +169,7 @@ export type InessaCommand =
   | { type: 'SET_RAIL_MODE'; mode: 'CHORDS' | 'ARP' }
   | { type: 'SET_CHORDS_ACTIVE'; active: boolean }
   | { type: 'TOGGLE_CHORDS_ACTIVE' }
+  | { type: 'CYCLE_DOUBLE_BASS' }
   | { type: 'SET_ARP_ACTIVE'; active: boolean }
   | { type: 'TOGGLE_ARP_ACTIVE' }
   | { type: 'SET_ARP_COMPOSER'; composer: ComposerArpStyle }

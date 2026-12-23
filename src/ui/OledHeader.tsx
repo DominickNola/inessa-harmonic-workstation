@@ -189,6 +189,20 @@ export const OledHeader: React.FC<OledHeaderProps> = ({
                 : 'FELT'}
         </button>
 
+        {/* Double Bass Mode (OFF -> 8VB Piano Octave Doubling -> ARCO Orchestral Contrabass) */}
+        <button
+          type="button"
+          className={`oled-pill is-dblbass ${snapshot.chords.doubleBass !== 'OFF' ? 'is-on' : ''}`}
+          onClick={() => dispatch({ type: 'CYCLE_DOUBLE_BASS' })}
+          title="Double Bass: Click to cycle OFF -> 8VB (Piano Left-Hand Octave Doubling) -> ARCO (Orchestral Bowed Contrabass Sub-Layer)"
+        >
+          {snapshot.chords.doubleBass === 'OFF'
+            ? 'BASS'
+            : snapshot.chords.doubleBass === '8VB'
+              ? 'BASS 8vb'
+              : 'ARCO BASS'}
+        </button>
+
         {/* WebMIDI Out quick cycle */}
         <button
           type="button"

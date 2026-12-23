@@ -256,6 +256,18 @@ export const PianoRoll16: React.FC<PianoRoll16Props> = ({ snapshot, dispatch }) 
         </div>
 
         <div className="oled-inline-row">
+          <span className="oled-k">DBASS</span>
+          <button
+            type="button"
+            className={`oled-mini-btn ${snapshot.chords.doubleBass !== 'OFF' ? 'is-cyan' : ''}`}
+            onClick={() => dispatch({ type: 'CYCLE_DOUBLE_BASS' })}
+            title="Cycle Double Bass: OFF -> 8VB (Octave Piano Bass) -> ARCO (Bowed Contrabass)"
+          >
+            {snapshot.chords.doubleBass}
+          </button>
+        </div>
+
+        <div className="oled-inline-row">
           <span className="oled-k">RATE</span>
           <div className="oled-mini-group">
             {ARP_RATES.map((r) => (

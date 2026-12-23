@@ -65,7 +65,10 @@ export function buildStandardMidiFile(snapshot: InessaSnapshot): Uint8Array {
   const fullEvents: number[] = [...encodeTrackName('Inessa Full Harmony')];
   let carryGap = 0;
   for (let b = 0; b < snapshot.chords.bars.length; b++) {
-    const notes = snapshot.chords.bars[b].voicingMidi;
+    const raw = snapshot.chords.bars[b].voicingMidi;
+    const subNote =
+      snapshot.chords.doubleBass !== 'OFF' && raw.length > 0 && raw[0] - 12 >= 24 ? raw[0] - 12 : null;
+    const notes = subNote !== null && !raw.includes(subNote) ? [subNote, ...raw] : raw;
     for (let i = 0; i < notes.length; i++) {
       fullEvents.push(...writeVarLen(i === 0 ? carryGap : 0), 0x90, notes[i] & 0x7f, 92);
     }

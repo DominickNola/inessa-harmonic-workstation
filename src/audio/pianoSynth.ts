@@ -451,6 +451,95 @@ export class PianoSynth {
     this.playNoteInternal(ctx, midi, startT, Math.max(0.12, durationSec), velScale);
   }
 
+  /**
+   * Passive sink: schedules a lush bowed orchestral Contrabass (Double Bass, 8vb)
+   * underpinned by deep wooden formant resonance and smooth bow-rosin swell.
+   */
+  scheduleArcoContrabass(midi: number, audioTime: number, durationSec: number, velocity = 92): void {
+    if (this.muted || !this.voiceBus) return;
+    const ctx = this.prime();
+    if (!ctx || !this.voiceBus) return;
+
+    const subMidi = Math.max(24, Math.min(48, midi));
+    const freq = 440 * Math.pow(2, (subMidi - 69) / 12);
+    const startT = Math.max(ctx.currentTime + 0.003, audioTime);
+    const dur = Math.max(0.28, durationSec);
+    const stopT = startT + dur + 0.55;
+    const vel = Math.max(0.2, Math.min(1, velocity / 127));
+
+    // Dual slightly detuned bowed sawtooth + warm sub fundamental
+    const oscA = ctx.createOscillator();
+    oscA.type = 'sawtooth';
+    oscA.frequency.setValueAtTime(freq * 0.9992, startT);
+
+    const oscB = ctx.createOscillator();
+    oscB.type = 'sawtooth';
+    oscB.frequency.setValueAtTime(freq * 1.0012, startT);
+
+    const oscSub = ctx.createOscillator();
+    oscSub.type = 'triangle';
+    oscSub.frequency.setValueAtTime(freq, startT);
+
+    // Subtle slow orchestral vibrato (4.8 Hz) blooming after bow catch
+    const lfo = ctx.createOscillator();
+    lfo.type = 'sine';
+    lfo.frequency.setValueAtTime(4.8, startT);
+    const lfoDepth = ctx.createGain();
+    lfoDepth.gain.setValueAtTime(0, startT);
+    lfoDepth.gain.linearRampToValueAtTime(freq * 0.0045, startT + 0.35);
+    lfo.connect(lfoDepth);
+    lfoDepth.connect(oscA.frequency);
+    lfoDepth.connect(oscB.frequency);
+
+    // Contrabass wooden spruce body resonant lowpass (warm velvet cello/bass tone, zero buzz)
+    const bodyFilt = ctx.createBiquadFilter();
+    bodyFilt.type = 'lowpass';
+    bodyFilt.Q.value = 1.6;
+    bodyFilt.frequency.setValueAtTime(240, startT);
+    bodyFilt.frequency.exponentialRampToValueAtTime(460, startT + 0.22);
+    bodyFilt.frequency.exponentialRampToValueAtTime(320, startT + dur);
+
+    const woodPeak = ctx.createBiquadFilter();
+    woodPeak.type = 'peaking';
+    woodPeak.frequency.value = 128;
+    woodPeak.Q.value = 1.4;
+    woodPeak.gain.value = 4.2;
+
+    const sawMix = ctx.createGain();
+    sawMix.gain.value = 0.28;
+    const subMix = ctx.createGain();
+    subMix.gain.value = 0.55;
+
+    // Smooth orchestral bow attack (110ms swell) -> warm sustain -> legato release
+    const env = ctx.createGain();
+    const peak = vel * 0.34;
+    env.gain.setValueAtTime(0.0001, startT);
+    env.gain.linearRampToValueAtTime(peak, startT + 0.11);
+    env.gain.setValueAtTime(peak * 0.88, startT + dur);
+    env.gain.exponentialRampToValueAtTime(0.0001, stopT);
+
+    oscA.connect(sawMix);
+    oscB.connect(sawMix);
+    sawMix.connect(bodyFilt);
+    oscSub.connect(subMix);
+    subMix.connect(bodyFilt);
+
+    bodyFilt.connect(woodPeak);
+    woodPeak.connect(env);
+    env.connect(this.voiceBus);
+
+    oscA.start(startT);
+    oscB.start(startT);
+    oscSub.start(startT);
+    lfo.start(startT);
+
+    const endT = stopT + 0.03;
+    oscA.stop(endT);
+    oscB.stop(endT);
+    oscSub.stop(endT);
+    lfo.stop(endT);
+  }
+
   private playNoteInternal(
     ctx: AudioContext,
     midi: number,

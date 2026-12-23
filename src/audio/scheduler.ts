@@ -20,6 +20,23 @@ export class UnifiedScheduler {
   private subdivCounter = 0; // 0..255 (16 bars * 16 sixteenths)
   private arpCounter = 0;
 
+  private expandWithDoubleBass(voicingMidi: readonly number[], mode: 'OFF' | '8VB' | 'ARCO'): {
+    pianoVoicing: readonly number[];
+    subBassNote: number | null;
+  } {
+    if (voicingMidi.length === 0 || mode === 'OFF') {
+      return { pianoVoicing: voicingMidi, subBassNote: null };
+    }
+    const lowest = voicingMidi[0];
+    const subNote = lowest - 12 >= 24 ? lowest - 12 : lowest;
+    if (mode === '8VB') {
+      const expanded = voicingMidi.includes(subNote) ? voicingMidi : [subNote, ...voicingMidi];
+      return { pianoVoicing: expanded, subBassNote: subNote };
+    }
+    // ARCO: keep crisp piano voicing + sustain orchestral bowed Contrabass an octave below
+    return { pianoVoicing: voicingMidi, subBassNote: subNote };
+  }
+
   /** Synchronously primes audio and fires an immediate chord for zero-latency pad jamming */
   triggerImmediateChord(voicingMidi: readonly number[], durationRatio = 0.72): void {
     const ctx = pianoSynth.prime();
@@ -31,14 +48,22 @@ export class UnifiedScheduler {
     const effBpm = this.getEffectiveBpm(snap.transport.bpm, snap.transport.ppmFine);
     const barSec = (60 / effBpm) * 4;
     const durSec = Math.max(0.28, barSec * Math.max(0.25, durationRatio));
+    const { pianoVoicing, subBassNote } = this.expandWithDoubleBass(voicingMidi, snap.chords.doubleBass);
 
     if (ctx) {
       const audioTime = ctx.currentTime + 0.004;
       const midiTimeMs = performance.now() + 4;
-      pianoSynth.scheduleChord(voicingMidi, audioTime, durSec, 96);
-      webMidiBus.scheduleChord(voicingMidi, midiTimeMs, durSec * 1000, 96);
+      pianoSynth.scheduleChord(pianoVoicing, audioTime, durSec, 96);
+      if (snap.chords.doubleBass === 'ARCO' && subBassNote !== null) {
+        pianoSynth.scheduleArcoContrabass(subBassNote, audioTime, durSec * 1.15, 96);
+      }
+      const midiNotes =
+        subBassNote !== null && !pianoVoicing.includes(subBassNote)
+          ? [subBassNote, ...pianoVoicing]
+          : pianoVoicing;
+      webMidiBus.scheduleChord(midiNotes, midiTimeMs, durSec * 1000, 96);
     } else {
-      webMidiBus.scheduleChord(voicingMidi, performance.now() + 4, durSec * 1000, 96);
+      webMidiBus.scheduleChord(pianoVoicing, performance.now() + 4, durSec * 1000, 96);
     }
   }
 
@@ -99,16 +124,32 @@ export class UnifiedScheduler {
       const deltaMs = (eventAudioTime - nowAudio) * 1000;
       const eventMidiTimeMs = nowPerf + deltaMs;
 
-      // 1. Bar boundary -> advance independent CHORDS/MOD clocks & fire unified chord event (when CHORDS is ON)
+      // 1. Bar boundary -> advance independent CHORDS/MOD clocks & fire chord / double bass
       if (subdivInBar === 0) {
         const updated = inessaStore.dispatch({ type: 'STEP_CLOCK_BAR', barIdx });
-        if (updated.chords.active) {
-          const barSlot = updated.chords.bars[barIdx];
-          const durRatio = Math.max(0.18, updated.modMatrix.duration.effective);
-          const chordDurSec = sixteenthSec * 16 * durRatio;
+        const barSlot = updated.chords.bars[barIdx];
+        const durRatio = Math.max(0.18, updated.modMatrix.duration.effective);
+        const chordDurSec = sixteenthSec * 16 * durRatio;
+        const { pianoVoicing, subBassNote } = this.expandWithDoubleBass(
+          barSlot.voicingMidi,
+          updated.chords.doubleBass
+        );
 
-          pianoSynth.scheduleChord(barSlot.voicingMidi, eventAudioTime, chordDurSec, 90);
-          webMidiBus.scheduleChord(barSlot.voicingMidi, eventMidiTimeMs, chordDurSec * 1000, 90);
+        if (updated.chords.active) {
+          pianoSynth.scheduleChord(pianoVoicing, eventAudioTime, chordDurSec, 90);
+          const midiNotes =
+            subBassNote !== null && !pianoVoicing.includes(subBassNote)
+              ? [subBassNote, ...pianoVoicing]
+              : pianoVoicing;
+          webMidiBus.scheduleChord(midiNotes, eventMidiTimeMs, chordDurSec * 1000, 90);
+        } else if (updated.chords.doubleBass === '8VB' && subBassNote !== null) {
+          // Even with block chords muted, 8VB anchors a clean solo bass pedal under solo Arps!
+          pianoSynth.scheduleNote(subBassNote, eventAudioTime, chordDurSec * 1.1, 96);
+          webMidiBus.scheduleChord([subBassNote], eventMidiTimeMs, chordDurSec * 1000, 96);
+        }
+
+        if (updated.chords.doubleBass === 'ARCO' && subBassNote !== null) {
+          pianoSynth.scheduleArcoContrabass(subBassNote, eventAudioTime, chordDurSec * 1.18, 94);
         }
       } else {
         inessaStore.dispatch({

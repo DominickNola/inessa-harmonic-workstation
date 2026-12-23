@@ -170,6 +170,7 @@ export function createInitialSnapshot(): InessaSnapshot {
     }),
     chords: Object.freeze({
       active: true,
+      doubleBass: 'OFF',
       glyphId: 1,
       stepIdx: 0,
       rateDiv: 1,
@@ -609,6 +610,16 @@ export function reduceSnapshot(state: InessaSnapshot, cmd: InessaCommand): Iness
         version: nextVer,
         chords: Object.freeze({ ...state.chords, active: !state.chords.active }),
       });
+
+    case 'CYCLE_DOUBLE_BASS': {
+      const order: readonly ('OFF' | '8VB' | 'ARCO')[] = ['OFF', '8VB', 'ARCO'];
+      const next = order[(order.indexOf(state.chords.doubleBass) + 1) % order.length];
+      return Object.freeze({
+        ...state,
+        version: nextVer,
+        chords: Object.freeze({ ...state.chords, doubleBass: next }),
+      });
+    }
 
     case 'SET_ARP_ACTIVE':
       return Object.freeze({

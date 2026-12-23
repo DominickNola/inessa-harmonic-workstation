@@ -206,11 +206,13 @@ body,
 .oled-brand {
   display: flex;
   align-items: center;
-  gap: 6px;
-  font-size: 10.5px;
-  letter-spacing: 0.06em;
+  gap: 5px;
+  font-size: 10px;
+  letter-spacing: 0.05em;
   white-space: nowrap;
   overflow: hidden;
+  min-width: 0;
+  flex-shrink: 1;
 }
 
 .oled-title {
@@ -226,19 +228,29 @@ body,
 .oled-subtitle {
   font-weight: 600;
   color: #94a3b8;
+  display: none;
+}
+
+@media (min-width: 1460px) {
+  .oled-subtitle {
+    display: inline;
+  }
 }
 
 .oled-view-tag {
   font-family: 'JetBrains Mono', monospace;
-  font-size: 9.5px;
+  font-size: 9px;
   color: var(--cyan);
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .oled-controls {
   display: flex;
   align-items: center;
-  gap: 5px;
+  gap: 4px;
   flex-wrap: nowrap;
+  flex-shrink: 0;
 }
 
 .oled-pill,
@@ -311,6 +323,18 @@ body,
   background: linear-gradient(180deg, rgba(245, 158, 11, 0.34), rgba(168, 85, 247, 0.28));
   color: #fffbeb;
   box-shadow: 0 0 10px rgba(245, 158, 11, 0.42);
+}
+
+.oled-pill.is-dblbass {
+  border-color: rgba(129, 140, 248, 0.45);
+  color: #c7d2fe;
+}
+
+.oled-pill.is-dblbass.is-on {
+  border-color: #818cf8;
+  background: linear-gradient(180deg, rgba(99, 102, 241, 0.34), rgba(56, 189, 248, 0.25));
+  color: #eef2ff;
+  box-shadow: 0 0 10px rgba(129, 140, 248, 0.45);
 }
 
 .oled-pill.is-ext.is-on {
