@@ -182,7 +182,7 @@ export const TRANSITION_LUT: readonly (readonly TransitionEdge[])[] = Object.fre
     { toDegree: 3, strict: true,  weight: 0.88, reason: 'Tonic → Subdominant departure' },
     { toDegree: 4, strict: true,  weight: 0.92, cadenceType: 'HALF', reason: 'Tonic → Dominant Half-Cadence pull' },
     { toDegree: 5, strict: true,  weight: 0.78, reason: 'Tonic → Submediant prolongation' },
-    { toDegree: 6, strict: true,  weight: 0.72, reason: 'Tonic → Leading-tone dominant expansion' },
+    { toDegree: 6, strict: true,  weight: 0.58, reason: 'Tonic → Leading-tone expansion (secondary)' },
     { toDegree: 7, strict: true,  weight: 0.52, reason: 'Octave Tonic hinge elevation' },
   ]),
   Object.freeze([
@@ -234,7 +234,7 @@ export const TRANSITION_LUT: readonly (readonly TransitionEdge[])[] = Object.fre
     { toDegree: 1, strict: true,  weight: 0.84, reason: 'Upper Tonic → Predominant ii°' },
     { toDegree: 4, strict: true,  weight: 0.90, cadenceType: 'HALF', reason: 'Upper Tonic → Dominant arrival' },
     { toDegree: 5, strict: true,  weight: 0.80, reason: 'Upper Tonic → Submediant' },
-    { toDegree: 6, strict: true,  weight: 0.76, reason: 'Upper Tonic → Leading-tone' },
+    { toDegree: 6, strict: true,  weight: 0.58, reason: 'Upper Tonic → Leading-tone expansion (secondary)' },
     { toDegree: 0, strict: true,  weight: 0.64, reason: 'Octave Tonic register drop' },
   ]),
 ]);
@@ -251,6 +251,19 @@ for (let from = 0; from < 8; from++) {
 /** True O(1) single-index transition edge lookup (zero loop) */
 export function lookupTransitionEdge(fromDeg: number, toDeg: number): TransitionEdge | null {
   return FLAT_EDGE_LUT[((fromDeg & 7) << 3) | (toDeg & 7)];
+}
+
+/** Threshold for primary "lit green corridor" recommendations shared by Matrix & Screen C */
+export const CORRIDOR_LIT_WEIGHT = 0.68;
+
+/** Returns the primary lit-green next edges (matching the Matrix's bright green/cyan columns 1:1) */
+export function getPrimaryNextEdges(fromDeg: number): readonly TransitionEdge[] {
+  const row = TRANSITION_LUT[fromDeg & 7];
+  const primary = row
+    .filter((e) => e.strict && e.toDegree !== (fromDeg & 7) && (e.weight >= CORRIDOR_LIT_WEIGHT || Boolean(e.cadenceType)))
+    .sort((a, b) => a.toDegree - b.toDegree);
+  if (primary.length > 0) return primary;
+  return row.filter((e) => e.strict && e.toDegree !== (fromDeg & 7)).slice(0, 4);
 }
 
 export const REGISTER_BASE_MIDI: Readonly<Record<RegisterRow, number>> = Object.freeze({

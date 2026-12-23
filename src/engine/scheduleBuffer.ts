@@ -53,6 +53,8 @@ export interface BinaryScheduleSlot {
   readonly barVoices: Uint8Array;
   /** Exact voice count per bar (0..6) = 256 bytes */
   readonly barCounts: Uint8Array;
+  /** Per-bar locked duration in 16ths (1..16, or 0 = use global DURATION_EFF) = 256 bytes */
+  readonly barDurations: Uint8Array;
   /** Pre-sliced subarray views for each bar 0..255 (created ONCE at boot -> zero runtime subarray allocs!) */
   readonly barViews: readonly Uint8Array[];
   /** Packed real-time scalar parameters = 32 bytes */
@@ -61,6 +63,10 @@ export interface BinaryScheduleSlot {
   readonly codesU8: Uint8Array;
   /** Active phrase/song length in bars (16..256) */
   totalBars: number;
+  /** Active loop start bar (0..totalBars-1 inclusive) */
+  loopStartBar: number;
+  /** Active loop end bar (1..totalBars exclusive) */
+  loopEndBar: number;
   /** True when an imported .mid song with exact note timelines is active */
   hasOriginalMidi: boolean;
   /** Pre-indexed O(1) table [barIdx * 16 + subdiv] -> readonly MidiNoteEvent[] | null (built ONCE on import) */
@@ -70,12 +76,13 @@ export interface BinaryScheduleSlot {
 }
 
 function createSlot(): BinaryScheduleSlot {
-  // Single contiguous 2048-byte ArrayBuffer per slot (fits comfortably in L1 cache!)
-  const raw = new ArrayBuffer(2048);
+  // Single contiguous 2304-byte ArrayBuffer per slot (4.6 KB total — L1-cache resident!)
+  const raw = new ArrayBuffer(2304);
   const barVoices = new Uint8Array(raw, 0, MAX_BARS * MAX_VOICES_PER_BAR); // 0..1535
   const barCounts = new Uint8Array(raw, 1536, MAX_BARS);                   // 1536..1791
-  const codesU8 = new Uint8Array(raw, 1792, 16);                           // 1792..1807
-  const paramsF32 = new Float32Array(raw, 1808, 8);                        // 1808..1839
+  const barDurations = new Uint8Array(raw, 1792, MAX_BARS);                // 1792..2047
+  const codesU8 = new Uint8Array(raw, 2048, 16);                           // 2048..2063
+  const paramsF32 = new Float32Array(raw, 2064, 8);                        // 2064..2095
 
   const barViews: Uint8Array[] = new Array(MAX_BARS);
   for (let b = 0; b < MAX_BARS; b++) {
@@ -85,10 +92,13 @@ function createSlot(): BinaryScheduleSlot {
   return {
     barVoices,
     barCounts,
+    barDurations,
     barViews: Object.freeze(barViews),
     paramsF32,
     codesU8,
     totalBars: 16,
+    loopStartBar: 0,
+    loopEndBar: 16,
     hasOriginalMidi: false,
     importedGrid: null,
     version: 0,
@@ -153,7 +163,7 @@ export class AtomicDoubleBufferSchedule {
     this.activeIndex = new Int32Array(ctrlBuf);
     this.activeIndex[0] = 0;
     this.useAtomics = sharedOk;
-    this.byteFootprint = 2048 * 2 + 4; // 4,100 bytes total (~4 KB L1-cache resident!)
+    this.byteFootprint = 2304 * 2 + 4; // 4,612 bytes total (~4.6 KB L1-cache resident!)
   }
 
   /**
@@ -168,12 +178,26 @@ export class AtomicDoubleBufferSchedule {
     const bars = snap.chords.bars;
     const barTotal = Math.max(1, Math.min(MAX_BARS, bars.length));
     dst.totalBars = barTotal;
+    if (snap.transport.loopEnabled) {
+      const ls = Math.max(0, Math.min(barTotal - 1, snap.transport.loopStart));
+      const le = Math.max(ls + 1, Math.min(barTotal, snap.transport.loopEnd));
+      dst.loopStartBar = ls;
+      dst.loopEndBar = le;
+    } else {
+      dst.loopStartBar = 0;
+      dst.loopEndBar = barTotal;
+    }
 
-    // Pack all active bars (16..256) into flat voice array
+    // Pack all active bars (16..256) into flat voice & per-bar duration arrays
     for (let b = 0; b < barTotal; b++) {
-      const v = bars[b].voicingMidi;
+      const barSlot = bars[b];
+      const v = barSlot.voicingMidi;
       const count = v.length < MAX_VOICES_PER_BAR ? v.length : MAX_VOICES_PER_BAR;
       dst.barCounts[b] = count;
+      dst.barDurations[b] =
+        barSlot.duration !== undefined
+          ? Math.max(1, Math.min(16, Math.round(barSlot.duration * 16)))
+          : 0;
       const base = b * MAX_VOICES_PER_BAR;
       for (let i = 0; i < count; i++) {
         dst.barVoices[base + i] = v[i] & 0x7f;

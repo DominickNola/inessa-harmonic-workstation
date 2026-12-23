@@ -458,6 +458,9 @@ export function buildBarSlot(params: {
   motion: MotionMode;
   wedgeExch: WedgeExchMode;
   overrideUsed: boolean;
+  duration?: number;
+  cadence?: number;
+  dissonance?: number;
 }): BarSlot {
   const tpl = DEGREE_TEMPLATES[params.degreeIdx & 7];
   const extMask = encodeExtensionMask(params.extensions);
@@ -512,5 +515,10 @@ export function buildBarSlot(params: {
     }),
     parallelClean: solved.parallelClean === 1,
     overrideUsed: params.overrideUsed,
+    duration: params.duration ?? 0.7,
+    spread: params.spread,
+    cadence: params.cadence ?? 0.5,
+    dissonance: params.dissonance ?? params.disTarget,
+    motion: params.motion,
   });
 }

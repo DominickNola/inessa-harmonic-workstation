@@ -78,13 +78,16 @@ function buildInitialBars(stateLike: {
   return Object.freeze(bars);
 }
 
-/** Re-project 16-bar corridor targets & voicings cleanly when key, motion, or contour glyph changes */
+/** Re-project corridor targets & voicings cleanly when key, motion, or contour glyph changes.
+ *  Preserves empty FRESH bars (never repopulates blank bars!) and imported exact MIDI noteEvents. */
 function reprojectAllBars(state: InessaSnapshot, regenerateDegrees = false): readonly BarSlot[] {
   const bars: BarSlot[] = [];
   const spreadEff = state.modMatrix.spread.effective;
   const cadEff = state.modMatrix.cadence.effective;
+  const totalBars = state.chords.bars.length;
+  let lastNonEmptyBar: BarSlot | null = null;
 
-  for (let i = 0; i < 16; i++) {
+  for (let i = 0; i < totalBars; i++) {
     const existing = state.chords.bars[i];
     const regTarget = sampleContour(state.chords.glyphId, Math.floor(i * state.chords.rateDiv) % 16);
     const disStep = Math.floor(i * state.modMatrix.dissonance.rateDiv) % 16;
@@ -94,14 +97,41 @@ function reprojectAllBars(state: InessaSnapshot, regenerateDegrees = false): rea
       stepIdx: disStep,
     });
 
+    const hasNoteEvents = Boolean(existing.noteEvents && existing.noteEvents.length > 0);
+    const isBlankBar = existing.voicingMidi.length === 0 && !hasNoteEvents;
+
+    // Never populate notes into blank FRESH bars when tweaking motion, knobs, key, or glyphs!
+    if (isBlankBar) {
+      bars.push(
+        Object.freeze({
+          ...existing,
+          regTarget,
+          disTarget,
+        })
+      );
+      continue;
+    }
+
+    // Preserve exact imported MIDI note events untouched
+    if (hasNoteEvents) {
+      const kept = Object.freeze({
+        ...existing,
+        regTarget,
+        disTarget,
+      });
+      bars.push(kept);
+      lastNonEmptyBar = kept;
+      continue;
+    }
+
     let degreeIdx = existing.degreeIdx;
     let registerRow = existing.registerRow;
     let extensions = existing.extensions;
     let overrideUsed = existing.overrideUsed;
 
-    if (regenerateDegrees && i > 0) {
+    if (regenerateDegrees && i > 0 && lastNonEmptyBar !== null) {
       const next = selectNextDegreeO1({
-        fromDegree: bars[i - 1].degreeIdx,
+        fromDegree: lastNonEmptyBar.degreeIdx,
         barIdx: i,
         regTarget,
         disTarget,
@@ -115,27 +145,128 @@ function reprojectAllBars(state: InessaSnapshot, regenerateDegrees = false): rea
       overrideUsed = next.overrideUsed;
     }
 
-    bars.push(
-      buildBarSlot({
-        barIdx: i,
-        prevBar: i > 0 ? bars[i - 1] : null,
-        tonicPc: state.key.tonicPc,
-        mode: state.key.mode,
-        minorVariant: state.key.minorVariant,
-        degreeIdx,
-        registerRow,
-        inversion: existing.inversion,
-        extensions,
-        regTarget,
-        disTarget,
-        spread: spreadEff,
-        motion: state.voiceLeading.motion,
-        wedgeExch: state.voiceLeading.wedgeExch,
-        overrideUsed,
-      })
-    );
+    const rebuilt = buildBarSlot({
+      barIdx: i,
+      prevBar: lastNonEmptyBar,
+      tonicPc: state.key.tonicPc,
+      mode: state.key.mode,
+      minorVariant: state.key.minorVariant,
+      degreeIdx,
+      registerRow,
+      inversion: existing.inversion,
+      extensions,
+      regTarget,
+      disTarget,
+      spread: existing.spread ?? spreadEff,
+      motion: existing.motion ?? state.voiceLeading.motion,
+      wedgeExch: state.voiceLeading.wedgeExch,
+      overrideUsed,
+    });
+    const finalBar: BarSlot = Object.freeze({
+      ...rebuilt,
+      duration: existing.duration,
+      spread: existing.spread,
+      cadence: existing.cadence,
+      dissonance: existing.dissonance,
+      motion: existing.motion,
+    });
+    bars.push(finalBar);
+    lastNonEmptyBar = finalBar;
   }
   return Object.freeze(bars);
+}
+
+/** Re-voices and stamps ONLY a single armed bar — leaving every other bar 100% frozen! */
+function rebuildSingleBar(
+  state: InessaSnapshot,
+  targetIdx: number,
+  changedDest?: KnobDestination | 'motion'
+): readonly BarSlot[] {
+  const existing = state.chords.bars[targetIdx];
+  if (!existing) return state.chords.bars;
+  const hasNoteEvents = Boolean(existing.noteEvents && existing.noteEvents.length > 0);
+  if (existing.voicingMidi.length === 0 || hasNoteEvents) {
+    return state.chords.bars;
+  }
+
+  const durEff = state.modMatrix.duration.effective;
+  const spreadEff = state.modMatrix.spread.effective;
+  const cadEff = state.modMatrix.cadence.effective;
+  const disEff = state.modMatrix.dissonance.effective;
+
+  // Fast path: DURATION or CADENCE change on an existing bar only stamps that parameter (voicing untouched!)
+  if (changedDest === 'duration' || changedDest === 'cadence') {
+    const nextBars = [...state.chords.bars];
+    nextBars[targetIdx] = Object.freeze({
+      ...existing,
+      duration: changedDest === 'duration' ? durEff : (existing.duration ?? durEff),
+      cadence: changedDest === 'cadence' ? cadEff : (existing.cadence ?? cadEff),
+    });
+    return Object.freeze(nextBars);
+  }
+
+  let prevNonEmpty: BarSlot | null = null;
+  for (let p = targetIdx - 1; p >= 0; p--) {
+    const candidate = state.chords.bars[p];
+    if (candidate && candidate.voicingMidi.length > 0) {
+      prevNonEmpty = candidate;
+      break;
+    }
+  }
+
+  let nextExtensions: readonly ExtensionModifier[] = existing.extensions;
+  if (changedDest === 'dissonance') {
+    if (disEff < 0.32) nextExtensions = [];
+    else if (disEff < 0.65) nextExtensions = ['7th'];
+    else if (disEff < 0.85) nextExtensions = ['7th', '9th'];
+    else nextExtensions = ['7th', '9th', 'alt'];
+  }
+
+  const rebuilt = buildBarSlot({
+    barIdx: targetIdx,
+    prevBar: prevNonEmpty,
+    tonicPc: state.key.tonicPc,
+    mode: state.key.mode,
+    minorVariant: state.key.minorVariant,
+    degreeIdx: existing.degreeIdx,
+    registerRow: existing.registerRow,
+    inversion: existing.inversion,
+    extensions: nextExtensions,
+    regTarget: existing.regTarget,
+    disTarget: changedDest === 'dissonance' ? disEff : (existing.dissonance ?? existing.disTarget),
+    spread: changedDest === 'spread' ? spreadEff : (existing.spread ?? spreadEff),
+    motion: changedDest === 'motion' ? state.voiceLeading.motion : (existing.motion ?? state.voiceLeading.motion),
+    wedgeExch: state.voiceLeading.wedgeExch,
+    overrideUsed: existing.overrideUsed || nextExtensions.includes('alt'),
+    duration: existing.duration ?? durEff,
+    cadence: existing.cadence ?? cadEff,
+    dissonance: changedDest === 'dissonance' ? disEff : (existing.dissonance ?? disEff),
+  });
+
+  const nextBars = [...state.chords.bars];
+  nextBars[targetIdx] = rebuilt;
+  return Object.freeze(nextBars);
+}
+
+/** Recalls a written bar's persisted knob & motion settings onto the front-panel controls when arming that bar */
+function recallBarControls(
+  state: InessaSnapshot,
+  barSlot: BarSlot
+): { modMatrix: InessaSnapshot['modMatrix']; motion: InessaSnapshot['voiceLeading']['motion'] } {
+  if (barSlot.voicingMidi.length === 0) {
+    return { modMatrix: state.modMatrix, motion: state.voiceLeading.motion };
+  }
+  const recallSlot = (slot: ModSlot, saved: number | undefined): ModSlot =>
+    saved !== undefined ? makeModSlot(saved, slot.glyphId, slot.rateDiv, slot.stepIdx) : slot;
+
+  const modMatrix = Object.freeze({
+    duration: recallSlot(state.modMatrix.duration, barSlot.duration),
+    spread: recallSlot(state.modMatrix.spread, barSlot.spread),
+    cadence: recallSlot(state.modMatrix.cadence, barSlot.cadence),
+    dissonance: recallSlot(state.modMatrix.dissonance, barSlot.dissonance ?? barSlot.disTarget),
+  });
+  const motion = barSlot.motion ?? state.voiceLeading.motion;
+  return { modMatrix, motion };
 }
 
 export function createInitialSnapshot(): InessaSnapshot {
@@ -175,6 +306,9 @@ export function createInitialSnapshot(): InessaSnapshot {
       subTick: 0,
       step: 0,
       lookaheadK: 16,
+      loopStart: 0,
+      loopEnd: 16,
+      loopEnabled: true,
     }),
     chords: Object.freeze({
       active: true,
@@ -228,6 +362,7 @@ export function createInitialSnapshot(): InessaSnapshot {
     }),
     interaction: Object.freeze({
       railMode: 'CHORDS',
+      perfRailMode: 'BARS',
       armedDestination: null,
       writeCursorBar: 0,
       lastTriggerBar: 0,
@@ -342,10 +477,19 @@ export function reduceSnapshot(state: InessaSnapshot, cmd: InessaCommand): Iness
       const totalBars = Math.max(1, state.chords.bars.length);
       const step = (state.transport.step + cmd.delta + totalBars) % totalBars;
       const barSlot = state.chords.bars[step];
+      const recalled =
+        !state.transport.playing || state.interaction.composeAssistActive
+          ? recallBarControls(state, barSlot)
+          : { modMatrix: state.modMatrix, motion: state.voiceLeading.motion };
       return Object.freeze({
         ...state,
         version: nextVer,
         transport: Object.freeze({ ...state.transport, step, bar: step + 1, beat: 1, subTick: 0 }),
+        modMatrix: recalled.modMatrix,
+        voiceLeading:
+          recalled.motion !== state.voiceLeading.motion
+            ? Object.freeze({ ...state.voiceLeading, motion: recalled.motion })
+            : state.voiceLeading,
         interaction: Object.freeze({ ...state.interaction, writeCursorBar: step }),
         chords: Object.freeze({
           ...state.chords,
@@ -364,10 +508,19 @@ export function reduceSnapshot(state: InessaSnapshot, cmd: InessaCommand): Iness
       const maxBar = Math.max(0, state.chords.bars.length - 1);
       const idx = Math.max(0, Math.min(maxBar, cmd.barIdx));
       const barSlot = state.chords.bars[idx];
+      const recalled =
+        !state.transport.playing || state.interaction.composeAssistActive
+          ? recallBarControls(state, barSlot)
+          : { modMatrix: state.modMatrix, motion: state.voiceLeading.motion };
       return Object.freeze({
         ...state,
         version: nextVer,
         transport: Object.freeze({ ...state.transport, step: idx, bar: idx + 1, beat: 1, subTick: 0 }),
+        modMatrix: recalled.modMatrix,
+        voiceLeading:
+          recalled.motion !== state.voiceLeading.motion
+            ? Object.freeze({ ...state.voiceLeading, motion: recalled.motion })
+            : state.voiceLeading,
         interaction: Object.freeze({ ...state.interaction, writeCursorBar: idx }),
         chords: Object.freeze({
           ...state.chords,
@@ -415,8 +568,25 @@ export function reduceSnapshot(state: InessaSnapshot, cmd: InessaCommand): Iness
         version: nextVer,
         voiceLeading: Object.freeze({ ...state.voiceLeading, motion: cmd.motion }),
       };
-      const bars = reprojectAllBars(draft, false);
-      const cur = bars[draft.transport.step];
+      const targetIdx = state.interaction.writeCursorBar;
+      const targetBar = state.chords.bars[targetIdx];
+      const isPerBar =
+        !state.transport.playing ||
+        state.interaction.composeAssistActive ||
+        Boolean(targetBar && targetBar.voicingMidi.length === 0);
+      const bars = isPerBar
+        ? rebuildSingleBar(draft, targetIdx, 'motion')
+        : reprojectAllBars(
+            {
+              ...draft,
+              chords: Object.freeze({
+                ...draft.chords,
+                bars: Object.freeze(draft.chords.bars.map((b) => Object.freeze({ ...b, motion: undefined }))),
+              }),
+            },
+            false
+          );
+      const cur = bars[Math.min(draft.transport.step, bars.length - 1)];
       return Object.freeze({
         ...draft,
         chords: Object.freeze({ ...draft.chords, voicingMidi: cur.voicingMidi, bars }),
@@ -497,9 +667,65 @@ export function reduceSnapshot(state: InessaSnapshot, cmd: InessaCommand): Iness
             : state.interaction,
       };
 
+      const targetIdx = state.interaction.writeCursorBar;
+      const targetBar = state.chords.bars[targetIdx];
+      const isPerBar =
+        !state.transport.playing ||
+        state.interaction.composeAssistActive ||
+        Boolean(targetBar && targetBar.voicingMidi.length === 0);
+
+      // Whenever stopped or in Composer Mode: isolate knob tweaks strictly to the armed bar!
+      if (isPerBar) {
+        if (!targetBar || targetBar.voicingMidi.length === 0) {
+          // Armed bar is empty: program upcoming bar settings without touching ANY previously written bar!
+          return Object.freeze(draft);
+        }
+        // Armed bar already has notes: update ONLY this single bar's persisted settings/voicing!
+        const bars = rebuildSingleBar(draft, targetIdx, cmd.dest);
+        const cur = bars[Math.min(draft.transport.step, bars.length - 1)];
+        return Object.freeze({
+          ...draft,
+          chords: Object.freeze({
+            ...draft.chords,
+            activeRoman: cur.roman,
+            voicingMidi: cur.voicingMidi,
+            disTarget: cur.disTarget,
+            bars,
+          }),
+        });
+      }
+
+      // Live playback global sweep (when PLAYING and Compose Assist is OFF)
+      if (cmd.dest === 'duration') {
+        const updatedBars = Object.freeze(
+          draft.chords.bars.map((b) =>
+            b.voicingMidi.length > 0 ? Object.freeze({ ...b, duration: newSlot.effective }) : b
+          )
+        );
+        return Object.freeze({
+          ...draft,
+          chords: Object.freeze({ ...draft.chords, bars: updatedBars }),
+        });
+      }
+
       if (cmd.dest === 'dissonance' || cmd.dest === 'spread') {
-        const bars = reprojectAllBars(draft, false);
-        const cur = bars[draft.transport.step];
+        const unlockedDraft: InessaSnapshot = {
+          ...draft,
+          chords: Object.freeze({
+            ...draft.chords,
+            bars: Object.freeze(
+              draft.chords.bars.map((b) =>
+                Object.freeze({
+                  ...b,
+                  spread: cmd.dest === 'spread' ? undefined : b.spread,
+                  dissonance: cmd.dest === 'dissonance' ? undefined : b.dissonance,
+                })
+              )
+            ),
+          }),
+        };
+        const bars = reprojectAllBars(unlockedDraft, false);
+        const cur = bars[Math.min(draft.transport.step, bars.length - 1)];
         return Object.freeze({
           ...draft,
           chords: Object.freeze({
@@ -627,6 +853,48 @@ export function reduceSnapshot(state: InessaSnapshot, cmd: InessaCommand): Iness
           armedDestination: null,
         }),
       });
+
+    case 'SET_PERF_RAIL_MODE':
+      return Object.freeze({
+        ...state,
+        version: nextVer,
+        interaction: Object.freeze({
+          ...state.interaction,
+          perfRailMode: cmd.mode,
+        }),
+      });
+
+    case 'JAM_TRIGGER_BAR': {
+      // Moves the live playback gradient shell & active chord to barIdx WITHOUT moving the armed writeCursorBar!
+      const maxBar = Math.max(0, state.chords.bars.length - 1);
+      const idx = Math.max(0, Math.min(maxBar, cmd.barIdx));
+      const barSlot = state.chords.bars[idx];
+      return Object.freeze({
+        ...state,
+        version: nextVer,
+        transport: Object.freeze({
+          ...state.transport,
+          step: idx,
+          bar: idx + 1,
+          beat: 1,
+          subTick: 0,
+        }),
+        interaction: Object.freeze({
+          ...state.interaction,
+          lastTriggerBar: idx,
+        }),
+        chords: Object.freeze({
+          ...state.chords,
+          stepIdx: idx & 15,
+          activeDegreeIdx: barSlot.degreeIdx,
+          activeRegister: barSlot.registerRow,
+          activeRoman: barSlot.roman,
+          voicingMidi: barSlot.voicingMidi,
+          regTarget: barSlot.regTarget,
+          disTarget: barSlot.disTarget,
+        }),
+      });
+    }
 
     case 'SET_CHORDS_ACTIVE':
       return Object.freeze({
@@ -845,19 +1113,30 @@ export function reduceSnapshot(state: InessaSnapshot, cmd: InessaCommand): Iness
       const sprSlot = makeModSlot(preset.spreadBase, state.modMatrix.spread.glyphId, 1, 0);
       const durSlot = makeModSlot(preset.durationBase, state.modMatrix.duration.glyphId, 1, 0);
 
-      const customBars = buildRepertoireBars(preset);
-      const bars =
-        customBars ??
-        buildInitialBars({
-          tonicPc: preset.tonicPc,
-          mode: preset.mode,
-          minorVariant: 'harmonic',
-          chordsGlyphId: preset.chordsGlyphId,
-          dissonanceSlot: disSlot,
-          spread: sprSlot.effective,
-          motion: preset.motion,
-          wedgeExch: 'OFF',
-        });
+      const rawCustomBars = buildRepertoireBars(preset);
+      const bars = rawCustomBars
+        ? Object.freeze(
+            rawCustomBars.map((b) =>
+              Object.freeze({
+                ...b,
+                duration: b.duration ?? durSlot.effective,
+                spread: b.spread ?? sprSlot.effective,
+                cadence: b.cadence ?? state.modMatrix.cadence.effective,
+                dissonance: b.dissonance ?? b.disTarget,
+                motion: b.motion ?? preset.motion,
+              })
+            )
+          )
+        : buildInitialBars({
+            tonicPc: preset.tonicPc,
+            mode: preset.mode,
+            minorVariant: 'harmonic',
+            chordsGlyphId: preset.chordsGlyphId,
+            dissonanceSlot: disSlot,
+            spread: sprSlot.effective,
+            motion: preset.motion,
+            wedgeExch: 'OFF',
+          });
 
       const b0 = bars[0];
       return Object.freeze({
@@ -876,6 +1155,8 @@ export function reduceSnapshot(state: InessaSnapshot, cmd: InessaCommand): Iness
           beat: 1,
           subTick: 0,
           step: 0,
+          loopStart: 0,
+          loopEnd: bars.length,
         }),
         chords: Object.freeze({
           ...state.chords,
@@ -947,6 +1228,8 @@ export function reduceSnapshot(state: InessaSnapshot, cmd: InessaCommand): Iness
           beat: 1,
           subTick: 0,
           step: 0,
+          loopStart: 0,
+          loopEnd: Math.max(1, cmd.bars.length),
         }),
         chords: Object.freeze({
           ...state.chords,
@@ -1031,7 +1314,7 @@ export function reduceSnapshot(state: InessaSnapshot, cmd: InessaCommand): Iness
         stepIdx: targetBarIdx,
       });
 
-      const newSlot = buildBarSlot({
+      const builtSlot = buildBarSlot({
         barIdx: targetBarIdx,
         prevBar,
         tonicPc: state.key.tonicPc,
@@ -1047,6 +1330,15 @@ export function reduceSnapshot(state: InessaSnapshot, cmd: InessaCommand): Iness
         motion: state.voiceLeading.motion,
         wedgeExch: state.voiceLeading.wedgeExch,
         overrideUsed,
+      });
+
+      const newSlot: BarSlot = Object.freeze({
+        ...builtSlot,
+        duration: state.modMatrix.duration.effective,
+        spread: state.modMatrix.spread.effective,
+        cadence: state.modMatrix.cadence.effective,
+        dissonance: disTarget,
+        motion: state.voiceLeading.motion,
       });
 
       const writeToBar = cmd.writeToBar !== false && state.voiceLeading.latchPrev !== 'PREV';
@@ -1309,7 +1601,7 @@ export function reduceSnapshot(state: InessaSnapshot, cmd: InessaCommand): Iness
       return Object.freeze({
         ...state,
         version: nextVer,
-        transport: Object.freeze({ ...state.transport, bar: 1, beat: 1, subTick: 0, step: 0 }),
+        transport: Object.freeze({ ...state.transport, bar: 1, beat: 1, subTick: 0, step: 0, loopStart: 0, loopEnd: 16 }),
         corridorView: Object.freeze({
           ...state.corridorView,
           viewportMode: 'roll',
@@ -1417,7 +1709,7 @@ export function reduceSnapshot(state: InessaSnapshot, cmd: InessaCommand): Iness
       return Object.freeze({
         ...state,
         version: nextVer,
-        transport: Object.freeze({ ...state.transport, bar: 1, beat: 1, subTick: 0, step: 0 }),
+        transport: Object.freeze({ ...state.transport, bar: 1, beat: 1, subTick: 0, step: 0, loopStart: 0, loopEnd: 16 }),
         corridorView: Object.freeze({
           ...state.corridorView,
           viewportMode: 'roll',
@@ -1462,6 +1754,25 @@ export function reduceSnapshot(state: InessaSnapshot, cmd: InessaCommand): Iness
           composeAssistActive: cmd.active,
         }),
       });
+
+    case 'SET_LOOP_RANGE': {
+      const totalBars = Math.max(1, state.chords.bars.length);
+      let loopStart = cmd.loopStart !== undefined ? Math.round(cmd.loopStart) : state.transport.loopStart;
+      let loopEnd = cmd.loopEnd !== undefined ? Math.round(cmd.loopEnd) : state.transport.loopEnd;
+      loopStart = Math.max(0, Math.min(totalBars - 1, loopStart));
+      loopEnd = Math.max(loopStart + 1, Math.min(totalBars, loopEnd));
+      const loopEnabled = cmd.loopEnabled ?? state.transport.loopEnabled;
+      return Object.freeze({
+        ...state,
+        version: nextVer,
+        transport: Object.freeze({
+          ...state.transport,
+          loopStart,
+          loopEnd,
+          loopEnabled,
+        }),
+      });
+    }
 
     case 'RESET_PATTERNS': {
       // Globally clear all SATB rhythms, Arp/Composer, Double Bass & Glyph modulation patterns while keeping chords/song intact

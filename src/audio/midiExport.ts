@@ -1,3 +1,4 @@
+import { durationRatioToSixteenths } from '../engine/satbRhythms';
 import type { InessaSnapshot } from '../types/state';
 
 const PPQ = 480;
@@ -48,7 +49,11 @@ export function buildStandardMidiFile(snapshot: InessaSnapshot): Uint8Array {
   const bpm = Math.max(40, Math.min(220, snapshot.transport.bpm));
   const microPerQuarter = Math.round(60_000_000 / bpm);
   const barTicks = PPQ * 4;
-  const gateTicks = Math.max(PPQ / 2, Math.round(barTicks * Math.max(0.2, snapshot.modMatrix.duration.base)));
+  const gateTicksForBar = (barIdx: number): number => {
+    const dur = snapshot.chords.bars[barIdx]?.duration ?? snapshot.modMatrix.duration.base;
+    const frac16 = durationRatioToSixteenths(dur) / 16;
+    return Math.max(PPQ / 4, Math.round(barTicks * frac16));
+  };
 
   // Track 0: Tempo & Time Signature Meta Track
   const metaTrack: number[] = [
@@ -70,6 +75,7 @@ export function buildStandardMidiFile(snapshot: InessaSnapshot): Uint8Array {
       carryGap += barTicks;
       continue;
     }
+    const barGateTicks = gateTicksForBar(b);
     const subNote =
       snapshot.chords.doubleBass !== 'OFF' && raw[0] - 12 >= 24 ? raw[0] - 12 : null;
     const notes = subNote !== null && !raw.includes(subNote) ? [subNote, ...raw] : raw;
@@ -77,9 +83,9 @@ export function buildStandardMidiFile(snapshot: InessaSnapshot): Uint8Array {
       fullEvents.push(...writeVarLen(i === 0 ? carryGap : 0), 0x90, notes[i] & 0x7f, 92);
     }
     for (let i = 0; i < notes.length; i++) {
-      fullEvents.push(...writeVarLen(i === 0 ? gateTicks : 0), 0x80, notes[i] & 0x7f, 0);
+      fullEvents.push(...writeVarLen(i === 0 ? barGateTicks : 0), 0x80, notes[i] & 0x7f, 0);
     }
-    carryGap = barTicks - gateTicks;
+    carryGap = barTicks - barGateTicks;
   }
   fullEvents.push(0x00, 0xff, 0x2f, 0x00);
 
@@ -95,10 +101,11 @@ export function buildStandardMidiFile(snapshot: InessaSnapshot): Uint8Array {
         gap += barTicks;
         continue;
       }
+      const barGateTicks = gateTicksForBar(b);
       const note = voicing[Math.min(vIdx, voicing.length - 1)] & 0x7f;
       evs.push(...writeVarLen(gap), 0x90 | ch, note, 92);
-      evs.push(...writeVarLen(gateTicks), 0x80 | ch, note, 0);
-      gap = barTicks - gateTicks;
+      evs.push(...writeVarLen(barGateTicks), 0x80 | ch, note, 0);
+      gap = barTicks - barGateTicks;
     }
     evs.push(0x00, 0xff, 0x2f, 0x00);
     return evs;

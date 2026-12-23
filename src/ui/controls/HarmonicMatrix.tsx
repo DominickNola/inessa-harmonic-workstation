@@ -45,6 +45,12 @@ export const HarmonicMatrix: React.FC<HarmonicMatrixProps> = ({
     : prevHasNotes && prevBar
       ? prevBar.degreeIdx
       : chords.activeDegreeIdx;
+  const fromRow: RegisterRow = transport.playing
+    ? chords.activeRegister
+    : prevHasNotes && prevBar
+      ? prevBar.registerRow
+      : chords.activeRegister;
+  const activeRowIdx = REGISTER_ROWS.findIndex((r) => r.row === fromRow);
   const strictLock = voiceLeading.autoFree === 'AUTO' && !voiceLeading.override;
 
   const colHeaders = DEGREE_TEMPLATES.map((tpl) => {
@@ -86,10 +92,12 @@ export const HarmonicMatrix: React.FC<HarmonicMatrixProps> = ({
         {colHeaders.map((label, colIdx) => {
           const edge = lookupTransitionEdge(fromDeg, colIdx);
           const isStrict = Boolean(edge?.strict);
-          const isPrime = isStrict && ((edge?.weight ?? 0) >= 0.85 || Boolean(edge?.cadenceType));
+          const edgeWeight = edge?.weight ?? 0;
           const isCadence = Boolean(edge?.cadenceType);
+          const isLitCol = isStrict && colIdx !== fromDeg && (edgeWeight >= 0.68 || isCadence);
+          const isPrime = isLitCol && (edgeWeight >= 0.85 || isCadence);
           const isActiveCol = chords.activeDegreeIdx === colIdx;
-          const isDarkCol = strictLock && !isActiveCol && !isStrict;
+          const isDarkCol = strictLock && !isActiveCol && !isLitCol;
           return (
             <div
               key={colIdx}
@@ -97,11 +105,11 @@ export const HarmonicMatrix: React.FC<HarmonicMatrixProps> = ({
                 'hw-col-label',
                 isActiveCol
                   ? 'is-active'
-                  : isCadence
+                  : isCadence && isLitCol
                     ? 'is-cadence'
                     : isPrime
                       ? 'is-prime'
-                      : isStrict
+                      : isLitCol
                         ? 'is-legal'
                         : isDarkCol
                           ? 'is-dark'
@@ -118,99 +126,122 @@ export const HarmonicMatrix: React.FC<HarmonicMatrixProps> = ({
 
       {/* 3 Register Rows (C4 TOP, C3 MID, C2 BOT) x 8 Harmonic Columns */}
       <div className="hw-matrix-rows">
-        {REGISTER_ROWS.map(({ row, tag }) => (
-          <div key={row} className="hw-matrix-row">
-            <div className={`hw-reg-indicator ${chords.activeRegister === row ? 'is-active' : ''}`}>
-              <span className="hw-reg-note">{row}</span>
-              <span className="hw-reg-tag">{tag}</span>
-            </div>
+        {REGISTER_ROWS.map(({ row, tag }, rowIdx) => {
+          const octDist = activeRowIdx >= 0 ? Math.abs(rowIdx - activeRowIdx) : 0;
+          return (
+            <div key={row} className="hw-matrix-row">
+              <div className={`hw-reg-indicator ${fromRow === row ? 'is-active' : ''}`}>
+                <span className="hw-reg-note">{row}</span>
+                <span className="hw-reg-tag">{tag}</span>
+              </div>
 
-            {DEGREE_TEMPLATES.map((tpl) => {
-              const edge = lookupTransitionEdge(fromDeg, tpl.degreeIdx);
-              const isStrictNext = Boolean(edge?.strict);
-              const edgeWeight = edge?.weight ?? 0;
-              const isCadence = Boolean(edge?.cadenceType);
-              const isOverrideCand = Boolean(edge && !edge.strict);
-              const isActivePad =
-                chords.activeDegreeIdx === tpl.degreeIdx && chords.activeRegister === row;
-              const isCursorPad =
-                cursorBar.degreeIdx === tpl.degreeIdx && cursorBar.registerRow === row;
-              const isSameRegister = chords.activeRegister === row;
+              {DEGREE_TEMPLATES.map((tpl) => {
+                const edge = lookupTransitionEdge(fromDeg, tpl.degreeIdx);
+                const isStrictNext = Boolean(edge?.strict);
+                const edgeWeight = edge?.weight ?? 0;
+                const isCadence = Boolean(edge?.cadenceType);
+                const isOverrideCand = Boolean(edge && !edge.strict);
+                const isActivePad =
+                  chords.activeDegreeIdx === tpl.degreeIdx && chords.activeRegister === row;
+                const isCursorPad =
+                  cursorBar.degreeIdx === tpl.degreeIdx && cursorBar.registerRow === row;
+                const isSameRegister = octDist === 0;
 
-              // 5-tier high-contrast corridor brightness spectrum (blazing prime -> dark shadow wall)
-              let corridorTier = '';
-              if (!isActivePad) {
-                if (isStrictNext) {
-                  if (isCadence || edgeWeight >= 0.85) {
-                    corridorTier = isCadence ? 'corridor-cadence' : 'corridor-prime';
-                  } else if (edgeWeight >= 0.68) {
-                    corridorTier = 'corridor-strong';
+                // 2D Harmony x Octave Register Corridor Illumination:
+                // Same-octave smooth voice-leading lane shines brightest; adjacent octaves step down
+                // cleanly (only prime/cadence targets stay softly hinted), and 2-octave leaps drop dark!
+                let corridorTier = '';
+                if (!isActivePad) {
+                  if (isStrictNext && tpl.degreeIdx !== fromDeg) {
+                    if (octDist === 0) {
+                      if (isCadence || edgeWeight >= 0.85) {
+                        corridorTier = isCadence ? 'corridor-cadence' : 'corridor-prime';
+                      } else if (edgeWeight >= 0.68) {
+                        corridorTier = 'corridor-strong';
+                      } else {
+                        corridorTier = 'corridor-mid';
+                      }
+                    } else if (octDist === 1) {
+                      if (isCadence || edgeWeight >= 0.85) {
+                        corridorTier = 'corridor-mid';
+                      } else if (edgeWeight >= 0.68) {
+                        corridorTier = strictLock ? 'corridor-override' : 'corridor-mid';
+                      } else {
+                        corridorTier = strictLock ? 'corridor-dark' : 'corridor-mid';
+                      }
+                    } else {
+                      // 2-octave jump (e.g. C2 <-> C4): recessed dark to protect smooth voice leading
+                      corridorTier = strictLock ? 'corridor-dark' : 'corridor-mid';
+                    }
+                  } else if (isStrictNext && tpl.degreeIdx === fromDeg && octDist === 1) {
+                    // Same chord one octave up/down: subtle prolongation hint
+                    corridorTier = 'corridor-mid';
+                  } else if (isOverrideCand && strictLock && octDist === 0) {
+                    corridorTier = 'corridor-override';
+                  } else if (strictLock) {
+                    corridorTier = 'corridor-dark';
                   } else {
                     corridorTier = 'corridor-mid';
                   }
-                } else if (isOverrideCand && strictLock) {
-                  corridorTier = 'corridor-override';
-                } else if (strictLock) {
-                  corridorTier = 'corridor-dark';
-                } else {
-                  corridorTier = 'corridor-mid';
                 }
-              }
 
-              const padClass = [
-                'hw-pad-cell',
-                isActivePad ? 'is-active-pad' : '',
-                corridorTier,
-                !isActivePad && isStrictNext && isSameRegister ? 'is-lane-center' : '',
-              ]
-                .filter(Boolean)
-                .join(' ');
+                const padClass = [
+                  'hw-pad-cell',
+                  isActivePad ? 'is-active-pad' : '',
+                  corridorTier,
+                  !isActivePad && isStrictNext && isSameRegister && edgeWeight >= 0.68
+                    ? 'is-lane-center'
+                    : '',
+                ]
+                  .filter(Boolean)
+                  .join(' ');
 
-              return (
-                <div
-                  key={`${row}-${tpl.degreeIdx}`}
-                  className={padClass}
-                  onClick={() => handlePadBodyClick(tpl.degreeIdx, row)}
-                  role="button"
-                  tabIndex={0}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' || e.key === ' ') {
-                      e.preventDefault();
-                      handlePadBodyClick(tpl.degreeIdx, row);
-                    }
-                  }}
-                  title={`${colHeaders[tpl.degreeIdx]} (${row}) — ${edge ? edge.reason : tpl.functionTag}`}
-                >
-                  <div className="hw-pad-subgrid">
-                    {CELL_MODIFIERS.map((mod) => {
-                      const isModActive =
-                        isCursorPad &&
-                        (cursorBar.inversion === mod.id ||
-                          cursorBar.extensions.includes(mod.id as never));
-                      const isDimmedByDissonance =
-                        (mod.id === 'alt' || mod.id === 'diss') &&
-                        strictLock &&
-                        snapshot.modMatrix.dissonance.effective < 0.7;
+                return (
+                  <div
+                    key={`${row}-${tpl.degreeIdx}`}
+                    className={padClass}
+                    onClick={() => handlePadBodyClick(tpl.degreeIdx, row)}
+                    role="button"
+                    tabIndex={0}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        handlePadBodyClick(tpl.degreeIdx, row);
+                      }
+                    }}
+                    title={`${colHeaders[tpl.degreeIdx]} (${row}) — ${edge ? edge.reason : tpl.functionTag}`}
+                  >
+                    <div className="hw-pad-subgrid">
+                      {CELL_MODIFIERS.map((mod) => {
+                        const isModActive =
+                          isCursorPad &&
+                          (cursorBar.inversion === mod.id ||
+                            cursorBar.extensions.includes(mod.id as never));
+                        const isDimmedByDissonance =
+                          (mod.id === 'alt' || mod.id === 'diss') &&
+                          strictLock &&
+                          snapshot.modMatrix.dissonance.effective < 0.7;
 
-                      return (
-                        <button
-                          key={mod.id}
-                          type="button"
-                          className={`hw-sub-pill tier-${mod.tier} ${isModActive ? 'is-on' : ''} ${
-                            isDimmedByDissonance ? 'is-soft' : ''
-                          }`}
-                          onClick={(e) => handleModifierClick(e, tpl.degreeIdx, row, mod.id)}
-                        >
-                          {mod.id}
-                        </button>
-                      );
-                    })}
+                        return (
+                          <button
+                            key={mod.id}
+                            type="button"
+                            className={`hw-sub-pill tier-${mod.tier} ${isModActive ? 'is-on' : ''} ${
+                              isDimmedByDissonance ? 'is-soft' : ''
+                            }`}
+                            onClick={(e) => handleModifierClick(e, tpl.degreeIdx, row, mod.id)}
+                          >
+                            {mod.id}
+                          </button>
+                        );
+                      })}
+                    </div>
                   </div>
-                </div>
-              );
-            })}
-          </div>
-        ))}
+                );
+              })}
+            </div>
+          );
+        })}
       </div>
     </div>
   );

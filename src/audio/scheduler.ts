@@ -1,5 +1,5 @@
 import { evaluateArpStepZeroAlloc, type ArpStepOut } from '../engine/arpEngine';
-import { createSatbScratchBlock, evaluateSatbSubdivZeroAlloc } from '../engine/satbRhythms';
+import { createSatbScratchBlock, durationRatioToSixteenths, evaluateSatbSubdivZeroAlloc } from '../engine/satbRhythms';
 import { CodeU8, ParamF32, atomicSchedule } from '../engine/scheduleBuffer';
 import { inessaStore } from '../engine/stateMachine';
 import { pianoSynth } from './pianoSynth';
@@ -55,7 +55,8 @@ export class UnifiedScheduler {
 
     const effBpm = this.getEffectiveBpm(snap.transport.bpm, snap.transport.ppmFine);
     const barSec = (60 / effBpm) * 4;
-    const durSec = Math.max(0.28, barSec * Math.max(0.25, durationRatio));
+    const frac16 = durationRatioToSixteenths(durationRatio) / 16;
+    const durSec = Math.max(0.08, barSec * frac16);
     const { pianoVoicing, subBassNote } = this.expandWithDoubleBass(voicingMidi, snap.chords.doubleBass);
 
     if (ctx) {
@@ -85,7 +86,18 @@ export class UnifiedScheduler {
     this.isRunning = true;
 
     const snap = inessaStore.getSnapshot();
-    this.subdivCounter = snap.transport.step * 16;
+    const totalBarsStart = Math.max(1, snap.chords.bars.length);
+    const lsStart = snap.transport.loopEnabled
+      ? Math.max(0, Math.min(totalBarsStart - 1, snap.transport.loopStart))
+      : 0;
+    const leStart = snap.transport.loopEnabled
+      ? Math.max(lsStart + 1, Math.min(totalBarsStart, snap.transport.loopEnd))
+      : totalBarsStart;
+    const startBar =
+      snap.transport.step >= lsStart && snap.transport.step < leStart
+        ? snap.transport.step
+        : lsStart;
+    this.subdivCounter = startBar * 16;
     this.arpCounter = 0;
 
     const nowAudio = ctx ? ctx.currentTime : performance.now() / 1000;
@@ -104,6 +116,22 @@ export class UnifiedScheduler {
     this.isRunning = false;
     webMidiBus.allNotesOff();
     inessaStore.dispatch({ type: 'STOP' });
+  }
+
+  /** Live MPC/DJ hot-cue jump: snaps active playback immediately to barIdx on touch */
+  jumpToBar(barIdx: number): void {
+    pianoSynth.prime();
+    const snap = inessaStore.getSnapshot();
+    const totalBars = Math.max(1, snap.chords.bars.length);
+    const safeBar = Math.max(0, Math.min(totalBars - 1, barIdx));
+    this.subdivCounter = safeBar * 16;
+    this.arpCounter = 0;
+    if (this.isRunning) {
+      const ctx = pianoSynth.getAudioContext();
+      const nowAudio = ctx ? ctx.currentTime : performance.now() / 1000;
+      this.nextSubdivAudioTime = nowAudio + 0.006;
+      this.tick();
+    }
   }
 
   private getEffectiveBpm(bpm: number, ppmFine: number): number {
@@ -125,11 +153,18 @@ export class UnifiedScheduler {
     }
 
     while (this.nextSubdivAudioTime < nowAudio + LOOKAHEAD_SEC) {
-      // Lock-free atomic read of the active 4.1 KB POD schedule slot (zero locks, zero allocs!)
+      // Lock-free atomic read of the active L1-cache POD schedule slot (zero locks, zero allocs!)
       const preSlot = atomicSchedule.acquireReadSlot();
       const totalBars = preSlot.totalBars > 0 ? preSlot.totalBars : 16;
-      const totalSubdivs = totalBars * 16;
-      const safeSubdiv = this.subdivCounter % totalSubdivs;
+      const loopStartBar = Math.max(0, Math.min(totalBars - 1, preSlot.loopStartBar));
+      const loopEndBar = Math.max(loopStartBar + 1, Math.min(totalBars, preSlot.loopEndBar));
+      const loopStartSubdiv = loopStartBar * 16;
+      const loopEndSubdiv = loopEndBar * 16;
+
+      let safeSubdiv = this.subdivCounter;
+      if (safeSubdiv < loopStartSubdiv || safeSubdiv >= loopEndSubdiv) {
+        safeSubdiv = loopStartSubdiv;
+      }
       const subdivInBar = safeSubdiv & 15;
       const barIdx = safeSubdiv >> 4;
       const beat = (subdivInBar >> 2) + 1;
@@ -162,7 +197,7 @@ export class UnifiedScheduler {
 
       const voicingView = slot.barViews[barIdx];
       const voicingCount = slot.barCounts[barIdx];
-      const nextBarIdx = (barIdx + 1) % totalBars;
+      const nextBarIdx = barIdx + 1 >= loopEndBar ? loopStartBar : barIdx + 1;
       const nextBarBassMidi = slot.barCounts[nextBarIdx] > 0 ? slot.barViews[nextBarIdx][0] : 48;
 
       // 3. Exact Imported Song Playback OR Zero-Alloc O(1) 4-Voice SATB Polyrhythms
@@ -192,6 +227,9 @@ export class UnifiedScheduler {
             }
           }
         } else {
+          const lockedDur16 = slot.barDurations[barIdx];
+          const barDurRatio =
+            lockedDur16 > 0 ? lockedDur16 / 16 : slot.paramsF32[ParamF32.DURATION_EFF];
           const satb = evaluateSatbSubdivZeroAlloc(
             subdivInBar,
             voicingView,
@@ -202,7 +240,7 @@ export class UnifiedScheduler {
             slot.codesU8[CodeU8.ALTO_PATTERN],
             slot.codesU8[CodeU8.SOPRANO_HOLD] === 1,
             slot.codesU8[CodeU8.DOUBLE_BASS],
-            slot.paramsF32[ParamF32.DURATION_EFF],
+            barDurRatio,
             this.satbScratch
           );
 
@@ -280,7 +318,8 @@ export class UnifiedScheduler {
         }
       }
 
-      this.subdivCounter = (safeSubdiv + 1) % totalSubdivs;
+      const nextSubdiv = safeSubdiv + 1;
+      this.subdivCounter = nextSubdiv >= loopEndSubdiv ? loopStartSubdiv : nextSubdiv;
       this.nextSubdivAudioTime += sixteenthSec;
     }
   }

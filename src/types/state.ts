@@ -29,13 +29,30 @@ export type ExtensionModifier = '7th' | '9th' | '11th' | '13th' | 'alt' | 'diss'
 
 export type RegisterRow = 'C4' | 'C3' | 'C2';
 export type ArpRate = '1/8' | '1/16' | '1/32';
-export type ComposerArpStyle = 'CONTOUR' | 'MOZART' | 'BEETHOVEN' | 'DEBUSSY' | 'WAGNER' | 'BERLIOZ';
+export type ComposerArpStyle =
+  | 'CONTOUR'
+  | 'BACH'
+  | 'MOZART'
+  | 'BEETHOVEN'
+  | 'CHOPIN'
+  | 'SCHUBERT'
+  | 'SCHUMANN'
+  | 'BRAHMS'
+  | 'LISZT'
+  | 'WAGNER'
+  | 'BERLIOZ'
+  | 'DEBUSSY'
+  | 'RAVEL'
+  | 'SATIE'
+  | 'RACH'
+  | 'GLASS';
 export type RepertoireId = 'INESSA' | 'BACH' | 'BEETHOVEN' | 'TRISTAN' | 'ARABESQUE' | 'VOILES';
 export type DoubleBassMode = 'OFF' | '8VB' | 'ARCO';
 export type BassPattern = 'PEDAL' | 'OCTAVE' | 'HABANERA' | 'OSTINATO' | 'WALK' | 'OFF';
 export type TenorPattern = 'SUSTAIN' | 'STRIDE' | 'PULSE' | 'ALBERTI' | 'OFF';
 export type AltoPattern = 'SUSTAIN' | 'OFFBEAT' | 'COUNTER' | 'TREMOLO' | 'OFF';
-export type SopranoPattern = 'HOLD' | 'CONTOUR' | 'MOZART' | 'BEETHOVEN' | 'DEBUSSY' | 'WAGNER' | 'BERLIOZ' | 'OFF';
+export type SopranoPattern = 'HOLD' | ComposerArpStyle | 'OFF';
+export type PerfRailMode = 'BARS' | 'COMPOSERS';
 export type SatbVoiceKey = 'bass' | 'tenor' | 'alto' | 'soprano';
 
 export interface SatbPatterns {
@@ -80,6 +97,12 @@ export interface BarSlot {
   readonly auditText: string;            // Deterministic textbook explanation
   readonly parallelClean: boolean;       // O(1) parallel 5th/8ve status
   readonly overrideUsed: boolean;        // True if non-strict transition or diss override used
+  // Per-bar persisted Composer Mode parameter locks (detached from live knobs once written)
+  readonly duration?: number;            // 0.0 - 1.0 locked bar duration (1/16..1/1)
+  readonly spread?: number;              // 0.0 - 1.0 locked bar voicing spread
+  readonly cadence?: number;             // 0.0 - 1.0 locked bar cadence pull
+  readonly dissonance?: number;          // 0.0 - 1.0 locked bar dissonance
+  readonly motion?: MotionMode;          // locked bar voice-leading motion
 }
 
 export interface InessaSnapshot {
@@ -100,6 +123,9 @@ export interface InessaSnapshot {
     readonly subTick: number;            // 0..99
     readonly step: number;               // 0..totalBars-1
     readonly lookaheadK: number;         // 16 desktop / 8 compact
+    readonly loopStart: number;          // 0..totalBars-1 inclusive loop start bar
+    readonly loopEnd: number;            // 1..totalBars exclusive loop end bar
+    readonly loopEnabled: boolean;       // True when loop brace constrains playback
   };
   readonly chords: {
     readonly active: boolean;
@@ -148,6 +174,7 @@ export interface InessaSnapshot {
   };
   readonly interaction: {
     readonly railMode: 'CHORDS' | 'ARP';
+    readonly perfRailMode: PerfRailMode;
     readonly armedDestination: ModDestination | null;
     readonly writeCursorBar: number;     // 0..totalBars-1
     readonly lastTriggerBar: number;     // 0..totalBars-1
@@ -180,6 +207,7 @@ export type InessaCommand =
   | { type: 'SET_PPM_FINE'; value: number }
   | { type: 'SCRUB_BAR'; delta: -1 | 1 }
   | { type: 'SET_WRITE_CURSOR'; barIdx: number }
+  | { type: 'JAM_TRIGGER_BAR'; barIdx: number }
   | { type: 'SET_KEY'; tonicPc?: number; mode?: 'minor' | 'major'; minorVariant?: 'harmonic' | 'natural' }
   | { type: 'SET_MOTION'; motion: MotionMode }
   | { type: 'CYCLE_AUTO_FREE' }
@@ -191,6 +219,7 @@ export type InessaCommand =
   | { type: 'ARM_MOD_DEST'; dest: ModDestination | null }
   | { type: 'ASSIGN_MOD_GLYPH'; dest: ModDestination; glyphId: number | null }
   | { type: 'SET_RAIL_MODE'; mode: 'CHORDS' | 'ARP' }
+  | { type: 'SET_PERF_RAIL_MODE'; mode: PerfRailMode }
   | { type: 'SET_CHORDS_ACTIVE'; active: boolean }
   | { type: 'TOGGLE_CHORDS_ACTIVE' }
   | { type: 'CYCLE_DOUBLE_BASS' }
@@ -234,6 +263,7 @@ export type InessaCommand =
   | { type: 'COMPOSE_FRESH' }
   | { type: 'COMPOSE_AUTO' }
   | { type: 'SET_COMPOSE_ASSIST'; active: boolean }
+  | { type: 'SET_LOOP_RANGE'; loopStart?: number; loopEnd?: number; loopEnabled?: boolean }
   | { type: 'RESET_PATTERNS' }
   | { type: 'TOGGLE_SATB_ALL_OFF' }
   | { type: 'UNDO' };

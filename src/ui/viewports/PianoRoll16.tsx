@@ -1,7 +1,8 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { COMPOSER_PROFILES, projectArpPattern16 } from '../../engine/arpEngine';
 import { getGlyphMeta } from '../../engine/contourTable';
-import { DEGREE_TEMPLATES, midiToNoteName, NOTE_NAMES, TRANSITION_LUT } from '../../engine/harmonyLut';
+import { DEGREE_TEMPLATES, getPrimaryNextEdges, midiToNoteName, NOTE_NAMES } from '../../engine/harmonyLut';
+import { durationRatioToSixteenths } from '../../engine/satbRhythms';
 import type { ArpRate, InessaCommand, InessaSnapshot } from '../../types/state';
 
 interface PianoRoll16Props {
@@ -13,7 +14,9 @@ const MIN_MIDI = 24; // C1
 const MAX_MIDI = 84; // C6 (covers C1-C5 + upper arp/soprano)
 const TOTAL_NOTES = MAX_MIDI - MIN_MIDI + 1;
 const KEYBOARD_W = 36;
-const HEADER_H = 18;
+const LOOP_RAIL_H = 12;
+const BAR_HEADER_H = 16;
+const HEADER_H = LOOP_RAIL_H + BAR_HEADER_H;
 
 const VOICE_COLORS = [
   '#38bdf8', // Bass (cyan-blue)
@@ -31,8 +34,19 @@ function isBlackKey(midi: number): boolean {
 const ARP_RATES: readonly ArpRate[] = ['1/8', '1/16', '1/32'];
 const RATE_DIVS = [0.5, 1, 2] as const;
 
+type LoopDragMode = 'start' | 'end' | 'move';
+
 export const PianoRoll16: React.FC<PianoRoll16Props> = ({ snapshot, dispatch }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const loopDragRef = useRef<{
+    pointerId: number;
+    mode: LoopDragMode;
+    startClientX: number;
+    initLoopStart: number;
+    initLoopEnd: number;
+    colW: number;
+  } | null>(null);
+  const [canvasCursor, setCanvasCursor] = useState<'pointer' | 'ew-resize' | 'grab' | 'grabbing'>('pointer');
   const showArpOverlay = snapshot.interaction.railMode === 'ARP' && snapshot.arp.active;
 
   const totalBars = snapshot.chords.bars.length;
@@ -101,45 +115,201 @@ export const PianoRoll16: React.FC<PianoRoll16Props> = ({ snapshot, dispatch }) 
       }
     }
 
-    // 2. Column Headers & Vertical Bar Dividers for active 16-bar page
-    ctx.fillStyle = '#0d1421';
-    ctx.fillRect(0, 0, w, HEADER_H);
-    ctx.strokeStyle = 'rgba(148, 163, 184, 0.16)';
-    ctx.lineWidth = 1;
+    // 2A. Top Loop Brace & Draggable Left/Right Loop Triangles (y: 0..LOOP_RAIL_H)
+    const loopEnabled = snapshot.transport.loopEnabled;
+    const loopStart = Math.max(0, Math.min(totalBars - 1, snapshot.transport.loopStart));
+    const loopEnd = Math.max(loopStart + 1, Math.min(totalBars, snapshot.transport.loopEnd));
 
+    ctx.fillStyle = '#070b13';
+    ctx.fillRect(0, 0, w, LOOP_RAIL_H);
+    ctx.fillStyle = '#0d1421';
+    ctx.fillRect(0, LOOP_RAIL_H, w, BAR_HEADER_H);
+
+    // Subtle divider between Loop Rail and Bar Numbers
+    ctx.strokeStyle = 'rgba(148, 163, 184, 0.2)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(0, LOOP_RAIL_H + 0.5);
+    ctx.lineTo(w, LOOP_RAIL_H + 0.5);
+    ctx.stroke();
+
+    // Left corner clickable LOOP toggle badge (x: 0..KEYBOARD_W)
+    ctx.save();
+    ctx.fillStyle = loopEnabled ? 'rgba(245, 158, 11, 0.24)' : 'rgba(51, 65, 85, 0.35)';
+    ctx.fillRect(1, 1, KEYBOARD_W - 2, LOOP_RAIL_H - 2);
+    ctx.font = '800 7px "JetBrains Mono", monospace';
+    ctx.fillStyle = loopEnabled ? '#fbbf24' : '#64748b';
+    ctx.fillText('LOOP', 6, 8.8);
+    ctx.restore();
+
+    if (!showArpOverlay) {
+      const visStartBar = Math.max(pageStart, loopStart);
+      const visEndBar = Math.min(pageStart + 16, loopEnd);
+      if (visEndBar > visStartBar) {
+        const lx = KEYBOARD_W + (visStartBar - pageStart) * colW;
+        const rx = KEYBOARD_W + (visEndBar - pageStart) * colW;
+        const braceW = Math.max(4, rx - lx);
+
+        ctx.save();
+        // Horizontal Loop Brace fill + top/bottom rails
+        ctx.fillStyle = loopEnabled
+          ? 'rgba(245, 158, 11, 0.26)'
+          : 'rgba(100, 116, 139, 0.2)';
+        ctx.fillRect(lx, 1, braceW, LOOP_RAIL_H - 2);
+
+        ctx.fillStyle = loopEnabled ? '#fbbf24' : '#64748b';
+        ctx.fillRect(lx, 1, braceW, 1.8);
+        ctx.fillRect(lx, LOOP_RAIL_H - 2.2, braceW, 1.2);
+
+        // Left Loop Triangle Flag (◣ pointing right/inward at loopStart)
+        if (loopStart >= pageStart && loopStart < pageStart + 16) {
+          ctx.shadowColor = loopEnabled ? '#f59e0b' : 'transparent';
+          ctx.shadowBlur = loopEnabled ? 6 : 0;
+          ctx.fillStyle = loopEnabled ? '#fef08a' : '#94a3b8';
+          ctx.beginPath();
+          ctx.moveTo(lx, 1);
+          ctx.lineTo(lx + 10, 1);
+          ctx.lineTo(lx, LOOP_RAIL_H - 1);
+          ctx.closePath();
+          ctx.fill();
+        }
+
+        // Right Loop Triangle Flag (◢ pointing left/inward at loopEnd)
+        if (loopEnd > pageStart && loopEnd <= pageStart + 16) {
+          ctx.shadowColor = loopEnabled ? '#f59e0b' : 'transparent';
+          ctx.shadowBlur = loopEnabled ? 6 : 0;
+          ctx.fillStyle = loopEnabled ? '#fef08a' : '#94a3b8';
+          ctx.beginPath();
+          ctx.moveTo(rx, 1);
+          ctx.lineTo(rx - 10, 1);
+          ctx.lineTo(rx, LOOP_RAIL_H - 1);
+          ctx.closePath();
+          ctx.fill();
+        }
+
+        // Centered loop span readout inside brace when wide enough
+        if (braceW >= 54) {
+          ctx.shadowBlur = 0;
+          ctx.font = '700 7px "JetBrains Mono", monospace';
+          ctx.fillStyle = loopEnabled ? '#fef3c7' : '#94a3b8';
+          const spanLabel = `${loopStart + 1}–${loopEnd}`;
+          const tw = ctx.measureText(spanLabel).width;
+          ctx.fillText(spanLabel, lx + (braceW - tw) * 0.5, 8.8);
+        }
+        ctx.restore();
+      }
+    }
+
+    // 2B. Column Headers & Vertical Bar Dividers for active 16-bar page (y: LOOP_RAIL_H..HEADER_H)
     for (let i = 0; i < 16; i++) {
       const barNum = pageStart + i;
       const x = KEYBOARD_W + i * colW;
       const hasBar = barNum < totalBars;
-      const isPlayCol = snapshot.transport.playing && snapshot.transport.step === barNum;
-      const isCursorCol = snapshot.interaction.writeCursorBar === barNum;
+      const isCursorCol = !showArpOverlay && snapshot.interaction.writeCursorBar === barNum;
+      const isPlayCol =
+        !showArpOverlay &&
+        hasBar &&
+        snapshot.transport.step === barNum &&
+        (snapshot.transport.playing || snapshot.transport.step !== snapshot.interaction.writeCursorBar);
+      const isOutsideLoop =
+        !showArpOverlay && loopEnabled && hasBar && (barNum < loopStart || barNum >= loopEnd);
+      const assistGlow = snapshot.interaction.composeAssistActive;
 
       if (!hasBar) {
         ctx.fillStyle = 'rgba(4, 7, 13, 0.55)';
         ctx.fillRect(x, HEADER_H, colW, gridH);
-      } else if (isPlayCol) {
-        ctx.fillStyle = 'rgba(56, 189, 248, 0.14)';
-        ctx.fillRect(x, HEADER_H, colW, gridH);
-      } else if (isCursorCol) {
-        ctx.fillStyle = 'rgba(245, 158, 11, 0.08)';
-        ctx.fillRect(x, HEADER_H, colW, gridH);
+      } else {
+        if (isCursorCol) {
+          // Illuminated column wash for the armed edit bar
+          ctx.fillStyle = assistGlow ? 'rgba(16, 185, 129, 0.14)' : 'rgba(245, 158, 11, 0.12)';
+          ctx.fillRect(x, HEADER_H, colW, gridH);
+        }
+        if (isPlayCol) {
+          // Live moving cyan gradient shell tracking each played/jammed chord (leaves armed bar title untouched!)
+          const grad = ctx.createLinearGradient(0, HEADER_H, 0, h);
+          grad.addColorStop(0, 'rgba(56, 189, 248, 0.30)');
+          grad.addColorStop(0.55, 'rgba(34, 211, 238, 0.14)');
+          grad.addColorStop(1, 'rgba(56, 189, 248, 0.05)');
+          ctx.fillStyle = grad;
+          ctx.fillRect(x, HEADER_H, colW, gridH);
+          // Crisp luminous top edge + subtle shell rim
+          ctx.save();
+          ctx.strokeStyle = 'rgba(56, 189, 248, 0.72)';
+          ctx.lineWidth = 1.2;
+          ctx.strokeRect(x + 0.6, HEADER_H + 0.6, colW - 1.2, gridH - 1.2);
+          ctx.restore();
+        }
+      }
+
+      if (isOutsideLoop) {
+        // Subtle shadow veil outside the active loop region so the loop spotlight pops!
+        ctx.fillStyle = 'rgba(2, 5, 10, 0.42)';
+        ctx.fillRect(x, LOOP_RAIL_H, colW, BAR_HEADER_H + gridH);
       }
 
       ctx.beginPath();
-      ctx.moveTo(x, 0);
+      ctx.moveTo(x, LOOP_RAIL_H);
       ctx.lineTo(x, h);
       ctx.strokeStyle = i % 4 === 0 ? 'rgba(148, 163, 184, 0.28)' : 'rgba(148, 163, 184, 0.10)';
       ctx.stroke();
+
+      if (hasBar && isCursorCol) {
+        // Glowing left & right column locator borders
+        ctx.save();
+        ctx.strokeStyle = assistGlow ? 'rgba(52, 211, 153, 0.65)' : 'rgba(251, 191, 36, 0.65)';
+        ctx.lineWidth = 1.25;
+        ctx.strokeRect(x + 0.6, HEADER_H + 0.5, colW - 1.2, gridH - 1);
+
+        // Bright backlit hardware locator pill on the bar header number!
+        ctx.shadowColor = assistGlow ? '#10b981' : '#f59e0b';
+        ctx.shadowBlur = 10;
+        ctx.fillStyle = assistGlow ? '#34d399' : '#fbbf24';
+        ctx.fillRect(x + 1, LOOP_RAIL_H + 1, Math.max(8, colW - 2), BAR_HEADER_H - 2);
+        // Ultra-bright top highlight strip
+        ctx.shadowBlur = 0;
+        ctx.fillStyle = assistGlow ? '#d1fae5' : '#fef3c7';
+        ctx.fillRect(x + 1, LOOP_RAIL_H + 1, Math.max(8, colW - 2), 2);
+        ctx.restore();
+      }
 
       if (hasBar) {
         const barSlot = snapshot.chords.bars[barNum];
         const hasNotes = barSlot.voicingMidi.length > 0 || (barSlot.noteEvents?.length ?? 0) > 0;
         const label = showArpOverlay ? `${i + 1}` : hasNotes ? `${barNum + 1} ${barSlot.roman}` : `${barNum + 1}`;
         const fontSize = label.length >= 6 ? 7.5 : 8.5;
-        ctx.font = `${isCursorCol ? 700 : 500} ${fontSize}px "JetBrains Mono", monospace`;
-        ctx.fillStyle = isPlayCol ? '#38bdf8' : isCursorCol ? '#fbbf24' : '#7c8da6';
-        ctx.fillText(label, x + 2.5, 12, Math.max(12, colW - 4));
+        ctx.font = `${isCursorCol ? 800 : 500} ${fontSize}px "JetBrains Mono", monospace`;
+        ctx.fillStyle = isCursorCol
+          ? '#041218'
+          : isPlayCol
+            ? '#38bdf8'
+            : isOutsideLoop
+              ? '#475569'
+              : '#7c8da6';
+        ctx.fillText(label, x + 3, LOOP_RAIL_H + 11.5, Math.max(12, colW - 5));
       }
+    }
+
+    // Crisp vertical gold loop boundary markers down the grid when loop is narrower than full song
+    if (!showArpOverlay && loopEnabled && (loopStart > 0 || loopEnd < totalBars)) {
+      ctx.save();
+      ctx.strokeStyle = 'rgba(251, 191, 36, 0.58)';
+      ctx.lineWidth = 1.25;
+      ctx.setLineDash([3, 3]);
+      if (loopStart >= pageStart && loopStart < pageStart + 16) {
+        const lx = KEYBOARD_W + (loopStart - pageStart) * colW;
+        ctx.beginPath();
+        ctx.moveTo(lx, LOOP_RAIL_H);
+        ctx.lineTo(lx, h);
+        ctx.stroke();
+      }
+      if (loopEnd > pageStart && loopEnd <= pageStart + 16) {
+        const rx = KEYBOARD_W + (loopEnd - pageStart) * colW;
+        ctx.beginPath();
+        ctx.moveTo(rx, LOOP_RAIL_H);
+        ctx.lineTo(rx, h);
+        ctx.stroke();
+      }
+      ctx.restore();
     }
 
     // Helper: map any ARP note pitch to the active chord's exact SATB register color
@@ -230,7 +400,7 @@ export const PianoRoll16: React.FC<PianoRoll16Props> = ({ snapshot, dispatch }) 
       }
     } else {
       // 3B. EXACT IMPORTED MIDI ROLL OR 16-BAR SATB VOICING ROLL
-      const durRatio = Math.max(0.2, snapshot.modMatrix.duration.effective);
+      const globalDur = snapshot.modMatrix.duration.effective;
       for (let i = 0; i < 16; i++) {
         const barNum = pageStart + i;
         if (barNum >= totalBars) break;
@@ -266,9 +436,10 @@ export const PianoRoll16: React.FC<PianoRoll16Props> = ({ snapshot, dispatch }) 
           }
           ctx.globalAlpha = 1;
         } else {
-          // Native SATB block voicings
+          // Native SATB block voicings (each bar renders at its own persisted fractional width: 1/16..1/1)
+          const barDurFrac = durationRatioToSixteenths(slot.duration ?? globalDur) / 16;
           const x = barX + 1.5;
-          const noteW = Math.max(6, (colW - 3) * Math.min(0.96, durRatio + 0.14));
+          const noteW = Math.max(2.5, (colW - 3) * Math.min(0.96, barDurFrac));
 
           for (let v = 0; v < slot.voicingMidi.length; v++) {
             const midi = Math.max(MIN_MIDI, Math.min(MAX_MIDI, slot.voicingMidi[v]));
@@ -319,14 +490,147 @@ export const PianoRoll16: React.FC<PianoRoll16Props> = ({ snapshot, dispatch }) 
     ctx.restore();
   }, [snapshot, showArpOverlay, pageStart, totalBars]);
 
-  const handleCanvasClick = (e: React.MouseEvent<HTMLCanvasElement>) => {
+  const handlePointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
     const rect = e.currentTarget.getBoundingClientRect();
-    const x = e.clientX - rect.left - KEYBOARD_W;
-    if (x < 0) return;
+    const px = e.clientX - rect.left;
+    const py = e.clientY - rect.top;
     const colW = (rect.width - KEYBOARD_W) / 16;
+
+    // 1. Top Loop Rail interaction (LOOP toggle, Left/Right triangles, or sliding brace)
+    if (!showArpOverlay && py <= LOOP_RAIL_H + 3) {
+      if (px < KEYBOARD_W) {
+        dispatch({
+          type: 'SET_LOOP_RANGE',
+          loopEnabled: !snapshot.transport.loopEnabled,
+        });
+        return;
+      }
+
+      const loopStart = Math.max(0, Math.min(totalBars - 1, snapshot.transport.loopStart));
+      const loopEnd = Math.max(loopStart + 1, Math.min(totalBars, snapshot.transport.loopEnd));
+      const lx = KEYBOARD_W + (loopStart - pageStart) * colW;
+      const rx = KEYBOARD_W + (loopEnd - pageStart) * colW;
+
+      let mode: LoopDragMode;
+      const hitPad = Math.max(12, Math.min(18, colW * 0.42));
+
+      if (Math.abs(px - lx) <= hitPad && Math.abs(px - lx) <= Math.abs(px - rx)) {
+        mode = 'start';
+      } else if (Math.abs(px - rx) <= hitPad) {
+        mode = 'end';
+      } else if (px > lx && px < rx) {
+        mode = 'move';
+      } else if (px < lx) {
+        mode = 'start';
+        const clickedBar = Math.max(0, Math.min(loopEnd - 1, pageStart + Math.floor((px - KEYBOARD_W) / colW)));
+        dispatch({ type: 'SET_LOOP_RANGE', loopStart: clickedBar, loopEnd, loopEnabled: true });
+      } else {
+        mode = 'end';
+        const clickedEnd = Math.max(
+          loopStart + 1,
+          Math.min(totalBars, pageStart + Math.ceil((px - KEYBOARD_W) / colW))
+        );
+        dispatch({ type: 'SET_LOOP_RANGE', loopStart, loopEnd: clickedEnd, loopEnabled: true });
+      }
+
+      e.currentTarget.setPointerCapture(e.pointerId);
+      loopDragRef.current = {
+        pointerId: e.pointerId,
+        mode,
+        startClientX: e.clientX,
+        initLoopStart: loopStart,
+        initLoopEnd: loopEnd,
+        colW,
+      };
+      setCanvasCursor(mode === 'move' ? 'grabbing' : 'ew-resize');
+      return;
+    }
+
+    // 2. Bar Header & Piano Roll click -> arm bar for Composer Mode / Write Cursor
+    const x = px - KEYBOARD_W;
+    if (x < 0) return;
     const localCol = Math.max(0, Math.min(15, Math.floor(x / colW)));
     const barIdx = Math.max(0, Math.min(totalBars - 1, pageStart + localCol));
     dispatch({ type: 'SET_WRITE_CURSOR', barIdx });
+  };
+
+  const handlePointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    const px = e.clientX - rect.left;
+    const py = e.clientY - rect.top;
+    const drag = loopDragRef.current;
+
+    if (drag && drag.pointerId === e.pointerId) {
+      const colW = drag.colW > 0 ? drag.colW : (rect.width - KEYBOARD_W) / 16;
+      const barAtCursor = pageStart + Math.round((px - KEYBOARD_W) / colW);
+
+      if (drag.mode === 'start') {
+        const nextStart = Math.max(0, Math.min(drag.initLoopEnd - 1, barAtCursor));
+        dispatch({
+          type: 'SET_LOOP_RANGE',
+          loopStart: nextStart,
+          loopEnd: drag.initLoopEnd,
+          loopEnabled: true,
+        });
+      } else if (drag.mode === 'end') {
+        const nextEnd = Math.max(drag.initLoopStart + 1, Math.min(totalBars, barAtCursor));
+        dispatch({
+          type: 'SET_LOOP_RANGE',
+          loopStart: drag.initLoopStart,
+          loopEnd: nextEnd,
+          loopEnabled: true,
+        });
+      } else {
+        const span = drag.initLoopEnd - drag.initLoopStart;
+        const deltaBars = Math.round((e.clientX - drag.startClientX) / colW);
+        const nextStart = Math.max(0, Math.min(totalBars - span, drag.initLoopStart + deltaBars));
+        dispatch({
+          type: 'SET_LOOP_RANGE',
+          loopStart: nextStart,
+          loopEnd: nextStart + span,
+          loopEnabled: true,
+        });
+      }
+      return;
+    }
+
+    // Hover cursor feedback on the Loop Rail
+    if (!showArpOverlay && py <= LOOP_RAIL_H + 3 && px >= KEYBOARD_W) {
+      const colW = (rect.width - KEYBOARD_W) / 16;
+      const loopStart = Math.max(0, Math.min(totalBars - 1, snapshot.transport.loopStart));
+      const loopEnd = Math.max(loopStart + 1, Math.min(totalBars, snapshot.transport.loopEnd));
+      const lx = KEYBOARD_W + (loopStart - pageStart) * colW;
+      const rx = KEYBOARD_W + (loopEnd - pageStart) * colW;
+      const hitPad = Math.max(12, Math.min(18, colW * 0.42));
+      if (Math.abs(px - lx) <= hitPad || Math.abs(px - rx) <= hitPad) {
+        if (canvasCursor !== 'ew-resize') setCanvasCursor('ew-resize');
+      } else if (px > lx && px < rx) {
+        if (canvasCursor !== 'grab') setCanvasCursor('grab');
+      } else if (canvasCursor !== 'pointer') {
+        setCanvasCursor('pointer');
+      }
+    } else if (canvasCursor !== 'pointer') {
+      setCanvasCursor('pointer');
+    }
+  };
+
+  const handlePointerUp = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    const drag = loopDragRef.current;
+    if (!drag || drag.pointerId !== e.pointerId) return;
+    loopDragRef.current = null;
+    if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    }
+    setCanvasCursor('pointer');
+  };
+
+  const handleDoubleClick = (e: React.MouseEvent<HTMLCanvasElement>) => {
+    if (showArpOverlay) return;
+    const rect = e.currentTarget.getBoundingClientRect();
+    const py = e.clientY - rect.top;
+    if (py <= LOOP_RAIL_H + 3) {
+      dispatch({ type: 'SET_LOOP_RANGE', loopStart: 0, loopEnd: totalBars, loopEnabled: true });
+    }
   };
 
   return (
@@ -461,8 +765,13 @@ export const PianoRoll16: React.FC<PianoRoll16Props> = ({ snapshot, dispatch }) 
         <canvas
           ref={canvasRef}
           className="oled-roll-canvas"
-          onClick={handleCanvasClick}
-          title={`Click any bar (${pageStart + 1}-${pageEnd}) to move the Write Cursor`}
+          style={{ cursor: canvasCursor, touchAction: 'none' }}
+          onPointerDown={handlePointerDown}
+          onPointerMove={handlePointerMove}
+          onPointerUp={handlePointerUp}
+          onPointerCancel={handlePointerUp}
+          onDoubleClick={handleDoubleClick}
+          title={`Top rail: drag Left/Right loop triangles (double-click to reset) • Below: click bars ${pageStart + 1}-${pageEnd} to arm`}
         />
       </div>
 
@@ -481,22 +790,18 @@ export const PianoRoll16: React.FC<PianoRoll16Props> = ({ snapshot, dispatch }) 
           : prevHasNotes && prevBarSlot
             ? prevBarSlot.degreeIdx
             : 0;
-        const edges = TRANSITION_LUT[refDeg & 7];
         const romanFor = (deg: number) => {
           const tpl = DEGREE_TEMPLATES[deg & 7];
           if (snapshot.key.mode === 'major') return tpl.romanMajor;
           return snapshot.key.minorVariant === 'harmonic' ? tpl.romanMinorHarm : tpl.romanMinorNat;
         };
         const seenLabels = new Set<string>();
-        const strictNext = edges
-          .filter((e) => e.strict && e.toDegree !== refDeg)
-          .filter((e) => {
-            const lbl = romanFor(e.toDegree);
-            if (seenLabels.has(lbl)) return false;
-            seenLabels.add(lbl);
-            return true;
-          })
-          .slice(0, 4);
+        const strictNext = getPrimaryNextEdges(refDeg).filter((e) => {
+          const lbl = romanFor(e.toDegree);
+          if (seenLabels.has(lbl)) return false;
+          seenLabels.add(lbl);
+          return true;
+        });
         const isCadenceNext = ((activeBar.barIdx + (isBarEmpty ? 0 : 1)) & 3) === 3;
         const writtenCount = snapshot.chords.bars.reduce(
           (acc, b) => acc + (b.voicingMidi.length > 0 || (b.noteEvents?.length ?? 0) > 0 ? 1 : 0),
@@ -607,7 +912,7 @@ export const PianoRoll16: React.FC<PianoRoll16Props> = ({ snapshot, dispatch }) 
                   <div className="oled-guide-step">
                     <span className="oled-step-num">3</span>
                     <div className="oled-step-body">
-                      <strong>KNOBS (Down Left):</strong> Set <strong>DURATION</strong>,{' '}
+                      <strong>KNOBS (Down Left):</strong> Set <strong>DURATION</strong> (1/16–1/1),{' '}
                       <strong>SPREAD</strong>, <strong>CADENCE</strong> &amp; <strong>DISS</strong>.
                     </div>
                   </div>

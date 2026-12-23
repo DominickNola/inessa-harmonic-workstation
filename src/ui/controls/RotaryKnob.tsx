@@ -1,5 +1,6 @@
-import React, { useRef } from 'react';
+import React, { useRef, useState } from 'react';
 import type { KnobDestination, ModDestination } from '../../types/state';
+import { KnobOledGraphic, type KnobVisualKind } from './KnobOledGraphic';
 
 interface RotaryKnobProps {
   label: string;
@@ -11,6 +12,7 @@ interface RotaryKnobProps {
   minLabel?: string;             // Left arc endpoint micro-hint (e.g. "CLOSE")
   maxLabel?: string;             // Right arc endpoint micro-hint (e.g. "WIDE")
   description?: string;          // Plain-English tooltip explaining what this knob does
+  visualKind?: KnobVisualKind;   // Optional live OLED graphic micro-display behind knob
   modulatableDest?: KnobDestination;
   armedDestination?: ModDestination | null;
   onChangeValue: (val: number) => void;
@@ -37,7 +39,7 @@ function describeArc(cx: number, cy: number, r: number, startAngle: number, endA
 }
 
 /**
- * Hardware Backlit Rotary Encoder with Directional Arc + Modulation Offset Arc + Live Musical Readout.
+ * Hardware Backlit Rotary Encoder with Directional Arc + Modulation Offset Arc + Live OLED Micro-Display.
  * Enforces strict 4px drag deadband so live vertical knob drags NEVER silently arm/re-patch modulation.
  */
 export const RotaryKnob: React.FC<RotaryKnobProps> = ({
@@ -50,11 +52,13 @@ export const RotaryKnob: React.FC<RotaryKnobProps> = ({
   minLabel,
   maxLabel,
   description,
+  visualKind,
   modulatableDest,
   armedDestination,
   onChangeValue,
   onArmDest,
 }) => {
+  const [isDragging, setIsDragging] = useState(false);
   const dragRef = useRef<{
     pointerId: number;
     startY: number;
@@ -83,6 +87,7 @@ export const RotaryKnob: React.FC<RotaryKnobProps> = ({
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     e.currentTarget.setPointerCapture(e.pointerId);
     const wasArmedBefore = isArmed;
+    setIsDragging(true);
     dragRef.current = {
       pointerId: e.pointerId,
       startY: e.clientY,
@@ -117,6 +122,7 @@ export const RotaryKnob: React.FC<RotaryKnobProps> = ({
     const d = dragRef.current;
     if (!d || d.pointerId !== e.pointerId) return;
     dragRef.current = null;
+    setIsDragging(false);
     if (e.currentTarget.hasPointerCapture(e.pointerId)) {
       e.currentTarget.releasePointerCapture(e.pointerId);
     }
@@ -137,7 +143,19 @@ export const RotaryKnob: React.FC<RotaryKnobProps> = ({
       : label;
 
   return (
-    <div className={`hw-knob-unit ${isArmed ? 'is-armed' : ''}`} title={tooltipText}>
+    <div
+      className={`hw-knob-unit ${visualKind ? 'has-oled-bg' : ''} ${isArmed ? 'is-armed' : ''} ${
+        isDragging ? 'is-dragging' : ''
+      }`}
+      title={tooltipText}
+    >
+      {visualKind && (
+        <KnobOledGraphic
+          kind={visualKind}
+          effective={eff}
+          isActive={isArmed || isDragging || glyphId !== null}
+        />
+      )}
       <button
         type="button"
         className={`hw-knob-label ${modulatableDest ? 'is-armable' : ''} ${isArmed ? 'is-armed' : ''}`}

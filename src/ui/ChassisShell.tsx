@@ -5,10 +5,12 @@ import { pianoSynth } from '../audio/pianoSynth';
 import { unifiedScheduler } from '../audio/scheduler';
 import { webMidiBus, type MidiOutputInfo } from '../audio/webMidiBus';
 import { BroadcastPublisher } from '../engine/broadcastSync';
+import { formatDurationLabel } from '../engine/satbRhythms';
 import { inessaStore } from '../engine/stateMachine';
 import type { InessaCommand, InessaSnapshot } from '../types/state';
 import { GlyphRail } from './controls/GlyphRail';
 import { HarmonicMatrix } from './controls/HarmonicMatrix';
+import { InessaCameo } from './controls/InessaCameo';
 import { LeftModeStack, RightOverrideStack } from './controls/ModeButtons';
 import { RotaryKnob } from './controls/RotaryKnob';
 import { TempoRail } from './controls/TempoRail';
@@ -17,16 +19,69 @@ import { TransportStrip } from './TransportStrip';
 import { Corridor3D } from './viewports/Corridor3D';
 import { PianoRoll16 } from './viewports/PianoRoll16';
 
+const DR_B_QUOTES: readonly string[] = [
+  '✓ 0 parallels — bravo!',
+  'Smooth voice leading! 𝄞',
+  'Textbook V7 → i pull!',
+  'Dr. B approves! ✦',
+  'Still jamming? Nice ear!',
+  'Mind that leading tone!',
+];
+
 export const ChassisShell: React.FC = () => {
   const [snapshot, setSnapshot] = useState<InessaSnapshot>(() => inessaStore.getSnapshot());
   const [midiOutputs, setMidiOutputs] = useState<MidiOutputInfo[]>([]);
   const [pianoStatus, setPianoStatus] = useState(() => pianoSynth.getLoadStatus());
+  const [cameoVisible, setCameoVisible] = useState(false);
+  const [cameoQuote, setCameoQuote] = useState(DR_B_QUOTES[0]);
   const publisherRef = useRef<BroadcastPublisher | null>(null);
   const popoutWinRef = useRef<Window | null>(null);
+  const cameoHideRef = useRef<number | null>(null);
+  const cameoCountRef = useRef(0);
+  const lastCameoAtRef = useRef(0);
+  const sessionStartRef = useRef(Date.now());
+  const actionsSinceCameoRef = useRef(0);
+
+  const summonCameo = useCallback((force = false) => {
+    const now = Date.now();
+    if (!force && now - lastCameoAtRef.current < 90_000) return;
+    lastCameoAtRef.current = now;
+    actionsSinceCameoRef.current = 0;
+    const snap = inessaStore.getSnapshot();
+    const activeBar = snap.chords.bars[snap.interaction.writeCursorBar] ?? snap.chords.bars[0];
+    const nextQuote =
+      !force && activeBar && activeBar.voicingMidi.length > 0 && !activeBar.parallelClean
+        ? 'Ooh — watch those parallels!'
+        : DR_B_QUOTES[cameoCountRef.current % DR_B_QUOTES.length];
+    cameoCountRef.current += 1;
+    setCameoQuote(nextQuote);
+    setCameoVisible(true);
+    if (cameoHideRef.current !== null) window.clearTimeout(cameoHideRef.current);
+    cameoHideRef.current = window.setTimeout(() => {
+      setCameoVisible(false);
+      cameoHideRef.current = null;
+    }, 4600);
+  }, []);
 
   const dispatch = useCallback((cmd: InessaCommand) => {
     inessaStore.dispatch(cmd);
-  }, []);
+    if (
+      cmd.type === 'TRIGGER_PAD' ||
+      cmd.type === 'TOGGLE_CELL_MODIFIER' ||
+      cmd.type === 'SET_MOD_BASE' ||
+      cmd.type === 'ASSIGN_MOD_GLYPH' ||
+      cmd.type === 'CYCLE_SATB_PATTERN'
+    ) {
+      actionsSinceCameoRef.current += 1;
+      const elapsedMs = Date.now() - sessionStartRef.current;
+      if (
+        (elapsedMs > 75_000 && actionsSinceCameoRef.current >= 12) ||
+        actionsSinceCameoRef.current >= 28
+      ) {
+        summonCameo(false);
+      }
+    }
+  }, [summonCameo]);
 
   // Subscribe UI to immutable snapshots + forward to BroadcastChannel('inessa-state')
   useEffect(() => {
@@ -206,6 +261,7 @@ export const ChassisShell: React.FC = () => {
                 onImportMidiFile={(f) => void handleImportMidiFile(f)}
                 onExportMidi={() => downloadMidiExport(inessaStore.getSnapshot())}
                 onToggleExtView={handleToggleExtView}
+                onLogoSecretTrigger={() => summonCameo(true)}
                 dispatch={dispatch}
               />
               <div className="oled-viewport">
@@ -218,6 +274,7 @@ export const ChassisShell: React.FC = () => {
                 ) : (
                   <PianoRoll16 snapshot={snapshot} dispatch={dispatch} />
                 )}
+                <InessaCameo visible={cameoVisible} quote={cameoQuote} />
               </div>
             </div>
 
@@ -239,80 +296,80 @@ export const ChassisShell: React.FC = () => {
         {/* MIDDLE DECK: Left 4 Rotary Knobs | Center 8x3 Harmonic Matrix | Right Tempo/Pitch Stack */}
         <section className="chassis-mid-row">
           <div className="chassis-knob-stack">
-            <RotaryKnob
-              label="DURATION"
-              value={modMatrix.duration.base}
-              effectiveValue={modMatrix.duration.effective}
-              glyphId={modMatrix.duration.glyphId}
-              valueLabel={
-                modMatrix.duration.effective < 0.3
-                  ? `STAC ${Math.round(modMatrix.duration.effective * 100)}%`
-                  : modMatrix.duration.effective > 0.85
-                    ? `HOLD ${Math.round(modMatrix.duration.effective * 100)}%`
-                    : `LEN ${Math.round(modMatrix.duration.effective * 100)}%`
-              }
-              description="DURATION — Chord sustain length (Staccato short -> Full-bar Legato hold)"
-              modulatableDest="duration"
-              armedDestination={interaction.armedDestination}
-              onChangeValue={(v) => dispatch({ type: 'SET_MOD_BASE', dest: 'duration', value: v })}
-              onArmDest={(dest) => dispatch({ type: 'ARM_MOD_DEST', dest })}
-            />
-            <RotaryKnob
-              label="SPREAD"
-              value={modMatrix.spread.base}
-              effectiveValue={modMatrix.spread.effective}
-              glyphId={modMatrix.spread.glyphId}
-              valueLabel={
-                modMatrix.spread.effective < 0.33
-                  ? `CLOSE ${Math.round(14 + modMatrix.spread.effective * 14)}st`
-                  : modMatrix.spread.effective > 0.67
-                    ? `WIDE ${Math.round(14 + modMatrix.spread.effective * 14)}st`
-                    : `OPEN ${Math.round(14 + modMatrix.spread.effective * 14)}st`
-              }
-              description="SPREAD — Voicing width from Bass to Soprano (Close 14st -> Wide Concert Grand 28st)"
-              modulatableDest="spread"
-              armedDestination={interaction.armedDestination}
-              onChangeValue={(v) => dispatch({ type: 'SET_MOD_BASE', dest: 'spread', value: v })}
-              onArmDest={(dest) => dispatch({ type: 'ARM_MOD_DEST', dest })}
-            />
-            <RotaryKnob
-              label="CADENCE"
-              value={modMatrix.cadence.base}
-              effectiveValue={modMatrix.cadence.effective}
-              glyphId={modMatrix.cadence.glyphId}
-              valueLabel={
-                modMatrix.cadence.effective < 0.3
-                  ? 'FLOAT'
-                  : modMatrix.cadence.effective > 0.72
-                    ? `RESOLVE ${Math.round(modMatrix.cadence.effective * 100)}%`
-                    : `PULL ${Math.round(modMatrix.cadence.effective * 100)}%`
-              }
-              description="CADENCE — Phrase-ending pull on Bars 4, 8, 12, 16 (Float -> Strong V7->i Resolution)"
-              modulatableDest="cadence"
-              armedDestination={interaction.armedDestination}
-              onChangeValue={(v) => dispatch({ type: 'SET_MOD_BASE', dest: 'cadence', value: v })}
-              onArmDest={(dest) => dispatch({ type: 'ARM_MOD_DEST', dest })}
-            />
-            <RotaryKnob
-              label="DISSONANCE"
-              value={modMatrix.dissonance.base}
-              effectiveValue={modMatrix.dissonance.effective}
-              glyphId={modMatrix.dissonance.glyphId}
-              valueLabel={
-                modMatrix.dissonance.effective < 0.32
-                  ? 'TRIAD'
-                  : modMatrix.dissonance.effective < 0.65
-                    ? '7th/9th'
-                    : modMatrix.dissonance.effective < 0.85
-                      ? 'TENSE 11'
-                      : 'ALT/TRIT'
-              }
-              description="DISSONANCE — Harmonic color & 3D Corridor width (Pure Triads -> 7th/9th -> 11th/Alt/Tritone)"
-              modulatableDest="dissonance"
-              armedDestination={interaction.armedDestination}
-              onChangeValue={(v) => dispatch({ type: 'SET_MOD_BASE', dest: 'dissonance', value: v })}
-              onArmDest={(dest) => dispatch({ type: 'ARM_MOD_DEST', dest })}
-            />
+            <div className="hw-knob-oled-bezel">
+              <RotaryKnob
+                label="DURATION"
+                visualKind="duration"
+                value={modMatrix.duration.base}
+                effectiveValue={modMatrix.duration.effective}
+                glyphId={modMatrix.duration.glyphId}
+                valueLabel={formatDurationLabel(modMatrix.duration.effective)}
+                description="DURATION — Fractional chord length from 1/16th note staccato up to 1/1 full-bar sustain (fraction & %)"
+                modulatableDest="duration"
+                armedDestination={interaction.armedDestination}
+                onChangeValue={(v) => dispatch({ type: 'SET_MOD_BASE', dest: 'duration', value: v })}
+                onArmDest={(dest) => dispatch({ type: 'ARM_MOD_DEST', dest })}
+              />
+              <RotaryKnob
+                label="SPREAD"
+                visualKind="spread"
+                value={modMatrix.spread.base}
+                effectiveValue={modMatrix.spread.effective}
+                glyphId={modMatrix.spread.glyphId}
+                valueLabel={
+                  modMatrix.spread.effective < 0.33
+                    ? `CLOSE ${Math.round(14 + modMatrix.spread.effective * 14)}st`
+                    : modMatrix.spread.effective > 0.67
+                      ? `WIDE ${Math.round(14 + modMatrix.spread.effective * 14)}st`
+                      : `OPEN ${Math.round(14 + modMatrix.spread.effective * 14)}st`
+                }
+                description="SPREAD — Voicing width from Bass to Soprano (Close 14st -> Wide Concert Grand 28st)"
+                modulatableDest="spread"
+                armedDestination={interaction.armedDestination}
+                onChangeValue={(v) => dispatch({ type: 'SET_MOD_BASE', dest: 'spread', value: v })}
+                onArmDest={(dest) => dispatch({ type: 'ARM_MOD_DEST', dest })}
+              />
+              <RotaryKnob
+                label="CADENCE"
+                visualKind="cadence"
+                value={modMatrix.cadence.base}
+                effectiveValue={modMatrix.cadence.effective}
+                glyphId={modMatrix.cadence.glyphId}
+                valueLabel={
+                  modMatrix.cadence.effective < 0.3
+                    ? 'FLOAT'
+                    : modMatrix.cadence.effective > 0.72
+                      ? `RESOLVE ${Math.round(modMatrix.cadence.effective * 100)}%`
+                      : `PULL ${Math.round(modMatrix.cadence.effective * 100)}%`
+                }
+                description="CADENCE — Phrase-ending pull on Bars 4, 8, 12, 16 (Float -> Strong V7->i Resolution)"
+                modulatableDest="cadence"
+                armedDestination={interaction.armedDestination}
+                onChangeValue={(v) => dispatch({ type: 'SET_MOD_BASE', dest: 'cadence', value: v })}
+                onArmDest={(dest) => dispatch({ type: 'ARM_MOD_DEST', dest })}
+              />
+              <RotaryKnob
+                label="DISSONANCE"
+                visualKind="dissonance"
+                value={modMatrix.dissonance.base}
+                effectiveValue={modMatrix.dissonance.effective}
+                glyphId={modMatrix.dissonance.glyphId}
+                valueLabel={
+                  modMatrix.dissonance.effective < 0.32
+                    ? 'TRIAD'
+                    : modMatrix.dissonance.effective < 0.65
+                      ? '7th/9th'
+                      : modMatrix.dissonance.effective < 0.85
+                        ? 'TENSE 11'
+                        : 'ALT/TRIT'
+                }
+                description="DISSONANCE — Harmonic color & 3D Corridor width (Pure Triads -> 7th/9th -> 11th/Alt/Tritone)"
+                modulatableDest="dissonance"
+                armedDestination={interaction.armedDestination}
+                onChangeValue={(v) => dispatch({ type: 'SET_MOD_BASE', dest: 'dissonance', value: v })}
+                onArmDest={(dest) => dispatch({ type: 'ARM_MOD_DEST', dest })}
+              />
+            </div>
           </div>
 
           <div className="chassis-matrix-bay">
@@ -332,9 +389,26 @@ export const ChassisShell: React.FC = () => {
           </div>
         </section>
 
-        {/* BOTTOM RAIL: Unified 16-Glyph Modulation Matrix */}
+        {/* BOTTOM RAIL: Dual 32-Button Sculpted SSL Modulation & Live Performance Deck */}
         <section className="chassis-bottom-row">
-          <GlyphRail snapshot={snapshot} dispatch={dispatch} />
+          <GlyphRail
+            snapshot={snapshot}
+            dispatch={dispatch}
+            onJamBar={(barIdx) => {
+              const snap = inessaStore.getSnapshot();
+              const bar = snap.chords.bars[barIdx];
+              if (!bar) return;
+              dispatch({ type: 'JAM_TRIGGER_BAR', barIdx });
+              if (snap.transport.playing) {
+                unifiedScheduler.jumpToBar(barIdx);
+              } else if (bar.voicingMidi.length > 0) {
+                unifiedScheduler.triggerImmediateChord(
+                  bar.voicingMidi,
+                  bar.duration ?? snap.modMatrix.duration.effective
+                );
+              }
+            }}
+          />
         </section>
       </div>
     </main>

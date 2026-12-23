@@ -14,6 +14,7 @@ interface OledHeaderProps {
   onImportMidiFile: (file: File) => void;
   onExportMidi: () => void;
   onToggleExtView: () => void;
+  onLogoSecretTrigger?: () => void;
   dispatch: (cmd: InessaCommand) => void;
 }
 
@@ -25,6 +26,7 @@ export const OledHeader: React.FC<OledHeaderProps> = ({
   onImportMidiFile,
   onExportMidi,
   onToggleExtView,
+  onLogoSecretTrigger,
   dispatch,
 }) => {
   const { key, transport, corridorView, midi, audio } = snapshot;
@@ -63,7 +65,14 @@ export const OledHeader: React.FC<OledHeaderProps> = ({
   return (
     <header className="oled-header">
       <div className="oled-brand">
-        <span className="oled-title">INESSA</span>
+        <span
+          className="oled-title"
+          onDoubleClick={onLogoSecretTrigger}
+          title="INESSA Harmonic Workstation"
+          style={{ cursor: 'pointer' }}
+        >
+          INESSA
+        </span>
         <span className="oled-pipe">|</span>
         <span className="oled-subtitle">HARMONIC WORKSTATION</span>
         <span className="oled-dot">•</span>

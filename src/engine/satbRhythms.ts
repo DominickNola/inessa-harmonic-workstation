@@ -34,11 +34,21 @@ export const ALTO_PATTERN_ORDER: readonly AltoPattern[] = Object.freeze([
 export const SOPRANO_PATTERN_ORDER: readonly SopranoPattern[] = Object.freeze([
   'HOLD',
   'CONTOUR',
+  'BACH',
   'MOZART',
   'BEETHOVEN',
-  'DEBUSSY',
+  'CHOPIN',
+  'SCHUBERT',
+  'SCHUMANN',
+  'BRAHMS',
+  'LISZT',
   'WAGNER',
   'BERLIOZ',
+  'DEBUSSY',
+  'RAVEL',
+  'SATIE',
+  'RACH',
+  'GLASS',
   'OFF',
 ]);
 
@@ -283,6 +293,28 @@ function satbEmitBassWithSub(
   }
 }
 
+const DURATION_FRACTION_LABELS: readonly string[] = Object.freeze([
+  '1/16', '1/8', '3/16', '1/4',
+  '5/16', '3/8', '7/16', '1/2',
+  '9/16', '5/8', '11/16', '3/4',
+  '13/16', '7/8', '15/16', '1/1',
+]);
+
+/** Maps normalized 0..1 DURATION knob value to 1..16 sixteenth-note subdivisions (zero allocations) */
+export function durationRatioToSixteenths(durationRatio: number): number {
+  const clamped = durationRatio < 0 ? 0 : durationRatio > 1 ? 1 : durationRatio;
+  const s = Math.round(clamped * 16);
+  return s < 1 ? 1 : s > 16 ? 16 : s;
+}
+
+/** Musical fractional note length + percent readout (e.g. "1/16 · 6%", "1/4 · 25%", "11/16 · 70%", "1/1 · 100%") */
+export function formatDurationLabel(durationRatio: number): string {
+  const clamped = durationRatio < 0 ? 0 : durationRatio > 1 ? 1 : durationRatio;
+  const s = durationRatioToSixteenths(clamped);
+  const pct = Math.max(6, Math.round(clamped * 100));
+  return `${DURATION_FRACTION_LABELS[s - 1]} · ${pct}%`;
+}
+
 /**
  * Zero-Allocation O(1) 4-Voice SATB Register Rhythm Evaluator.
  * Writes directly into pre-allocated `out` (`SatbScratchBlock`) — ZERO heap allocations,
@@ -309,13 +341,14 @@ export function evaluateSatbSubdivZeroAlloc(
   const alto = voicingMidi[voicingCount > 2 ? 2 : voicingCount - 1];
   const sop = voicingMidi[voicingCount - 1];
   const sub8vb = bass - 12 >= 24 ? bass - 12 : bass;
-  const barHold16 = Math.max(3, Math.round(16 * (durationRatio > 0.2 ? durationRatio : 0.2)));
+  const barHold16 = durationRatioToSixteenths(durationRatio);
+  const bassHold16 = barHold16 <= 2 ? barHold16 : barHold16 * 1.04;
   const isArco = doubleBassCode === DoubleBassCode.ARCO ? 1 : 0;
 
   // 1. BASS (Ch 2)
   if (bassCode !== BassPatternCode.OFF) {
     if (bassCode === BassPatternCode.PEDAL) {
-      if (subdiv === 0) satbEmitBassWithSub(out, doubleBassCode, bass, barHold16 * 1.08, 92, isArco);
+      if (subdiv === 0) satbEmitBassWithSub(out, doubleBassCode, bass, bassHold16, 92, isArco);
     } else if (bassCode === BassPatternCode.OCTAVE) {
       if ((subdiv & 1) === 0) {
         const isLow = (subdiv & 3) === 0;
