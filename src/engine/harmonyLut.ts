@@ -2,22 +2,29 @@ import type { BarSlot, ExtensionModifier, InversionModifier, RegisterRow } from 
 
 export const NOTE_NAMES = ['C', 'C#', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B'] as const;
 
+export const enum AuditReasonCode {
+  ANCHOR = 0,
+  STRICT_EDGE = 1,
+  OVERRIDE_EDGE = 2,
+  FREE_LEAP = 3,
+}
+
 export interface DegreeTemplate {
   readonly degreeIdx: number; // 0..7
   readonly romanMinorHarm: string;
   readonly romanMinorNat: string;
   readonly romanMajor: string;
   readonly functionTag: BarSlot['functionTag'];
-  readonly rootOffsetMinor: number; // semitones from tonic
+  readonly rootOffsetMinor: number;
   readonly rootOffsetMajor: number;
-  readonly triadMinorHarm: readonly [number, number, number]; // semitone intervals from chord root
+  readonly triadMinorHarm: readonly [number, number, number];
   readonly triadMinorNat: readonly [number, number, number];
   readonly triadMajor: readonly [number, number, number];
-  readonly seventhMinorHarm: number; // semitone interval from chord root
+  readonly seventhMinorHarm: number;
   readonly seventhMinorNat: number;
   readonly seventhMajor: number;
-  readonly baseTension: number; // 0..6
-  readonly defaultOctaveBump: number; // +12 for col 7 (upper tonic hinge i')
+  readonly baseTension: number;
+  readonly defaultOctaveBump: number;
 }
 
 export const DEGREE_TEMPLATES: readonly DegreeTemplate[] = Object.freeze([
@@ -134,9 +141,9 @@ export const DEGREE_TEMPLATES: readonly DegreeTemplate[] = Object.freeze([
     triadMinorHarm: [0, 3, 6],
     triadMinorNat: [0, 4, 7],
     triadMajor: [0, 3, 6],
-    seventhMinorHarm: 9, // fully diminished 7th in harmonic minor
+    seventhMinorHarm: 9,
     seventhMinorNat: 10,
-    seventhMajor: 10, // half-diminished in major
+    seventhMajor: 10,
     baseTension: 0.94,
     defaultOctaveBump: 0,
   },
@@ -161,18 +168,13 @@ export const DEGREE_TEMPLATES: readonly DegreeTemplate[] = Object.freeze([
 
 export interface TransitionEdge {
   readonly toDegree: number;
-  readonly strict: boolean;      // True = textbook Burstein & Straus classical corridor
-  readonly weight: number;       // 0.0 - 1.0 harmonic gravity
+  readonly strict: boolean;
+  readonly weight: number;
   readonly cadenceType?: 'AUTHENTIC' | 'HALF' | 'DECEPTIVE' | 'PLAGAL';
   readonly reason: string;
 }
 
-/**
- * Precomputed O(1) outgoing adjacency table for Burstein & Straus functional harmony.
- * Max 8 outgoing edges per node -> strictly O(1) bounded evaluation, zero runtime graph searches.
- */
 export const TRANSITION_LUT: readonly (readonly TransitionEdge[])[] = Object.freeze([
-  // From 0: i / I (Tonic opens to every diatonic corridor)
   Object.freeze([
     { toDegree: 0, strict: true,  weight: 0.45, reason: 'Tonic prolongation' },
     { toDegree: 1, strict: true,  weight: 0.82, reason: 'Tonic → Predominant (ii°/ii)' },
@@ -183,7 +185,6 @@ export const TRANSITION_LUT: readonly (readonly TransitionEdge[])[] = Object.fre
     { toDegree: 6, strict: true,  weight: 0.72, reason: 'Tonic → Leading-tone dominant expansion' },
     { toDegree: 7, strict: true,  weight: 0.52, reason: 'Octave Tonic hinge elevation' },
   ]),
-  // From 1: ii° / ii (Predominant funnels toward Dominant)
   Object.freeze([
     { toDegree: 4, strict: true,  weight: 0.98, cadenceType: 'HALF', reason: 'Predominant ii → V Dominant preparation' },
     { toDegree: 6, strict: true,  weight: 0.85, reason: 'Predominant ii → vii°7 Leading-tone intensification' },
@@ -191,7 +192,6 @@ export const TRANSITION_LUT: readonly (readonly TransitionEdge[])[] = Object.fre
     { toDegree: 3, strict: false, weight: 0.40, reason: 'Override: ii → iv Predominant retrogression' },
     { toDegree: 5, strict: false, weight: 0.30, reason: 'Override: ii → VI modal side-step' },
   ]),
-  // From 2: III / iii (Mediant bridges to VI or IV)
   Object.freeze([
     { toDegree: 5, strict: true,  weight: 0.92, reason: 'Mediant III → VI circle-of-fifths descent' },
     { toDegree: 3, strict: true,  weight: 0.84, reason: 'Mediant III → IV Predominant bridge' },
@@ -199,7 +199,6 @@ export const TRANSITION_LUT: readonly (readonly TransitionEdge[])[] = Object.fre
     { toDegree: 4, strict: false, weight: 0.52, reason: 'Override: III → V direct dominant leap' },
     { toDegree: 0, strict: false, weight: 0.38, reason: 'Override: III → i modal return' },
   ]),
-  // From 3: iv / IV (Subdominant drives to Dominant or Plagal Tonic)
   Object.freeze([
     { toDegree: 4, strict: true,  weight: 0.95, cadenceType: 'HALF', reason: 'Subdominant iv → V7 Dominant arrival' },
     { toDegree: 1, strict: true,  weight: 0.88, reason: 'Subdominant iv → ii° Predominant intensification' },
@@ -208,7 +207,6 @@ export const TRANSITION_LUT: readonly (readonly TransitionEdge[])[] = Object.fre
     { toDegree: 7, strict: true,  weight: 0.74, cadenceType: 'PLAGAL', reason: 'Upper Plagal resolution (iv → i 8va)' },
     { toDegree: 5, strict: false, weight: 0.34, reason: 'Override: iv → VI retrograde prolongation' },
   ]),
-  // From 4: V7 / V (Dominant resolves Authentic or Deceptive)
   Object.freeze([
     { toDegree: 0, strict: true,  weight: 1.00, cadenceType: 'AUTHENTIC', reason: 'Authentic cadence (V7 → i): leading tone ^7 → ^1' },
     { toDegree: 7, strict: true,  weight: 0.96, cadenceType: 'AUTHENTIC', reason: 'Upper Authentic cadence (V7 → i 8va)' },
@@ -217,7 +215,6 @@ export const TRANSITION_LUT: readonly (readonly TransitionEdge[])[] = Object.fre
     { toDegree: 3, strict: false, weight: 0.32, reason: 'Override: V → iv Classical retrogression (Pop/Modern)' },
     { toDegree: 1, strict: false, weight: 0.25, reason: 'Override: V → ii° retrogression' },
   ]),
-  // From 5: VI / vi (Submediant moves cleanly to Predominants)
   Object.freeze([
     { toDegree: 1, strict: true,  weight: 0.92, reason: 'Submediant VI → ii° circle-of-fifths motion' },
     { toDegree: 3, strict: true,  weight: 0.94, reason: 'Submediant VI → iv smooth 2-common-tone shift' },
@@ -225,7 +222,6 @@ export const TRANSITION_LUT: readonly (readonly TransitionEdge[])[] = Object.fre
     { toDegree: 2, strict: true,  weight: 0.62, reason: 'Submediant VI → III relative prolongation' },
     { toDegree: 0, strict: false, weight: 0.42, reason: 'Override: VI → i direct tonic return' },
   ]),
-  // From 6: vii°7 / vii° (Leading-tone resolves strictly to Tonic)
   Object.freeze([
     { toDegree: 0, strict: true,  weight: 0.98, cadenceType: 'AUTHENTIC', reason: 'Leading-tone resolution (vii°7 → i): tritone resolves inward' },
     { toDegree: 7, strict: true,  weight: 0.95, cadenceType: 'AUTHENTIC', reason: 'Upper Leading-tone resolution (vii°7 → i 8va)' },
@@ -233,7 +229,6 @@ export const TRANSITION_LUT: readonly (readonly TransitionEdge[])[] = Object.fre
     { toDegree: 2, strict: false, weight: 0.40, reason: 'Override: VII → III relative tonicization' },
     { toDegree: 5, strict: false, weight: 0.35, reason: 'Override: vii°7 → VI deceptive leading-tone' },
   ]),
-  // From 7: Upper Tonic Hinge i' (mirrors 0)
   Object.freeze([
     { toDegree: 3, strict: true,  weight: 0.88, reason: 'Upper Tonic → Subdominant descent' },
     { toDegree: 1, strict: true,  weight: 0.84, reason: 'Upper Tonic → Predominant ii°' },
@@ -244,22 +239,204 @@ export const TRANSITION_LUT: readonly (readonly TransitionEdge[])[] = Object.fre
   ]),
 ]);
 
-/** Fast O(1) lookup for a transition edge between two degree indices */
-export function lookupTransitionEdge(fromDeg: number, toDeg: number): TransitionEdge | null {
-  const edges = TRANSITION_LUT[fromDeg & 7];
-  for (let i = 0; i < edges.length; i++) {
-    if (edges[i].toDegree === toDeg) return edges[i];
+/** Direct O(1) 8x8 flat transition matrix for zero-loop lookupTransitionEdge */
+const FLAT_EDGE_LUT: (TransitionEdge | null)[] = new Array(64).fill(null);
+for (let from = 0; from < 8; from++) {
+  const row = TRANSITION_LUT[from];
+  for (let i = 0; i < row.length; i++) {
+    FLAT_EDGE_LUT[(from << 3) | (row[i].toDegree & 7)] = row[i];
   }
-  return null;
 }
 
-/** Precomputed register base MIDI pitches for C4 (TOP), C3 (MID), C2 (BOT) */
+/** True O(1) single-index transition edge lookup (zero loop) */
+export function lookupTransitionEdge(fromDeg: number, toDeg: number): TransitionEdge | null {
+  return FLAT_EDGE_LUT[((fromDeg & 7) << 3) | (toDeg & 7)];
+}
+
 export const REGISTER_BASE_MIDI: Readonly<Record<RegisterRow, number>> = Object.freeze({
-  C4: 60, // Top register center
-  C3: 48, // Mid register center
-  C2: 36, // Bottom register center
+  C4: 60,
+  C3: 48,
+  C2: 36,
 });
 
+/** Extension modifier bitmask flags (zero string array scanning in hot paths) */
+export const EXT_7TH  = 1 << 0;
+export const EXT_9TH  = 1 << 1;
+export const EXT_11TH = 1 << 2;
+export const EXT_13TH = 1 << 3;
+export const EXT_ALT  = 1 << 4;
+export const EXT_DISS = 1 << 5;
+
+export function encodeExtensionMask(extensions: readonly ExtensionModifier[]): number {
+  let mask = 0;
+  for (let i = 0; i < extensions.length; i++) {
+    const e = extensions[i];
+    if (e === '7th') mask |= EXT_7TH;
+    else if (e === '9th') mask |= EXT_9TH;
+    else if (e === '11th') mask |= EXT_11TH;
+    else if (e === '13th') mask |= EXT_13TH;
+    else if (e === 'alt') mask |= EXT_ALT;
+    else if (e === 'diss') mask |= EXT_DISS;
+  }
+  return mask;
+}
+
+export interface ChordPitchClassScratch {
+  readonly pcs: Uint8Array;
+  pcMask: number;
+  count: number;
+  tension: number;
+}
+
+const DEFAULT_PC_SCRATCH: ChordPitchClassScratch = {
+  pcs: new Uint8Array(8),
+  pcMask: 0,
+  count: 0,
+  tension: 0,
+};
+
+function pushIntervalToScratch(
+  out: ChordPitchClassScratch,
+  rootPc: number,
+  interval: number
+): void {
+  const pc = (rootPc + interval) % 12;
+  const bit = 1 << pc;
+  if ((out.pcMask & bit) === 0 && out.count < 8) {
+    out.pcMask |= bit;
+    out.pcs[out.count++] = pc;
+  }
+}
+
+/**
+ * Zero-Allocation Chord Pitch-Class Bitmask & Fixed Scratch Writer.
+ * Writes unique pitch classes into `out.pcs[0..out.count-1]`, `out.pcMask` (12-bit bitmask),
+ * and `out.tension` — ZERO heap allocations, ZERO closures, ZERO temporary objects!
+ */
+export function fillChordPitchClassesO1(
+  tonicPc: number,
+  isMajor: boolean,
+  isNaturalMinor: boolean,
+  degreeIdx: number,
+  extMask: number,
+  out: ChordPitchClassScratch = DEFAULT_PC_SCRATCH
+): ChordPitchClassScratch {
+  const tpl = DEGREE_TEMPLATES[degreeIdx & 7];
+  const rootOffset = isMajor
+    ? tpl.rootOffsetMajor
+    : degreeIdx === 6 && isNaturalMinor
+      ? 10
+      : tpl.rootOffsetMinor;
+
+  const rootPc = (tonicPc + rootOffset) % 12;
+  const triad = isMajor
+    ? tpl.triadMajor
+    : isNaturalMinor
+      ? tpl.triadMinorNat
+      : tpl.triadMinorHarm;
+
+  const seventhInt = isMajor
+    ? tpl.seventhMajor
+    : isNaturalMinor
+      ? tpl.seventhMinorNat
+      : tpl.seventhMinorHarm;
+
+  out.pcMask = 0;
+  out.count = 0;
+  let tension = tpl.baseTension;
+
+  pushIntervalToScratch(out, rootPc, triad[0]);
+  pushIntervalToScratch(out, rootPc, triad[1]);
+  pushIntervalToScratch(
+    out,
+    rootPc,
+    (extMask & EXT_ALT) !== 0 ? (triad[2] === 7 ? 8 : 6) : triad[2]
+  );
+
+  if ((extMask & EXT_7TH) !== 0 || degreeIdx === 4 || degreeIdx === 6) {
+    pushIntervalToScratch(out, rootPc, seventhInt);
+    tension += 0.12;
+  }
+  if ((extMask & EXT_9TH) !== 0) {
+    pushIntervalToScratch(out, rootPc, !isMajor && degreeIdx === 4 ? 13 : 14);
+    tension += 0.14;
+  }
+  if ((extMask & EXT_11TH) !== 0) {
+    pushIntervalToScratch(out, rootPc, 17);
+    tension += 0.16;
+  }
+  if ((extMask & EXT_13TH) !== 0) {
+    pushIntervalToScratch(out, rootPc, !isMajor ? 20 : 21);
+    tension += 0.18;
+  }
+  if ((extMask & EXT_ALT) !== 0) {
+    pushIntervalToScratch(out, rootPc, 13);
+    tension += 0.25;
+  }
+  if ((extMask & EXT_DISS) !== 0) {
+    pushIntervalToScratch(out, rootPc, 6);
+    tension += 0.30;
+  }
+
+  out.tension = tension > 1 ? 1 : tension;
+  return out;
+}
+
+// Reusable scratch buffer for zero-alloc ICV bitmask computation
+const ICV_PCS_SCRATCH = new Uint8Array(12);
+
+/**
+ * Zero-Allocation O(1) Interval-Class Vector writer using a 12-bit integer pitch-class bitmask.
+ * Writes `<ic1..ic6>` directly into caller's `outIcv[0..5]` (Uint8Array(6)) — ZERO heap allocations!
+ */
+export function computeICVNumericO1(
+  voicingMidi: ArrayLike<number>,
+  count: number,
+  outIcv: Uint8Array
+): void {
+  outIcv[0] = 0;
+  outIcv[1] = 0;
+  outIcv[2] = 0;
+  outIcv[3] = 0;
+  outIcv[4] = 0;
+  outIcv[5] = 0;
+
+  let pcMask = 0;
+  let uniqueCount = 0;
+  for (let i = 0; i < count; i++) {
+    const pc = ((voicingMidi[i] % 12) + 12) % 12;
+    const bit = 1 << pc;
+    if ((pcMask & bit) === 0) {
+      pcMask |= bit;
+      ICV_PCS_SCRATCH[uniqueCount++] = pc;
+    }
+  }
+
+  for (let i = 0; i < uniqueCount; i++) {
+    const a = ICV_PCS_SCRATCH[i];
+    for (let j = i + 1; j < uniqueCount; j++) {
+      let diff = a - ICV_PCS_SCRATCH[j];
+      if (diff < 0) diff = -diff;
+      if (diff > 6) diff = 12 - diff;
+      if (diff >= 1 && diff <= 6) outIcv[diff - 1]++;
+    }
+  }
+}
+
+const ICV_FORMAT_SCRATCH = new Uint8Array(6);
+
+/** UI-Thread Only: Formats a numeric 6-byte ICV into "<001110>" string */
+export function formatICV(icv: ArrayLike<number>): string {
+  return `<${icv[0]}${icv[1]}${icv[2]}${icv[3]}${icv[4]}${icv[5]}>`;
+}
+
+/** UI-Thread convenience wrapper (used by offline presets / MIDI importer) */
+export function computeICV(voicingMidi: readonly number[]): string {
+  computeICVNumericO1(voicingMidi, voicingMidi.length, ICV_FORMAT_SCRATCH);
+  return formatICV(ICV_FORMAT_SCRATCH);
+}
+
+/** UI-Thread Only: Roman numeral display label formatter */
 export function getRomanLabel(
   degreeIdx: number,
   mode: 'minor' | 'major',
@@ -275,14 +452,8 @@ export function getRomanLabel(
         ? tpl.romanMinorHarm
         : tpl.romanMinorNat;
 
-  // Strip intrinsic '7' if not active and user selected pure triad unless V7/vii°7 default
-  const has7 = extensions.includes('7th');
-  const has9 = extensions.includes('9th');
-  const has11 = extensions.includes('11th');
-  const has13 = extensions.includes('13th');
-  const hasAlt = extensions.includes('alt');
-  const hasDiss = extensions.includes('diss');
-
+  const mask = encodeExtensionMask(extensions);
+  const has7 = (mask & EXT_7TH) !== 0;
   if (!has7 && base.endsWith('7') && degreeIdx !== 4 && degreeIdx !== 6) {
     base = base.slice(0, -1);
   }
@@ -291,102 +462,13 @@ export function getRomanLabel(
   else if (inversion === '2nd') suffix += has7 ? '4/3' : '6/4';
   else if (has7 && !base.endsWith('7')) suffix += '7';
 
-  if (has13) suffix += '13';
-  else if (has11) suffix += '11';
-  else if (has9) suffix += '9';
-  if (hasAlt) suffix += 'alt';
-  if (hasDiss) suffix += '♯4';
+  if ((mask & EXT_13TH) !== 0) suffix += '13';
+  else if ((mask & EXT_11TH) !== 0) suffix += '11';
+  else if ((mask & EXT_9TH) !== 0) suffix += '9';
+  if ((mask & EXT_ALT) !== 0) suffix += 'alt';
+  if ((mask & EXT_DISS) !== 0) suffix += '♯4';
 
   return base + suffix;
-}
-
-/** O(1) pitch-class set interval computation for a degree + extensions */
-export function getChordPitchClasses(
-  tonicPc: number,
-  mode: 'minor' | 'major',
-  minorVariant: 'harmonic' | 'natural',
-  degreeIdx: number,
-  extensions: readonly ExtensionModifier[]
-): { rootPc: number; pcs: number[]; tension: number } {
-  const tpl = DEGREE_TEMPLATES[degreeIdx & 7];
-  const rootOffset =
-    mode === 'major'
-      ? tpl.rootOffsetMajor
-      : degreeIdx === 6 && minorVariant === 'natural'
-        ? 10 // Subtonic VII in natural minor
-        : tpl.rootOffsetMinor;
-
-  const rootPc = (tonicPc + rootOffset) % 12;
-  const triad =
-    mode === 'major'
-      ? tpl.triadMajor
-      : minorVariant === 'harmonic'
-        ? tpl.triadMinorHarm
-        : tpl.triadMinorNat;
-
-  const seventhInt =
-    mode === 'major'
-      ? tpl.seventhMajor
-      : minorVariant === 'harmonic'
-        ? tpl.seventhMinorHarm
-        : tpl.seventhMinorNat;
-
-  const intervals: number[] = [triad[0], triad[1], triad[2]];
-  let tension = tpl.baseTension;
-
-  const wants7 = extensions.includes('7th') || degreeIdx === 4 || degreeIdx === 6;
-  if (wants7) {
-    intervals.push(seventhInt);
-    tension += 0.12;
-  }
-  if (extensions.includes('9th')) {
-    intervals.push(mode === 'minor' && degreeIdx === 4 ? 13 : 14);
-    tension += 0.14;
-  }
-  if (extensions.includes('11th')) {
-    intervals.push(17);
-    tension += 0.16;
-  }
-  if (extensions.includes('13th')) {
-    intervals.push(mode === 'minor' ? 20 : 21);
-    tension += 0.18;
-  }
-  if (extensions.includes('alt')) {
-    // Altered 5th / b9 color
-    intervals[2] = triad[2] === 7 ? 8 : 6;
-    intervals.push(13);
-    tension += 0.25;
-  }
-  if (extensions.includes('diss')) {
-    // Tritone / chromatic cluster dissonance tone
-    intervals.push(6);
-    tension += 0.30;
-  }
-
-  const pcs: number[] = [];
-  for (let i = 0; i < intervals.length; i++) {
-    const pc = (rootPc + intervals[i]) % 12;
-    if (!pcs.includes(pc)) pcs.push(pc);
-  }
-  return { rootPc, pcs, tension: Math.min(1, tension) };
-}
-
-/** O(1) Interval-Class Vector <ic1 ic2 ic3 ic4 ic5 ic6> over <= 6 unique pitch classes */
-export function computeICV(voicingMidi: readonly number[]): string {
-  const pcs: number[] = [];
-  for (let i = 0; i < voicingMidi.length; i++) {
-    const pc = ((voicingMidi[i] % 12) + 12) % 12;
-    if (!pcs.includes(pc)) pcs.push(pc);
-  }
-  const vec = [0, 0, 0, 0, 0, 0];
-  for (let i = 0; i < pcs.length; i++) {
-    for (let j = i + 1; j < pcs.length; j++) {
-      let diff = Math.abs(pcs[i] - pcs[j]);
-      if (diff > 6) diff = 12 - diff;
-      if (diff >= 1 && diff <= 6) vec[diff - 1]++;
-    }
-  }
-  return `<${vec[0]}${vec[1]}${vec[2]}${vec[3]}${vec[4]}${vec[5]}>`;
 }
 
 export function midiToNoteName(midi: number): string {

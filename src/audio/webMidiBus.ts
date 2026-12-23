@@ -119,23 +119,24 @@ export class WebMidiBus {
    */
   scheduleVoiceNotes(
     voiceChannel0Based: number,
-    notes: readonly number[],
+    notes: ArrayLike<number>,
     midiTimeMs: number,
     durationMs: number,
-    velocity = 90
+    velocity = 90,
+    noteCount = notes.length
   ): void {
-    if (!this.enabled || !this.output || notes.length === 0) return;
+    if (!this.enabled || !this.output || noteCount === 0) return;
     const ts = Math.max(performance.now(), midiTimeMs + this.offsetMs);
     const offTs = ts + Math.max(35, durationMs);
     const vel = Math.max(1, Math.min(127, Math.round(velocity)));
 
     if (this.multiChannel) {
       this.flushChannelsBefore([voiceChannel0Based], ts);
-      for (let i = 0; i < notes.length; i++) {
+      for (let i = 0; i < noteCount; i++) {
         this.sendPair(voiceChannel0Based, notes[i] & 0x7f, vel, ts, offTs);
       }
     }
-    for (let i = 0; i < notes.length; i++) {
+    for (let i = 0; i < noteCount; i++) {
       this.sendPair(0, notes[i] & 0x7f, vel, ts, offTs);
     }
   }

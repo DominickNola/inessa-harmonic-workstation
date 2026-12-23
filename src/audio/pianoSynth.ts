@@ -406,25 +406,26 @@ export class PianoSynth {
    * Passive sink: schedules a full SATB chord voicing on the exact shared AudioContext timestamp.
    */
   scheduleChord(
-    voicingMidi: readonly number[],
+    voicingMidi: ArrayLike<number>,
     audioTime: number,
     durationSec: number,
-    velocity = 92
+    velocity = 92,
+    count = voicingMidi.length
   ): void {
-    if (this.muted || voicingMidi.length === 0) return;
+    if (this.muted || count === 0) return;
     const ctx = this.prime();
     if (!ctx) return;
 
     const now = ctx.currentTime;
     const startT = Math.max(now + 0.002, audioTime);
     const velBase = Math.max(0.18, Math.min(1, velocity / 127));
-    const polyAtten = 1 / Math.sqrt(Math.max(1.25, voicingMidi.length) * 0.86);
+    const polyAtten = 1 / Math.sqrt(Math.max(1.25, count) * 0.86);
 
-    for (let i = 0; i < voicingMidi.length; i++) {
+    for (let i = 0; i < count; i++) {
       // Subtle 5ms concert-pianist upward voice bloom
       const microRoll = i * 0.005;
       const isBass = i === 0;
-      const isTop = i === voicingMidi.length - 1;
+      const isTop = i === count - 1;
       const voiceBalance = isTop ? 1.08 : isBass ? 1.02 : 0.82;
       const voiceDur = isBass ? durationSec * 1.15 : durationSec;
 

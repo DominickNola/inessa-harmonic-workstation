@@ -19,6 +19,7 @@ import {
   SOPRANO_PATTERN_ORDER,
   TENOR_PATTERN_ORDER,
 } from './satbRhythms';
+import { atomicSchedule } from './scheduleBuffer';
 import { buildBarSlot, selectNextDegreeO1 } from './voiceLeading';
 
 const MAX_HISTORY = 64;
@@ -1263,6 +1264,10 @@ export class InessaStore {
   private history: InessaSnapshot[] = [];
   private listeners = new Set<StateListener>();
 
+  constructor() {
+    atomicSchedule.publishFromSnapshot(this.snapshot);
+  }
+
   getSnapshot(): InessaSnapshot {
     return this.snapshot;
   }
@@ -1312,6 +1317,8 @@ export class InessaStore {
 
   private emit(): void {
     const snap = this.snapshot;
+    // Lock-free atomic double-buffer publish (516-byte POD copy + atomic flip)
+    atomicSchedule.publishFromSnapshot(snap);
     this.listeners.forEach((fn) => fn(snap));
   }
 }

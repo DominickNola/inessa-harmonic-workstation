@@ -43,7 +43,7 @@ export const SOPRANO_PATTERN_ORDER: readonly SopranoPattern[] = Object.freeze([
 ]);
 
 export interface OrchestrationCombo {
-  readonly num: number; // 1..10
+  readonly num: number;
   readonly shortName: string;
   readonly description: string;
   readonly bass: BassPattern;
@@ -55,7 +55,6 @@ export interface OrchestrationCombo {
   readonly arpGlyphId?: number;
 }
 
-/** 10 Curated Conservatory & Film-Scoring SATB Combos (Strictly O(1) static lookup) */
 export const ORCHESTRATION_COMBOS: readonly OrchestrationCombo[] = Object.freeze([
   {
     num: 1,
@@ -170,217 +169,229 @@ export const ORCHESTRATION_COMBOS: readonly OrchestrationCombo[] = Object.freeze
   },
 ]);
 
-export interface SatbScheduledVoiceEvent {
-  readonly voice: 'bass' | 'tenor' | 'alto' | 'soprano';
-  readonly midiChannel: number; // 0-based: 1=B, 2=T, 3=A, 4=S
-  readonly notes: readonly number[];
-  readonly durSixteenths: number;
-  readonly velocity: number;
-  readonly triggerArco?: boolean;
+// Numeric pattern codes for zero-string audio-thread dispatch
+export const enum BassPatternCode { PEDAL = 0, OCTAVE = 1, HABANERA = 2, OSTINATO = 3, WALK = 4, OFF = 5 }
+export const enum TenorPatternCode { SUSTAIN = 0, STRIDE = 1, PULSE = 2, ALBERTI = 3, OFF = 4 }
+export const enum AltoPatternCode { SUSTAIN = 0, OFFBEAT = 1, COUNTER = 2, TREMOLO = 3, OFF = 4 }
+export const enum DoubleBassCode { OFF = 0, OCT8VB = 1, ARCO = 2 }
+
+export function encodeBassPattern(p: BassPattern): number {
+  return BASS_PATTERN_ORDER.indexOf(p);
+}
+export function encodeTenorPattern(p: TenorPattern): number {
+  return TENOR_PATTERN_ORDER.indexOf(p);
+}
+export function encodeAltoPattern(p: AltoPattern): number {
+  return ALTO_PATTERN_ORDER.indexOf(p);
+}
+export function encodeDoubleBass(m: DoubleBassMode): number {
+  return m === '8VB' ? DoubleBassCode.OCT8VB : m === 'ARCO' ? DoubleBassCode.ARCO : DoubleBassCode.OFF;
 }
 
 /**
- * O(1) 4-Voice SATB Register Rhythm Evaluator.
- * Invoked on every 16th-note subdivision (0..15) inside the single unified scheduler.ts loop.
- * Evaluates Bass (B), Tenor (T), Alto (A), and Soprano Hold (S) in strict O(1) with zero search loops.
+ * Fixed-layout pre-allocated event slot for Zero-Allocation real-time audio ticks.
+ * Direct 1-to-1 mirror of C++20 `struct SatbVoiceSlot { uint8_t ch; uint8_t notes[2]; uint8_t count; ... }`.
  */
-export function evaluateSatbSubdivO1(params: {
-  subdiv: number; // 0..15 within current 4/4 bar
-  voicingMidi: readonly number[];
-  nextBarBassMidi: number;
-  bassPattern: BassPattern;
-  tenorPattern: TenorPattern;
-  altoPattern: AltoPattern;
-  sopranoPattern: SopranoPattern;
-  doubleBass: DoubleBassMode;
-  durationRatio: number;
-}): readonly SatbScheduledVoiceEvent[] {
-  const {
-    subdiv,
-    voicingMidi,
-    nextBarBassMidi,
-    bassPattern,
-    tenorPattern,
-    altoPattern,
-    sopranoPattern,
-    doubleBass,
-    durationRatio,
-  } = params;
+export interface SatbVoiceScratchSlot {
+  midiChannel: number;  // 0-based: 1=B, 2=T, 3=A, 4=S
+  readonly notes: Uint8Array; // Fixed 2 bytes (enough for note + 8vb sub or 5th ext)
+  noteCount: number;    // 1 or 2
+  durSixteenths: number;
+  velocity: number;
+  triggerArco: number;  // 0 | 1
+}
 
-  if (voicingMidi.length === 0) return [];
+export interface SatbScratchBlock {
+  readonly slots: readonly [
+    SatbVoiceScratchSlot,
+    SatbVoiceScratchSlot,
+    SatbVoiceScratchSlot,
+    SatbVoiceScratchSlot,
+  ];
+  count: number; // 0..4 active voice events on this 16th subdiv
+}
+
+function makeSlot(): SatbVoiceScratchSlot {
+  return {
+    midiChannel: 1,
+    notes: new Uint8Array(2),
+    noteCount: 0,
+    durSixteenths: 4,
+    velocity: 90,
+    triggerArco: 0,
+  };
+}
+
+export function createSatbScratchBlock(): SatbScratchBlock {
+  return {
+    slots: [makeSlot(), makeSlot(), makeSlot(), makeSlot()],
+    count: 0,
+  };
+}
+
+const DEFAULT_SATB_SCRATCH = createSatbScratchBlock();
+
+function satbEmit1(
+  out: SatbScratchBlock,
+  ch: number,
+  n0: number,
+  dur: number,
+  vel: number,
+  arco = 0
+): void {
+  const s = out.slots[out.count++];
+  s.midiChannel = ch;
+  s.notes[0] = n0;
+  s.noteCount = 1;
+  s.durSixteenths = dur;
+  s.velocity = vel;
+  s.triggerArco = arco;
+}
+
+function satbEmit2(
+  out: SatbScratchBlock,
+  ch: number,
+  n0: number,
+  n1: number,
+  dur: number,
+  vel: number,
+  arco = 0
+): void {
+  const s = out.slots[out.count++];
+  s.midiChannel = ch;
+  s.notes[0] = n0;
+  s.notes[1] = n1;
+  s.noteCount = n0 === n1 ? 1 : 2;
+  s.durSixteenths = dur;
+  s.velocity = vel;
+  s.triggerArco = arco;
+}
+
+function satbEmitBassWithSub(
+  out: SatbScratchBlock,
+  doubleBassCode: number,
+  note: number,
+  dur: number,
+  vel: number,
+  arcoFlag: number
+): void {
+  if (doubleBassCode === DoubleBassCode.OCT8VB) {
+    const low = note - 12 >= 24 ? note - 12 : note;
+    satbEmit2(out, 1, low, note, dur, vel, arcoFlag);
+  } else {
+    satbEmit1(out, 1, note, dur, vel, arcoFlag);
+  }
+}
+
+/**
+ * Zero-Allocation O(1) 4-Voice SATB Register Rhythm Evaluator.
+ * Writes directly into pre-allocated `out` (`SatbScratchBlock`) — ZERO heap allocations,
+ * ZERO closures, ZERO `.push()`, ZERO object creation on every 16th-note audio tick!
+ */
+export function evaluateSatbSubdivZeroAlloc(
+  subdiv: number,
+  voicingMidi: ArrayLike<number>,
+  voicingCount: number,
+  nextBarBassMidi: number,
+  bassCode: number,
+  tenorCode: number,
+  altoCode: number,
+  sopranoHoldActive: boolean,
+  doubleBassCode: number,
+  durationRatio: number,
+  out: SatbScratchBlock = DEFAULT_SATB_SCRATCH
+): SatbScratchBlock {
+  out.count = 0;
+  if (voicingCount === 0) return out;
 
   const bass = voicingMidi[0];
-  const tenor = voicingMidi[Math.min(1, voicingMidi.length - 1)];
-  const alto = voicingMidi[Math.min(2, voicingMidi.length - 1)];
-  const sop = voicingMidi[voicingMidi.length - 1];
+  const tenor = voicingMidi[voicingCount > 1 ? 1 : 0];
+  const alto = voicingMidi[voicingCount > 2 ? 2 : voicingCount - 1];
+  const sop = voicingMidi[voicingCount - 1];
   const sub8vb = bass - 12 >= 24 ? bass - 12 : bass;
-  const events: SatbScheduledVoiceEvent[] = [];
+  const barHold16 = Math.max(3, Math.round(16 * (durationRatio > 0.2 ? durationRatio : 0.2)));
+  const isArco = doubleBassCode === DoubleBassCode.ARCO ? 1 : 0;
 
-  const barHold16 = Math.max(3, Math.round(16 * Math.max(0.2, durationRatio)));
-
-  // =========================================================================
-  // 1. BASS REGISTER (B — MIDI Ch 2 + optional 8vb / Arco Contrabass)
-  // =========================================================================
-  if (bassPattern !== 'OFF') {
-    const withSub = (note: number): number[] => {
-      if (doubleBass === '8VB') {
-        const low = note - 12 >= 24 ? note - 12 : note;
-        return low !== note ? [low, note] : [note];
+  // 1. BASS (Ch 2)
+  if (bassCode !== BassPatternCode.OFF) {
+    if (bassCode === BassPatternCode.PEDAL) {
+      if (subdiv === 0) satbEmitBassWithSub(out, doubleBassCode, bass, barHold16 * 1.08, 92, isArco);
+    } else if (bassCode === BassPatternCode.OCTAVE) {
+      if ((subdiv & 1) === 0) {
+        const isLow = (subdiv & 3) === 0;
+        satbEmit1(out, 1, isLow ? sub8vb : bass, isLow ? 1.85 : 1.55, isLow ? 96 : 80, subdiv === 0 ? isArco : 0);
       }
-      return [note];
-    };
-
-    if (bassPattern === 'PEDAL') {
-      if (subdiv === 0) {
-        events.push({
-          voice: 'bass',
-          midiChannel: 1,
-          notes: withSub(bass),
-          durSixteenths: barHold16 * 1.08,
-          velocity: 92,
-          triggerArco: doubleBass === 'ARCO',
-        });
-      }
-    } else if (bassPattern === 'OCTAVE') {
-      // Classic Chopin / Zimmer / Baroque 8th-note low-high octave bounce
-      if (subdiv % 2 === 0) {
-        const isLow = subdiv % 4 === 0;
-        const note = isLow ? sub8vb : bass;
-        events.push({
-          voice: 'bass',
-          midiChannel: 1,
-          notes: [note],
-          durSixteenths: isLow ? 1.85 : 1.55,
-          velocity: isLow ? 96 : 80,
-          triggerArco: doubleBass === 'ARCO' && subdiv === 0,
-        });
-      }
-    } else if (bassPattern === 'HABANERA') {
-      // Iconic Bizet / Debussy dotted-8th + 16th + two 8ths (subdivs 0, 6, 8, 12)
-      const fifth = Math.min(tenor, bass + 7);
-      if (subdiv === 0) {
-        events.push({
-          voice: 'bass',
-          midiChannel: 1,
-          notes: withSub(bass),
-          durSixteenths: 5.4,
-          velocity: 98,
-          triggerArco: doubleBass === 'ARCO',
-        });
-      } else if (subdiv === 6) {
-        events.push({ voice: 'bass', midiChannel: 1, notes: [fifth], durSixteenths: 1.8, velocity: 82 });
-      } else if (subdiv === 8) {
-        events.push({ voice: 'bass', midiChannel: 1, notes: [bass], durSixteenths: 3.4, velocity: 90 });
-      } else if (subdiv === 12) {
-        events.push({ voice: 'bass', midiChannel: 1, notes: [fifth], durSixteenths: 3.2, velocity: 84 });
-      }
-    } else if (bassPattern === 'OSTINATO') {
-      // Driving cinematic 8th-note motor with accents on 0, 6, 12
-      if (subdiv % 2 === 0) {
+    } else if (bassCode === BassPatternCode.HABANERA) {
+      const fifth = tenor < bass + 7 ? tenor : bass + 7;
+      if (subdiv === 0) satbEmitBassWithSub(out, doubleBassCode, bass, 5.4, 98, isArco);
+      else if (subdiv === 6) satbEmit1(out, 1, fifth, 1.8, 82, 0);
+      else if (subdiv === 8) satbEmit1(out, 1, bass, 3.4, 90, 0);
+      else if (subdiv === 12) satbEmit1(out, 1, fifth, 3.2, 84, 0);
+    } else if (bassCode === BassPatternCode.OSTINATO) {
+      if ((subdiv & 1) === 0) {
         const accented = subdiv === 0 || subdiv === 6 || subdiv === 12;
-        events.push({
-          voice: 'bass',
-          midiChannel: 1,
-          notes: accented ? withSub(bass) : [sub8vb],
-          durSixteenths: accented ? 1.6 : 1.2,
-          velocity: accented ? 100 : 76,
-          triggerArco: doubleBass === 'ARCO' && (subdiv === 0 || subdiv === 8),
-        });
+        if (accented) {
+          satbEmitBassWithSub(out, doubleBassCode, bass, 1.6, 100, subdiv === 0 ? isArco : 0);
+        } else {
+          satbEmit1(out, 1, sub8vb, 1.2, 76, subdiv === 8 ? isArco : 0);
+        }
       }
-    } else if (bassPattern === 'WALK') {
-      // O(1) Basso Continuo / Walking Bass: Beat 1 Root -> Beat 2 3rd/Tenor -> Beat 3 5th -> Beat 4 stepwise approach to next bar!
+    } else if (bassCode === BassPatternCode.WALK) {
       if (subdiv === 0) {
-        events.push({
-          voice: 'bass',
-          midiChannel: 1,
-          notes: withSub(bass),
-          durSixteenths: 3.7,
-          velocity: 94,
-          triggerArco: doubleBass === 'ARCO',
-        });
+        satbEmitBassWithSub(out, doubleBassCode, bass, 3.7, 94, isArco);
       } else if (subdiv === 4) {
-        const step2 = Math.max(28, tenor - 12 >= bass ? tenor - 12 : bass + 3);
-        events.push({ voice: 'bass', midiChannel: 1, notes: [step2], durSixteenths: 3.6, velocity: 82 });
+        const step2 = tenor - 12 >= bass ? tenor - 12 : bass + 3;
+        satbEmit1(out, 1, step2 < 28 ? 28 : step2, 3.6, 82, 0);
       } else if (subdiv === 8) {
-        const step3 = Math.max(28, bass + 7);
-        events.push({ voice: 'bass', midiChannel: 1, notes: [step3], durSixteenths: 3.6, velocity: 86 });
+        const step3 = bass + 7;
+        satbEmit1(out, 1, step3 < 28 ? 28 : step3, 3.6, 86, 0);
       } else if (subdiv === 12) {
-        // Stepwise leading/passing approach tone directly toward nextBarBassMidi
         const dir = nextBarBassMidi >= bass ? -1 : 1;
-        const approach = Math.max(26, Math.min(58, nextBarBassMidi + dir));
-        events.push({ voice: 'bass', midiChannel: 1, notes: [approach], durSixteenths: 3.6, velocity: 88 });
+        let approach = nextBarBassMidi + dir;
+        if (approach < 26) approach = 26;
+        if (approach > 58) approach = 58;
+        satbEmit1(out, 1, approach, 3.6, 88, 0);
       }
     }
   }
 
-  // =========================================================================
-  // 2. TENOR REGISTER (T — MIDI Ch 3)
-  // =========================================================================
-  if (tenorPattern !== 'OFF') {
-    if (tenorPattern === 'SUSTAIN') {
-      if (subdiv === 0) {
-        events.push({ voice: 'tenor', midiChannel: 2, notes: [tenor], durSixteenths: barHold16, velocity: 78 });
-      }
-    } else if (tenorPattern === 'STRIDE') {
-      // Classic Chopin Nocturne / Stride inner answer on Beats 2 & 4
-      if (subdiv === 4 || subdiv === 12) {
-        events.push({ voice: 'tenor', midiChannel: 2, notes: [tenor], durSixteenths: 3.1, velocity: 82 });
-      }
-    } else if (tenorPattern === 'PULSE') {
-      // Warm quarter-note rhythmic inner pulse
-      if (subdiv % 4 === 0) {
-        events.push({
-          voice: 'tenor',
-          midiChannel: 2,
-          notes: [tenor],
-          durSixteenths: 2.8,
-          velocity: subdiv === 0 || subdiv === 8 ? 82 : 70,
-        });
-      }
-    } else if (tenorPattern === 'ALBERTI') {
-      // Inner-voice 8th-note weave alternating Tenor & Alto-12/Bass+12
-      if (subdiv % 2 === 0) {
-        const note = subdiv % 4 === 0 ? tenor : Math.min(alto, tenor + 4);
-        events.push({ voice: 'tenor', midiChannel: 2, notes: [note], durSixteenths: 1.65, velocity: 74 });
+  // 2. TENOR (Ch 3)
+  if (tenorCode !== TenorPatternCode.OFF) {
+    if (tenorCode === TenorPatternCode.SUSTAIN) {
+      if (subdiv === 0) satbEmit1(out, 2, tenor, barHold16, 78);
+    } else if (tenorCode === TenorPatternCode.STRIDE) {
+      if (subdiv === 4 || subdiv === 12) satbEmit1(out, 2, tenor, 3.1, 82);
+    } else if (tenorCode === TenorPatternCode.PULSE) {
+      if ((subdiv & 3) === 0) satbEmit1(out, 2, tenor, 2.8, subdiv === 0 || subdiv === 8 ? 82 : 70);
+    } else if (tenorCode === TenorPatternCode.ALBERTI) {
+      if ((subdiv & 1) === 0) {
+        const n = (subdiv & 3) === 0 ? tenor : alto < tenor + 4 ? alto : tenor + 4;
+        satbEmit1(out, 2, n, 1.65, 74);
       }
     }
   }
 
-  // =========================================================================
-  // 3. ALTO REGISTER (A — MIDI Ch 4)
-  // =========================================================================
-  if (altoPattern !== 'OFF') {
-    if (altoPattern === 'SUSTAIN') {
-      if (subdiv === 0) {
-        events.push({ voice: 'alto', midiChannel: 3, notes: [alto], durSixteenths: barHold16, velocity: 78 });
-      }
-    } else if (altoPattern === 'OFFBEAT') {
-      // Syncopated "&" offbeat comping (subdivs 2, 6, 10, 14)
-      if (subdiv % 4 === 2) {
-        events.push({ voice: 'alto', midiChannel: 3, notes: [alto], durSixteenths: 1.8, velocity: 76 });
-      }
-    } else if (altoPattern === 'COUNTER') {
-      // Delayed contrapuntal inner echo entering on Beat 2 and Beat 3.5
-      if (subdiv === 4 || subdiv === 10) {
-        events.push({ voice: 'alto', midiChannel: 3, notes: [alto], durSixteenths: 4.5, velocity: 80 });
-      }
-    } else if (altoPattern === 'TREMOLO') {
-      // Shimmering 8th-note Romantic inner tremolo between Alto & Tenor
-      if (subdiv % 2 === 0) {
-        const note = subdiv % 4 === 0 ? alto : tenor;
-        events.push({ voice: 'alto', midiChannel: 3, notes: [note], durSixteenths: 1.75, velocity: 72 });
-      }
+  // 3. ALTO (Ch 4)
+  if (altoCode !== AltoPatternCode.OFF) {
+    if (altoCode === AltoPatternCode.SUSTAIN) {
+      if (subdiv === 0) satbEmit1(out, 3, alto, barHold16, 78);
+    } else if (altoCode === AltoPatternCode.OFFBEAT) {
+      if ((subdiv & 3) === 2) satbEmit1(out, 3, alto, 1.8, 76);
+    } else if (altoCode === AltoPatternCode.COUNTER) {
+      if (subdiv === 4 || subdiv === 10) satbEmit1(out, 3, alto, 4.5, 80);
+    } else if (altoCode === AltoPatternCode.TREMOLO) {
+      if ((subdiv & 1) === 0) satbEmit1(out, 3, (subdiv & 3) === 0 ? alto : tenor, 1.75, 72);
     }
   }
 
-  // =========================================================================
-  // 4. SOPRANO REGISTER (S — MIDI Ch 5 when HOLD; Ch 6 Arp engine handles CONTOUR/COMPOSERS)
-  // =========================================================================
-  if (sopranoPattern === 'HOLD' && subdiv === 0) {
-    // Include 5th extension color tone cleanly if present in voicingMidi
-    const topNotes = voicingMidi.length >= 5 ? [voicingMidi[3], voicingMidi[4]] : [sop];
-    events.push({ voice: 'soprano', midiChannel: 4, notes: topNotes, durSixteenths: barHold16, velocity: 92 });
+  // 4. SOPRANO HOLD (Ch 5; CONTOUR/COMPOSERS run on dedicated Arp engine)
+  if (sopranoHoldActive && subdiv === 0) {
+    if (voicingCount >= 5) {
+      satbEmit2(out, 4, voicingMidi[3], voicingMidi[4], barHold16, 92);
+    } else {
+      satbEmit1(out, 4, sop, barHold16, 92);
+    }
   }
 
-  return events;
+  return out;
 }
