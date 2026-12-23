@@ -294,7 +294,7 @@ export const REPERTOIRE_PRESETS: Readonly<Record<RepertoireId, RepertoirePreset>
     arpActive: true,
     arpComposer: 'DEBUSSY',
     pianoTone: 'felt',
-    bars: Object.freeze([
+    bars: freezeBars([
       { degreeIdx: 0, roman: 'WT0(M3)', functionTag: 'TONIC',       registerRow: 'C4', inversion: 'R',   extensions: ['alt'],        voicingMidi: [64, 68, 74, 78],     regTarget: 0.86, disTarget: 0.64, note: 'Voiles mm.1-2: Descending WT-0 major 3rds (E-G#-D-F#)', parallelClean: false, overrideUsed: true },
       { degreeIdx: 0, roman: 'WT0(M3)', functionTag: 'TONIC',       registerRow: 'C3', inversion: 'R',   extensions: ['alt'],        voicingMidi: [58, 62, 68, 72],     regTarget: 0.72, disTarget: 0.66, note: 'WT-0 stream glides down: Bb-D-G#-C (0 semitones, 0 P5s)', parallelClean: false, overrideUsed: true },
       { degreeIdx: 0, roman: 'WT0/Bb',  functionTag: 'TONIC',       registerRow: 'C2', inversion: 'R',   extensions: ['alt'],        voicingMidi: [34, 58, 64, 68, 74], regTarget: 0.54, disTarget: 0.74, note: 'Iconic low Bb1 pedal anchor enters beneath WT-0 sails', parallelClean: false, overrideUsed: true },
