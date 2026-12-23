@@ -257,8 +257,7 @@ export const GlyphRail: React.FC<GlyphRailProps> = ({ snapshot, dispatch, onJamB
                       ]
                         .filter(Boolean)
                         .join(' ')}
-                      onPointerDown={(e) => {
-                        e.preventDefault();
+                      onPointerDown={() => {
                         if (slot) onJamBar(barIdx);
                       }}
                       title={

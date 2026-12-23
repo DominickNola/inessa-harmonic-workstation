@@ -1,10 +1,15 @@
 export type PianoTone = 'grand' | 'felt';
 
+export type AudioCtxHealth = 'idle' | 'running' | 'suspended' | 'interrupted' | 'closed';
+
 export interface SampleLoadStatus {
   readonly loaded: number;
+  readonly fetched: number;
   readonly total: number;
   readonly avgTrimMs: number;
   readonly ready: boolean;
+  readonly ctxState: AudioCtxHealth;
+  readonly sampleRate: number;
 }
 
 const SALAMANDER_PRIMARY_BASE = 'https://tonejs.github.io/audio/salamander/';
@@ -190,9 +195,13 @@ export class PianoSynth {
   private reverbLowpass: BiquadFilterNode | null = null;
   private reverbSend: GainNode | null = null;
 
+  // Raw MP3 bytes cached in RAM on boot (NO AudioContext created pre-gesture -> never autoplay-blocked!)
+  private rawMp3s = new Map<number, ArrayBuffer>();
+  private fetchStarted = false;
+
   // Zero-crossing-trimmed Salamander sample bank (keyed by zone MIDI note)
   private buffers = new Map<number, AudioBuffer>();
-  private preloadStarted = false;
+  private decodingZones = new Set<number>();
   private totalTrimMs = 0;
   private statusListeners = new Set<(status: SampleLoadStatus) => void>();
 
@@ -211,12 +220,19 @@ export class PianoSynth {
 
   getLoadStatus(): SampleLoadStatus {
     const loaded = this.buffers.size;
+    const fetched = this.rawMp3s.size;
     const total = SALAMANDER_ZONES.length;
+    const ctxState: AudioCtxHealth = this.ctx
+      ? ((this.ctx.state as AudioCtxHealth) ?? 'suspended')
+      : 'idle';
     return {
       loaded,
+      fetched,
       total,
       avgTrimMs: loaded > 0 ? Math.round((this.totalTrimMs / loaded) * 10) / 10 : 0,
       ready: loaded === total,
+      ctxState,
+      sampleRate: this.ctx ? this.ctx.sampleRate : 0,
     };
   }
 
@@ -234,44 +250,46 @@ export class PianoSynth {
   }
 
   /**
-   * Initializes the WebAudio graph and begins parallel preloading + zero-crossing trimming
-   * of all 25 Salamander Grand Piano recordings immediately on boot.
+   * Prefetches all 25 Yamaha C5 Salamander MP3 recordings into RAM on boot WITHOUT creating
+   * an AudioContext before the user's first gesture (prevents Chrome/Safari autoplay lock!).
    */
   preloadOnBoot(): void {
-    this.ensureContext();
-    this.startPreload();
+    this.startFetchPrefetch();
   }
 
   /**
-   * Synchronously wakes AudioContext on first user gesture so Chord #1 never drops silently.
-   * Handles both 'suspended' (Chrome/Firefox) and 'interrupted' (iOS/macOS Safari) states.
+   * Synchronously creates/wakes AudioContext inside a real user gesture so Chord #1 never drops.
+   * Handles 'suspended' (Chrome/Firefox), 'interrupted' (iOS/macOS Safari), and 'closed' states.
    */
   prime(): AudioContext | null {
+    this.startFetchPrefetch();
     const ctx = this.ensureContext();
     if (!ctx) return null;
 
-    if (!this.preloadStarted) {
-      this.startPreload();
+    if (ctx.state === 'closed') {
+      return this.forceWake();
     }
+
+    // Kick off decoding for any MP3s already prefetched into RAM
+    this.decodeCachedZones(ctx);
 
     if (ctx.state !== 'running') {
       void ctx
         .resume()
         .then(() => {
-          this.primed = true;
-          if (this.masterGain && this.ctx) {
-            this.masterGain.gain.setValueAtTime(this.muted ? 0 : this.volume, this.ctx.currentTime);
-            this.applyToneParams();
-          }
+          if (this.ctx !== ctx) return;
+          this.primed = ctx.state === 'running';
+          this.syncGainImmediate();
           this.emitStatus();
         })
         .catch(() => {
-          // Will retry on next user gesture
+          this.emitStatus();
         });
     } else {
       this.primed = true;
     }
 
+    // Play a 1-sample silent buffer synchronously to unlock Safari/iOS WebAudio hardware output
     if (!this.primed) {
       try {
         const silent = ctx.createBuffer(1, 1, ctx.sampleRate);
@@ -283,16 +301,65 @@ export class PianoSynth {
           this.primed = true;
         }
       } catch {
-        // Ignore if context is waking
+        // Ignore if context is still transitioning
       }
     }
 
+    this.emitStatus();
     return ctx;
+  }
+
+  /**
+   * Hard WebAudio recovery for macOS CoreAudio / Safari / Chrome stalled audio graphs.
+   * Tears down any wedged AudioContext, creates a fresh one synchronously inside the user click,
+   * and immediately re-decodes all 25 Salamander zones straight from RAM (zero network fetch).
+   */
+  forceWake(unmute = false): AudioContext | null {
+    if (unmute) this.muted = false;
+    const oldCtx = this.ctx;
+    if (oldCtx && oldCtx.state !== 'closed') {
+      try {
+        oldCtx.onstatechange = null;
+        void oldCtx.close();
+      } catch {
+        // Ignore close errors
+      }
+    }
+    this.ctx = null;
+    this.voiceBus = null;
+    this.toneLowpass = null;
+    this.bodyWarmth = null;
+    this.limiter = null;
+    this.masterGain = null;
+    this.reverbPreDelay = null;
+    this.reverbConvolver = null;
+    this.reverbLowpass = null;
+    this.reverbSend = null;
+    this.buffers.clear();
+    this.decodingZones.clear();
+    this.totalTrimMs = 0;
+    this.primed = false;
+
+    const fresh = this.prime();
+    this.syncGainImmediate();
+    return fresh;
+  }
+
+  private syncGainImmediate(): void {
+    if (!this.ctx || !this.masterGain) return;
+    const t = this.ctx.currentTime;
+    try {
+      this.masterGain.gain.cancelScheduledValues(t);
+      this.masterGain.gain.setValueAtTime(this.muted ? 0 : this.volume, t);
+    } catch {
+      this.masterGain.gain.value = this.muted ? 0 : this.volume;
+    }
+    this.applyToneParams(true);
   }
 
   private ensureContext(): AudioContext | null {
     if (typeof window === 'undefined') return null;
-    if (this.ctx) return this.ctx;
+    if (this.ctx && this.ctx.state !== 'closed') return this.ctx;
 
     const AudioCtx =
       window.AudioContext ||
@@ -301,6 +368,15 @@ export class PianoSynth {
 
     const ctx = new AudioCtx({ latencyHint: 'interactive' });
     this.ctx = ctx;
+
+    ctx.onstatechange = () => {
+      if (this.ctx !== ctx) return;
+      this.primed = ctx.state === 'running';
+      if (ctx.state === 'running') {
+        this.syncGainImmediate();
+      }
+      this.emitStatus();
+    };
 
     this.voiceBus = ctx.createGain();
     this.voiceBus.gain.value = 0.95;
@@ -348,22 +424,22 @@ export class PianoSynth {
     this.reverbLowpass.connect(this.masterGain);
 
     this.masterGain.connect(ctx.destination);
-    this.applyToneParams();
+    this.applyToneParams(true);
 
     return ctx;
   }
 
-  private startPreload(): void {
-    if (this.preloadStarted || !this.ctx) return;
-    this.preloadStarted = true;
-    const ctx = this.ctx;
+  private startFetchPrefetch(): void {
+    if (this.fetchStarted || typeof fetch === 'undefined') return;
+    this.fetchStarted = true;
 
-    // Load core middle-register zones first (C2..C5) so real Salamander is instant within ~200ms
+    // Load core middle-register zones first (C2..C5) so real Salamander is instant
     const prioritized = [...SALAMANDER_ZONES].sort(
       (a, b) => Math.abs(a.midi - 54) - Math.abs(b.midi - 54)
     );
 
     const fetchZone = async (zone: { midi: number; file: string }) => {
+      if (this.rawMp3s.has(zone.midi)) return;
       const urls = [
         `${SALAMANDER_PRIMARY_BASE}${zone.file}`,
         `${SALAMANDER_FALLBACK_BASE}${zone.file}`,
@@ -373,11 +449,11 @@ export class PianoSynth {
           const res = await fetch(url, { mode: 'cors' });
           if (!res.ok) continue;
           const arr = await res.arrayBuffer();
-          const decoded = await ctx.decodeAudioData(arr);
-          const { buffer, trimmedMs } = trimBufferToFirstZeroCrossing(ctx, decoded);
-          this.buffers.set(zone.midi, buffer);
-          this.totalTrimMs += trimmedMs;
+          this.rawMp3s.set(zone.midi, arr);
           this.emitStatus();
+          if (this.ctx && this.ctx.state !== 'closed') {
+            void this.decodeSingleZone(this.ctx, zone.midi, arr);
+          }
           return;
         } catch {
           // Try fallback CDN mirror
@@ -394,29 +470,85 @@ export class PianoSynth {
     })();
   }
 
+  private decodeCachedZones(ctx: AudioContext): void {
+    if (this.rawMp3s.size === 0) return;
+    const prioritized = [...SALAMANDER_ZONES].sort(
+      (a, b) => Math.abs(a.midi - 54) - Math.abs(b.midi - 54)
+    );
+    for (const zone of prioritized) {
+      const raw = this.rawMp3s.get(zone.midi);
+      if (raw && !this.buffers.has(zone.midi) && !this.decodingZones.has(zone.midi)) {
+        void this.decodeSingleZone(ctx, zone.midi, raw);
+      }
+    }
+  }
+
+  private async decodeSingleZone(ctx: AudioContext, zoneMidi: number, raw: ArrayBuffer): Promise<void> {
+    if (this.buffers.has(zoneMidi) || this.decodingZones.has(zoneMidi)) return;
+    this.decodingZones.add(zoneMidi);
+    try {
+      // Slice a copy so rawMp3s stays detached-free in RAM for instant forceWake() recovery
+      const decoded = await ctx.decodeAudioData(raw.slice(0));
+      if (this.ctx !== ctx) return;
+      const { buffer, trimmedMs } = trimBufferToFirstZeroCrossing(ctx, decoded);
+      this.buffers.set(zoneMidi, buffer);
+      this.totalTrimMs += trimmedMs;
+      this.emitStatus();
+    } catch {
+      // Fallback synth covers any decode failure
+    } finally {
+      this.decodingZones.delete(zoneMidi);
+    }
+  }
+
   setConfig(muted: boolean, volume: number, tone: PianoTone = this.tone): void {
     this.muted = muted;
     this.volume = Math.max(0, Math.min(1, volume));
     this.tone = tone;
-    if (this.masterGain && this.ctx) {
-      this.masterGain.gain.setTargetAtTime(this.muted ? 0 : this.volume, this.ctx.currentTime, 0.015);
-      this.applyToneParams();
+    if (this.masterGain && this.ctx && this.ctx.state !== 'closed') {
+      const t = this.ctx.currentTime;
+      const target = this.muted ? 0 : this.volume;
+      try {
+        this.masterGain.gain.cancelScheduledValues(t);
+        if (this.ctx.state === 'running') {
+          this.masterGain.gain.setValueAtTime(this.masterGain.gain.value, t);
+          this.masterGain.gain.linearRampToValueAtTime(target, t + 0.015);
+        } else {
+          this.masterGain.gain.setValueAtTime(target, t);
+        }
+      } catch {
+        this.masterGain.gain.value = target;
+      }
+      this.applyToneParams(this.ctx.state !== 'running');
     }
   }
 
-  private applyToneParams(): void {
+  private applyToneParams(immediate = false): void {
     if (!this.ctx || !this.bodyWarmth || !this.toneLowpass || !this.reverbSend || !this.reverbLowpass) {
       return;
     }
     const t = this.ctx.currentTime;
     const isFelt = this.tone === 'felt';
+    const bw = isFelt ? 3.8 : 1.0;
+    const lp = isFelt ? 1850 : 18500;
+    const rs = isFelt ? 0.34 : 0.19;
+    const rlp = isFelt ? 2000 : 4800;
 
-    // GRAND: completely open, pure recorded Yamaha C5 Salamander Grand + subtle hall bloom
-    // FELT:  warm close-miked felt-damper studio grand filter over the real Salamander samples
-    this.bodyWarmth.gain.setTargetAtTime(isFelt ? 3.8 : 1.0, t, 0.02);
-    this.toneLowpass.frequency.setTargetAtTime(isFelt ? 1850 : 18500, t, 0.02);
-    this.reverbSend.gain.setTargetAtTime(isFelt ? 0.34 : 0.19, t, 0.02);
-    this.reverbLowpass.frequency.setTargetAtTime(isFelt ? 2000 : 4800, t, 0.02);
+    if (immediate || this.ctx.state !== 'running') {
+      this.bodyWarmth.gain.cancelScheduledValues(t);
+      this.bodyWarmth.gain.setValueAtTime(bw, t);
+      this.toneLowpass.frequency.cancelScheduledValues(t);
+      this.toneLowpass.frequency.setValueAtTime(lp, t);
+      this.reverbSend.gain.cancelScheduledValues(t);
+      this.reverbSend.gain.setValueAtTime(rs, t);
+      this.reverbLowpass.frequency.cancelScheduledValues(t);
+      this.reverbLowpass.frequency.setValueAtTime(rlp, t);
+    } else {
+      this.bodyWarmth.gain.setTargetAtTime(bw, t, 0.02);
+      this.toneLowpass.frequency.setTargetAtTime(lp, t, 0.02);
+      this.reverbSend.gain.setTargetAtTime(rs, t, 0.02);
+      this.reverbLowpass.frequency.setTargetAtTime(rlp, t, 0.02);
+    }
   }
 
   /**

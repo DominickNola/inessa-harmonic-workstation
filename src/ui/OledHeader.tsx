@@ -1,5 +1,5 @@
 import React from 'react';
-import type { SampleLoadStatus } from '../audio/pianoSynth';
+import { pianoSynth, type SampleLoadStatus } from '../audio/pianoSynth';
 import type { MidiOutputInfo } from '../audio/webMidiBus';
 import { NOTE_NAMES } from '../engine/harmonyLut';
 import { REPERTOIRE_PRESETS } from '../engine/repertoirePresets';
@@ -184,32 +184,55 @@ export const OledHeader: React.FC<OledHeaderProps> = ({
           EXT VIEW
         </button>
 
-        {/* Audio Piano Mode (Salamander Grand -> Studio Felt -> Off) */}
+        {/* Audio Piano Mode (Salamander Grand -> Studio Felt -> Off, with instant WebAudio Wake/Reset) */}
         <button
           type="button"
-          className={`oled-pill ${!audio.muted ? 'is-audio-on' : ''}`}
+          className={`oled-pill ${
+            audio.muted
+              ? ''
+              : pianoStatus.ctxState === 'suspended' || pianoStatus.ctxState === 'interrupted'
+                ? 'is-active'
+                : 'is-audio-on'
+          }`}
           onClick={() => {
+            const isStuck =
+              pianoStatus.ctxState === 'suspended' ||
+              pianoStatus.ctxState === 'interrupted' ||
+              pianoStatus.ctxState === 'closed';
+
+            if (!audio.muted && isStuck) {
+              // Dedicated 1-tap AudioContext recovery if macOS/browser suspended output
+              pianoSynth.forceWake(true);
+              dispatch({ type: 'SET_AUDIO_CONFIG', muted: false, primed: true });
+              return;
+            }
+
             if (audio.muted) {
-              dispatch({ type: 'SET_AUDIO_CONFIG', muted: false, tone: 'grand' });
+              // Cycling PIANO OFF -> SALAMANDER performs a clean fresh AudioContext wake!
+              pianoSynth.forceWake(true);
+              dispatch({ type: 'SET_AUDIO_CONFIG', muted: false, tone: 'grand', primed: true });
             } else if (audio.tone === 'grand') {
-              dispatch({ type: 'SET_AUDIO_CONFIG', muted: false, tone: 'felt' });
+              pianoSynth.prime();
+              dispatch({ type: 'SET_AUDIO_CONFIG', muted: false, tone: 'felt', primed: true });
             } else {
               dispatch({ type: 'SET_AUDIO_CONFIG', muted: true });
             }
           }}
           title={
             pianoStatus.loaded > 0
-              ? `Salamander Grand (${pianoStatus.loaded}/${pianoStatus.total} zones • 0-crossing trimmed avg -${pianoStatus.avgTrimMs}ms) — Click to cycle GRAND / FELT / OFF`
-              : 'Loading 25-zone Salamander Grand Piano (zero-crossing trimmed)... Click to cycle GRAND / FELT / OFF'
+              ? `Salamander Grand (${pianoStatus.loaded}/${pianoStatus.total} zones • Audio: ${pianoStatus.ctxState} ${pianoStatus.sampleRate ? `${pianoStatus.sampleRate}Hz` : ''} • 0-crossing avg -${pianoStatus.avgTrimMs}ms) — Click to cycle GRAND / FELT / OFF (re-enabling resets AudioContext)`
+              : `Salamander Grand (${pianoStatus.fetched}/${pianoStatus.total} cached • Audio: ${pianoStatus.ctxState}) — Click any key or pill to wake WebAudio`
           }
         >
           {audio.muted
             ? 'PIANO OFF'
-            : !pianoStatus.ready && pianoStatus.loaded > 0
-              ? `SAL ${pianoStatus.loaded}/${pianoStatus.total}`
-              : audio.tone === 'grand'
-                ? 'SALAMANDER'
-                : 'FELT'}
+            : pianoStatus.ctxState === 'suspended' || pianoStatus.ctxState === 'interrupted'
+              ? 'WAKE AUDIO'
+              : !pianoStatus.ready && pianoStatus.loaded > 0
+                ? `SAL ${pianoStatus.loaded}/${pianoStatus.total}`
+                : audio.tone === 'grand'
+                  ? 'SALAMANDER'
+                  : 'FELT'}
         </button>
 
         {/* WebMIDI Out quick cycle */}
