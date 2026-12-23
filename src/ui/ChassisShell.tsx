@@ -244,6 +244,14 @@ export const ChassisShell: React.FC = () => {
               value={modMatrix.duration.base}
               effectiveValue={modMatrix.duration.effective}
               glyphId={modMatrix.duration.glyphId}
+              valueLabel={
+                modMatrix.duration.effective < 0.3
+                  ? `STAC ${Math.round(modMatrix.duration.effective * 100)}%`
+                  : modMatrix.duration.effective > 0.85
+                    ? `HOLD ${Math.round(modMatrix.duration.effective * 100)}%`
+                    : `LEN ${Math.round(modMatrix.duration.effective * 100)}%`
+              }
+              description="DURATION — Chord sustain length (Staccato short -> Full-bar Legato hold)"
               modulatableDest="duration"
               armedDestination={interaction.armedDestination}
               onChangeValue={(v) => dispatch({ type: 'SET_MOD_BASE', dest: 'duration', value: v })}
@@ -254,6 +262,14 @@ export const ChassisShell: React.FC = () => {
               value={modMatrix.spread.base}
               effectiveValue={modMatrix.spread.effective}
               glyphId={modMatrix.spread.glyphId}
+              valueLabel={
+                modMatrix.spread.effective < 0.33
+                  ? `CLOSE ${Math.round(14 + modMatrix.spread.effective * 14)}st`
+                  : modMatrix.spread.effective > 0.67
+                    ? `WIDE ${Math.round(14 + modMatrix.spread.effective * 14)}st`
+                    : `OPEN ${Math.round(14 + modMatrix.spread.effective * 14)}st`
+              }
+              description="SPREAD — Voicing width from Bass to Soprano (Close 14st -> Wide Concert Grand 28st)"
               modulatableDest="spread"
               armedDestination={interaction.armedDestination}
               onChangeValue={(v) => dispatch({ type: 'SET_MOD_BASE', dest: 'spread', value: v })}
@@ -264,6 +280,14 @@ export const ChassisShell: React.FC = () => {
               value={modMatrix.cadence.base}
               effectiveValue={modMatrix.cadence.effective}
               glyphId={modMatrix.cadence.glyphId}
+              valueLabel={
+                modMatrix.cadence.effective < 0.3
+                  ? 'FLOAT'
+                  : modMatrix.cadence.effective > 0.72
+                    ? `RESOLVE ${Math.round(modMatrix.cadence.effective * 100)}%`
+                    : `PULL ${Math.round(modMatrix.cadence.effective * 100)}%`
+              }
+              description="CADENCE — Phrase-ending pull on Bars 4, 8, 12, 16 (Float -> Strong V7->i Resolution)"
               modulatableDest="cadence"
               armedDestination={interaction.armedDestination}
               onChangeValue={(v) => dispatch({ type: 'SET_MOD_BASE', dest: 'cadence', value: v })}
@@ -274,6 +298,16 @@ export const ChassisShell: React.FC = () => {
               value={modMatrix.dissonance.base}
               effectiveValue={modMatrix.dissonance.effective}
               glyphId={modMatrix.dissonance.glyphId}
+              valueLabel={
+                modMatrix.dissonance.effective < 0.32
+                  ? 'TRIAD'
+                  : modMatrix.dissonance.effective < 0.65
+                    ? '7th/9th'
+                    : modMatrix.dissonance.effective < 0.85
+                      ? 'TENSE 11'
+                      : 'ALT/TRIT'
+              }
+              description="DISSONANCE — Harmonic color & 3D Corridor width (Pure Triads -> 7th/9th -> 11th/Alt/Tritone)"
               modulatableDest="dissonance"
               armedDestination={interaction.armedDestination}
               onChangeValue={(v) => dispatch({ type: 'SET_MOD_BASE', dest: 'dissonance', value: v })}

@@ -206,7 +206,7 @@ export function solveVoicingNumericO1(
   inversionCode: 0 | 1 | 2, // 0=R, 1=1st, 2=2nd
   extMask: number,
   spread: number,
-  motionCode: 0 | 1 | 2 | 3, // 0=CONTRARY, 1=OBLIQUE, 2=PARALLEL, 3=SIMILAR
+  motionCode: 0 | 1 | 2 | 3 | 4, // 0=CONTRARY, 1=OBLIQUE, 2=PARALLEL, 3=SIMILAR, 4=AUTO (Functional)
   wedgeExchCode: 0 | 1 | 2,  // 0=OFF, 1=WEDGE, 2=EXCH
   out: NumericVoicingBuffer = DEFAULT_SOLVE_OUT
 ): NumericVoicingBuffer {
@@ -238,6 +238,24 @@ export function solveVoicingNumericO1(
   const bassCenter = registerRow === 'C2' ? 40 : registerRow === 'C4' ? 52 : 46;
   const bass = nearestPitchForPc(bassPc, bassCenter + (prevBass - bassCenter) * 0.25, 36, 58);
   const bassDelta = bass - prevBass;
+  const absBassDelta = bassDelta < 0 ? -bassDelta : bassDelta;
+
+  // Resolve AUTO (Functional Harmony, code 4) deterministically via textbook Burstein & Straus rules:
+  //  - Stepwise bass (IV->V, V->vi, ii->iii) or dominant/cadential leaps -> CONTRARY (prevents parallel 5ths/8ves)
+  //  - Shared soprano common tone on smooth bass motion -> OBLIQUE (smooth voice retention)
+  //  - Otherwise gentle CONTRARY/conjunct balance
+  let effMotion = motionCode;
+  if (motionCode === 4) {
+    const prevSopPc = ((prevSop % 12) + 12) % 12;
+    const hasSopCommonTone = hasPrev && (pcMask & (1 << prevSopPc)) !== 0;
+    if (absBassDelta === 1 || absBassDelta === 2 || degreeIdx === 4 || degreeIdx === 6) {
+      effMotion = 0; // CONTRARY
+    } else if (hasSopCommonTone && absBassDelta <= 5) {
+      effMotion = 1; // OBLIQUE common-tone bridge
+    } else {
+      effMotion = 0; // CONTRARY default for clean classical counterpoint
+    }
+  }
 
   const spreadSpan = Math.round(14 + spread * 14);
   let sopTarget = bass + spreadSpan;
@@ -252,11 +270,11 @@ export function solveVoicingNumericO1(
       if ((pcMask & (1 << prevBassPc)) !== 0) {
         sopTarget = nearestPitchForPc(prevBassPc, prevSop, 60, 84);
       }
-    } else if (motionCode === 0) {
+    } else if (effMotion === 0) {
       sopTarget = bassDelta > 0 ? prevSop - 2 : bassDelta < 0 ? prevSop + 2 : prevSop;
-    } else if (motionCode === 1) {
+    } else if (effMotion === 1) {
       sopTarget = prevSop;
-    } else if (motionCode === 2) {
+    } else if (effMotion === 2) {
       sopTarget = prevSop + bassDelta;
     } else {
       sopTarget = prevSop + (bassDelta >= 0 ? 3 : -3);
@@ -272,9 +290,9 @@ export function solveVoicingNumericO1(
     let cost = cand - sopTarget;
     if (cost < 0) cost = -cost;
     const sopDelta = cand - prevSop;
-    if (motionCode === 0 && bassDelta !== 0 && sopDelta * bassDelta > 0) cost += 7;
-    if (motionCode === 1 && sopDelta !== 0) cost += 5;
-    if (motionCode === 2 && bassDelta !== 0 && sopDelta * bassDelta < 0) cost += 7;
+    if (effMotion === 0 && bassDelta !== 0 && sopDelta * bassDelta > 0) cost += 7;
+    if (effMotion === 1 && sopDelta !== 0) cost += 5;
+    if (effMotion === 2 && bassDelta !== 0 && sopDelta * bassDelta < 0) cost += 7;
     if (hasPrev && hasParallelPerfect(prevBass, prevSop, bass, cand)) cost += 18;
     if (i === 1 || i === 3) cost -= 1.2;
     if (cost < bestSopCost) {
@@ -373,8 +391,8 @@ export function formatAuditTextUI(params: {
   return `${params.roman} (${params.motion}${params.wedgeExch !== 'OFF' ? `/${params.wedgeExch}` : ''}) • ${edgeNote} • Outer ${outerStr}`;
 }
 
-function motionToCode(m: MotionMode): 0 | 1 | 2 | 3 {
-  return m === 'CONTRARY' ? 0 : m === 'OBLIQUE' ? 1 : m === 'PARALLEL' ? 2 : 3;
+function motionToCode(m: MotionMode): 0 | 1 | 2 | 3 | 4 {
+  return m === 'AUTO' ? 4 : m === 'CONTRARY' ? 0 : m === 'OBLIQUE' ? 1 : m === 'PARALLEL' ? 2 : 3;
 }
 
 function wedgeToCode(w: WedgeExchMode): 0 | 1 | 2 {

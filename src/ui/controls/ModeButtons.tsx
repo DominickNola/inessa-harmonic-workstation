@@ -1,7 +1,7 @@
 import React from 'react';
 import type { InessaCommand, InessaSnapshot, MotionMode } from '../../types/state';
 
-const MOTION_MODES: readonly MotionMode[] = ['CONTRARY', 'OBLIQUE', 'PARALLEL', 'SIMILAR'];
+const MOTION_MODES: readonly MotionMode[] = ['AUTO', 'CONTRARY', 'OBLIQUE', 'PARALLEL', 'SIMILAR'];
 
 interface LeftModeStackProps {
   motion: MotionMode;
@@ -9,15 +9,23 @@ interface LeftModeStackProps {
 }
 
 export const LeftModeStack: React.FC<LeftModeStackProps> = ({ motion, dispatch }) => (
-  <div className="hw-mode-stack" aria-label="Voice-Leading Motion Modes">
+  <div className="hw-mode-stack is-five" aria-label="Voice-Leading Motion Modes">
     {MOTION_MODES.map((m) => (
       <button
         key={m}
         type="button"
-        className={`hw-key-btn ${motion === m ? 'is-active-cyan' : ''}`}
+        className={`hw-key-btn ${
+          motion === m ? (m === 'AUTO' ? 'is-active-emerald' : 'is-active-cyan') : ''
+        }`}
         onClick={() => dispatch({ type: 'SET_MOTION', motion: m })}
+        title={
+          m === 'AUTO'
+            ? 'AUTO Functional Harmony: automatically selects optimal Burstein & Straus voice-leading (Contrary on steps/cadences, Oblique on common tones, zero parallel 5ths/8ves)'
+            : `Force ${m} outer-voice motion`
+        }
       >
-        {m}
+        <span>{m}</span>
+        {m === 'AUTO' && <span className="hw-key-sub">FUNCTIONAL</span>}
       </button>
     ))}
   </div>

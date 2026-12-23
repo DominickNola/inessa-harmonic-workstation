@@ -1,4 +1,4 @@
-export type MotionMode = 'CONTRARY' | 'OBLIQUE' | 'PARALLEL' | 'SIMILAR';
+export type MotionMode = 'AUTO' | 'CONTRARY' | 'OBLIQUE' | 'PARALLEL' | 'SIMILAR';
 export type AutoFreeMode = 'AUTO' | 'FREE';
 export type WedgeExchMode = 'OFF' | 'WEDGE' | 'EXCH';
 export type LatchPrevMode = 'OFF' | 'LATCH' | 'PREV';
@@ -149,11 +149,12 @@ export interface InessaSnapshot {
   readonly interaction: {
     readonly railMode: 'CHORDS' | 'ARP';
     readonly armedDestination: ModDestination | null;
-    readonly writeCursorBar: number;     // 0..15
-    readonly lastTriggerBar: number;     // 0..15
+    readonly writeCursorBar: number;     // 0..totalBars-1
+    readonly lastTriggerBar: number;     // 0..totalBars-1
     readonly activeRepertoire: RepertoireId;
     readonly activeComboIdx: number | null; // 0..9 (Combos 1-10) or null
     readonly importedTitle: string | null;
+    readonly composeAssistActive: boolean;  // Persists Compose Assistant in Screen C across chord edits
   };
   readonly midi: {
     readonly enabled: boolean;
@@ -230,4 +231,9 @@ export type InessaCommand =
   | { type: 'SET_MIDI_CONFIG'; enabled?: boolean; outputId?: string | null; outputName?: string; multiChannel?: boolean; offsetMs?: number }
   | { type: 'SET_AUDIO_CONFIG'; primed?: boolean; muted?: boolean; volume?: number; tone?: 'grand' | 'felt' }
   | { type: 'CLEAR_PHRASE' }
+  | { type: 'COMPOSE_FRESH' }
+  | { type: 'COMPOSE_AUTO' }
+  | { type: 'SET_COMPOSE_ASSIST'; active: boolean }
+  | { type: 'RESET_PATTERNS' }
+  | { type: 'TOGGLE_SATB_ALL_OFF' }
   | { type: 'UNDO' };

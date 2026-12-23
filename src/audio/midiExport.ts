@@ -66,8 +66,12 @@ export function buildStandardMidiFile(snapshot: InessaSnapshot): Uint8Array {
   let carryGap = 0;
   for (let b = 0; b < snapshot.chords.bars.length; b++) {
     const raw = snapshot.chords.bars[b].voicingMidi;
+    if (raw.length === 0) {
+      carryGap += barTicks;
+      continue;
+    }
     const subNote =
-      snapshot.chords.doubleBass !== 'OFF' && raw.length > 0 && raw[0] - 12 >= 24 ? raw[0] - 12 : null;
+      snapshot.chords.doubleBass !== 'OFF' && raw[0] - 12 >= 24 ? raw[0] - 12 : null;
     const notes = subNote !== null && !raw.includes(subNote) ? [subNote, ...raw] : raw;
     for (let i = 0; i < notes.length; i++) {
       fullEvents.push(...writeVarLen(i === 0 ? carryGap : 0), 0x90, notes[i] & 0x7f, 92);
@@ -87,6 +91,10 @@ export function buildStandardMidiFile(snapshot: InessaSnapshot): Uint8Array {
     let gap = 0;
     for (let b = 0; b < snapshot.chords.bars.length; b++) {
       const voicing = snapshot.chords.bars[b].voicingMidi;
+      if (voicing.length === 0) {
+        gap += barTicks;
+        continue;
+      }
       const note = voicing[Math.min(vIdx, voicing.length - 1)] & 0x7f;
       evs.push(...writeVarLen(gap), 0x90 | ch, note, 92);
       evs.push(...writeVarLen(gateTicks), 0x80 | ch, note, 0);

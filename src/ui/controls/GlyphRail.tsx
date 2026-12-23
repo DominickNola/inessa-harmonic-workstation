@@ -87,7 +87,11 @@ export const GlyphRail: React.FC<GlyphRailProps> = ({ snapshot, dispatch }) => {
       {/* Mode Switch + 16 Backlit Glyph Keys */}
       <div className="hw-glyph-rail">
         <div className="hw-rail-mode-col">
-          <div className={`hw-rail-mode-row ${railMode === 'ARP' || armed === 'arp' ? 'is-focused' : ''}`}>
+          <div
+            className={`hw-rail-mode-row ${arp.active ? 'is-active-amber' : 'is-plastic-off'} ${
+              railMode === 'ARP' || armed === 'arp' ? 'is-focused' : ''
+            }`}
+          >
             <button
               type="button"
               className={`hw-power-led ${arp.active ? 'is-amber' : 'is-off'}`}
@@ -113,7 +117,11 @@ export const GlyphRail: React.FC<GlyphRailProps> = ({ snapshot, dispatch }) => {
             </button>
           </div>
 
-          <div className={`hw-rail-mode-row ${railMode === 'CHORDS' || armed === 'chords' ? 'is-focused' : ''}`}>
+          <div
+            className={`hw-rail-mode-row ${chords.active ? 'is-active-cyan' : 'is-plastic-off'} ${
+              railMode === 'CHORDS' || armed === 'chords' ? 'is-focused' : ''
+            }`}
+          >
             <button
               type="button"
               className={`hw-power-led ${chords.active ? 'is-cyan' : 'is-off'}`}
@@ -138,6 +146,32 @@ export const GlyphRail: React.FC<GlyphRailProps> = ({ snapshot, dispatch }) => {
               CHORDS
             </button>
           </div>
+
+          {(() => {
+            const hasActivePatterns =
+              arp.active ||
+              !chords.active ||
+              chords.doubleBass !== 'OFF' ||
+              chords.glyphId !== 1 ||
+              snapshot.satbPatterns.bass !== 'PEDAL' ||
+              snapshot.satbPatterns.tenor !== 'SUSTAIN' ||
+              snapshot.satbPatterns.alto !== 'SUSTAIN' ||
+              snapshot.satbPatterns.soprano !== 'HOLD' ||
+              modMatrix.dissonance.glyphId !== null ||
+              modMatrix.spread.glyphId !== null ||
+              modMatrix.cadence.glyphId !== null ||
+              modMatrix.duration.glyphId !== null;
+            return (
+              <button
+                type="button"
+                className={`hw-reset-pat-btn ${hasActivePatterns ? 'is-lit' : ''}`}
+                onClick={() => dispatch({ type: 'RESET_PATTERNS' })}
+                title="Globally reset all SATB rhythms, Arp/Composer, Double Bass & Glyph modulations back to clean piano (keeps your chords intact, Undoable)"
+              >
+                ↺ RESET PAT
+              </button>
+            );
+          })()}
         </div>
 
         <div className="hw-glyph-grid">

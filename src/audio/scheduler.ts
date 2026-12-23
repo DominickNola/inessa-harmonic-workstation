@@ -22,7 +22,7 @@ export class UnifiedScheduler {
 
   // Pre-allocated real-time scratch structs (reused every tick -> 0 GC pressure!)
   private readonly satbScratch = createSatbScratchBlock();
-  private readonly arpScratch: ArpStepOut = { stepIdx: 0, midi: -1, velocity: 0, gateMul: 1, normY: 0 };
+  private readonly arpScratch: ArpStepOut = { stepIdx: 0, midi: -1, voiceIdx: -1, velocity: 0, gateMul: 1, normY: 0 };
 
   // Master musical grid tracked in 16th-note subdivisions (16 per 4/4 bar, 256 per 16-bar phrase)
   private nextSubdivAudioTime = 0;

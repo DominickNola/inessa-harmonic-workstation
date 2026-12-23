@@ -7,6 +7,10 @@ interface RotaryKnobProps {
   effectiveValue?: number;       // 0..1 with active glyph modulation offset
   glyphId?: number | null;
   bipolar?: boolean;
+  valueLabel?: string;           // Live musical readout under knob (e.g. "OPEN 22st", "PULL 72%")
+  minLabel?: string;             // Left arc endpoint micro-hint (e.g. "CLOSE")
+  maxLabel?: string;             // Right arc endpoint micro-hint (e.g. "WIDE")
+  description?: string;          // Plain-English tooltip explaining what this knob does
   modulatableDest?: KnobDestination;
   armedDestination?: ModDestination | null;
   onChangeValue: (val: number) => void;
@@ -33,7 +37,7 @@ function describeArc(cx: number, cy: number, r: number, startAngle: number, endA
 }
 
 /**
- * Hardware Backlit Rotary Encoder with Directional Arc + Modulation Offset Arc.
+ * Hardware Backlit Rotary Encoder with Directional Arc + Modulation Offset Arc + Live Musical Readout.
  * Enforces strict 4px drag deadband so live vertical knob drags NEVER silently arm/re-patch modulation.
  */
 export const RotaryKnob: React.FC<RotaryKnobProps> = ({
@@ -42,6 +46,10 @@ export const RotaryKnob: React.FC<RotaryKnobProps> = ({
   effectiveValue,
   glyphId = null,
   bipolar = false,
+  valueLabel,
+  minLabel,
+  maxLabel,
+  description,
   modulatableDest,
   armedDestination,
   onChangeValue,
@@ -83,8 +91,6 @@ export const RotaryKnob: React.FC<RotaryKnobProps> = ({
       wasArmedBefore,
     };
 
-    // Multi-touch touch-to-touch support: while stationary finger holds knob, arm immediately;
-    // any > 4px vertical drag immediately disarms via SET_MOD_BASE / ARM_MOD_DEST(null).
     if (modulatableDest && onArmDest && !wasArmedBefore) {
       onArmDest(modulatableDest);
     }
@@ -98,7 +104,6 @@ export const RotaryKnob: React.FC<RotaryKnobProps> = ({
 
     if (!d.didDrag) {
       d.didDrag = true;
-      // Strict guard: dragging immediately cancels arming so live tweaking never re-patches
       if (modulatableDest && onArmDest) {
         onArmDest(null);
       }
@@ -116,7 +121,6 @@ export const RotaryKnob: React.FC<RotaryKnobProps> = ({
       e.currentTarget.releasePointerCapture(e.pointerId);
     }
 
-    // If user clicked cleanly without dragging on an already-armed knob, disarm it
     if (!d.didDrag && d.wasArmedBefore && modulatableDest && onArmDest) {
       onArmDest(null);
     }
@@ -126,8 +130,14 @@ export const RotaryKnob: React.FC<RotaryKnobProps> = ({
     onChangeValue(bipolar ? 0.5 : 0.5);
   };
 
+  const tooltipText = description
+    ? `${description}${modulatableDest ? ' • Drag vertically to adjust, double-click to center, or tap label to link a Glyph 1–16.' : ''}`
+    : modulatableDest
+      ? 'Tap to arm for Touch-to-Touch Glyph assignment (1-16), or drag knob vertically to adjust'
+      : label;
+
   return (
-    <div className={`hw-knob-unit ${isArmed ? 'is-armed' : ''}`}>
+    <div className={`hw-knob-unit ${isArmed ? 'is-armed' : ''}`} title={tooltipText}>
       <button
         type="button"
         className={`hw-knob-label ${modulatableDest ? 'is-armable' : ''} ${isArmed ? 'is-armed' : ''}`}
@@ -136,11 +146,7 @@ export const RotaryKnob: React.FC<RotaryKnobProps> = ({
             onArmDest(isArmed ? null : modulatableDest);
           }
         }}
-        title={
-          modulatableDest
-            ? 'Tap to arm for Touch-to-Touch Glyph assignment (1-16), or drag knob vertically to adjust'
-            : label
-        }
+        title={tooltipText}
       >
         <span>{label}</span>
         {glyphId !== null && <span className="hw-knob-glyph-pill">G{glyphId}</span>}
@@ -185,6 +191,14 @@ export const RotaryKnob: React.FC<RotaryKnobProps> = ({
           />
         </svg>
       </div>
+
+      {(valueLabel || minLabel || maxLabel) && (
+        <div className="hw-knob-readout">
+          {minLabel && <span className="hw-knob-end">{minLabel}</span>}
+          {valueLabel && <span className="hw-knob-val">{valueLabel}</span>}
+          {maxLabel && <span className="hw-knob-end">{maxLabel}</span>}
+        </div>
+      )}
     </div>
   );
 };

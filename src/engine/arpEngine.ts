@@ -4,6 +4,7 @@ import { sampleContour } from './contourTable';
 export interface ArpStepProjection {
   readonly stepIdx: number;
   readonly midi: number | null;
+  readonly voiceIdx: number; // 0=Bass, 1=Tenor, 2=Alto, 3=Soprano, 4=Ext, -1=rest
   readonly velocity: number;
   readonly gateMul: number;
   readonly normY: number;
@@ -11,11 +12,12 @@ export interface ArpStepProjection {
 
 /**
  * Mutable pre-allocated output struct for Zero-Allocation real-time audio-thread ticks.
- * Mirrors C++20 `struct ArpStepOut { int8_t midi; uint8_t velocity; float gateMul; float normY; }`.
+ * Mirrors C++20 `struct ArpStepOut { int8_t midi; int8_t voiceIdx; uint8_t velocity; float gateMul; float normY; }`.
  */
 export interface ArpStepOut {
   stepIdx: number;
   midi: number;     // -1 = rest, 0..127 = MIDI note
+  voiceIdx: number; // -1 = rest, 0..4 = SATB/Ext voice index
   velocity: number; // 0..127
   gateMul: number;
   normY: number;
@@ -187,11 +189,12 @@ export function composerToCode(c: ComposerArpStyle): number {
 
 // Pre-allocated fixed scratch buffers (ZERO heap allocations per tick!)
 const ARP_POOL_SCRATCH = new Uint8Array(24);
-const DEFAULT_ARP_OUT: ArpStepOut = { stepIdx: 0, midi: -1, velocity: 0, gateMul: 1, normY: 0 };
+const ARP_VOICE_SCRATCH = new Uint8Array(24);
+const DEFAULT_ARP_OUT: ArpStepOut = { stepIdx: 0, midi: -1, voiceIdx: -1, velocity: 0, gateMul: 1, normY: 0 };
 
 /**
  * Zero-Allocation O(1) Audio-Thread Arpeggiator Step Evaluator.
- * Writes directly into `out` using a pre-allocated Uint8Array(24) pool — ZERO malloc / GC!
+ * Writes directly into `out` using pre-allocated Uint8Array(24) pools — ZERO malloc / GC!
  */
 export function evaluateArpStepZeroAlloc(
   voicingMidi: ArrayLike<number>,
@@ -212,6 +215,7 @@ export function evaluateArpStepZeroAlloc(
     const recipe = profile.steps[idx16];
     if (recipe.rest || voicingCount === 0) {
       out.midi = -1;
+      out.voiceIdx = -1;
       out.velocity = 0;
       out.gateMul = 0.5;
       out.normY = 0;
@@ -235,6 +239,7 @@ export function evaluateArpStepZeroAlloc(
     if (vel > 124) vel = 124;
 
     out.midi = midi;
+    out.voiceIdx = safeVoiceIdx;
     out.velocity = vel;
     out.gateMul = recipe.gateMul;
     const ny = (midi - 30) / 60;
@@ -245,6 +250,7 @@ export function evaluateArpStepZeroAlloc(
   // CONTOUR mode (16-Glyph LUT over pre-allocated ARP_POOL_SCRATCH)
   if (glyphId === 13 && normContour < 0.2 && (idx16 & 1) === 1) {
     out.midi = -1;
+    out.voiceIdx = -1;
     out.velocity = 0;
     out.gateMul = 0.5;
     out.normY = 0;
@@ -257,6 +263,10 @@ export function evaluateArpStepZeroAlloc(
     ARP_POOL_SCRATCH[1] = 63;
     ARP_POOL_SCRATCH[2] = 67;
     ARP_POOL_SCRATCH[3] = 72;
+    ARP_VOICE_SCRATCH[0] = 0;
+    ARP_VOICE_SCRATCH[1] = 1;
+    ARP_VOICE_SCRATCH[2] = 2;
+    ARP_VOICE_SCRATCH[3] = 3;
     poolLen = 4;
   } else {
     const octaves = spread > 0.72 ? 3 : spread > 0.35 ? 2 : 1;
@@ -265,7 +275,9 @@ export function evaluateArpStepZeroAlloc(
       for (let i = 0; i < voicingCount; i++) {
         const note = voicingMidi[i] + shift;
         if (note <= 96 && poolLen < 24) {
-          ARP_POOL_SCRATCH[poolLen++] = note;
+          ARP_POOL_SCRATCH[poolLen] = note;
+          ARP_VOICE_SCRATCH[poolLen] = i;
+          poolLen++;
         }
       }
     }
@@ -275,11 +287,13 @@ export function evaluateArpStepZeroAlloc(
   if (idx < 0) idx = 0;
   if (idx >= poolLen) idx = poolLen - 1;
   let midi = ARP_POOL_SCRATCH[idx];
+  const srcVoiceIdx = ARP_VOICE_SCRATCH[idx];
   if (dissonance > 0.85 && normContour > 0.88 && (idx16 & 3) === 3 && midi < 96) {
     midi++;
   }
 
   out.midi = midi;
+  out.voiceIdx = srcVoiceIdx;
   out.velocity = Math.round(78 + normContour * 38);
   out.gateMul = 1.0;
   out.normY = normContour;
@@ -296,12 +310,13 @@ export function projectArpPattern16(
 ): readonly ArpStepProjection[] {
   const code = composerToCode(composer);
   const out: ArpStepProjection[] = new Array(16);
-  const scratch: ArpStepOut = { stepIdx: 0, midi: -1, velocity: 0, gateMul: 1, normY: 0 };
+  const scratch: ArpStepOut = { stepIdx: 0, midi: -1, voiceIdx: -1, velocity: 0, gateMul: 1, normY: 0 };
   for (let i = 0; i < 16; i++) {
     evaluateArpStepZeroAlloc(voicingMidi, voicingMidi.length, code, glyphId, i, spread, dissonance, scratch);
     out[i] = {
       stepIdx: scratch.stepIdx,
       midi: scratch.midi >= 0 ? scratch.midi : null,
+      voiceIdx: scratch.voiceIdx,
       velocity: scratch.velocity,
       gateMul: scratch.gateMul,
       normY: scratch.normY,

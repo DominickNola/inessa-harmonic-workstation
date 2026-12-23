@@ -151,7 +151,7 @@ export function createInitialSnapshot(): InessaSnapshot {
     chordsGlyphId: 1,
     dissonanceSlot,
     spread: spreadSlot.effective,
-    motion: 'CONTRARY',
+    motion: 'AUTO',
     wedgeExch: 'OFF',
   });
 
@@ -213,7 +213,7 @@ export function createInitialSnapshot(): InessaSnapshot {
       duration: durationSlot,
     }),
     voiceLeading: Object.freeze({
-      motion: 'CONTRARY',
+      motion: 'AUTO',
       autoFree: 'AUTO',
       wedgeExch: 'OFF',
       latchPrev: 'OFF',
@@ -234,6 +234,7 @@ export function createInitialSnapshot(): InessaSnapshot {
       activeRepertoire: 'INESSA',
       activeComboIdx: null,
       importedTitle: null,
+      composeAssistActive: false,
     }),
     midi: Object.freeze({
       enabled: false,
@@ -261,6 +262,10 @@ function isUndoableCommand(cmd: InessaCommand): boolean {
     case 'CYCLE_COMBO':
     case 'IMPORT_MIDI_PHRASE':
     case 'CLEAR_PHRASE':
+    case 'COMPOSE_FRESH':
+    case 'COMPOSE_AUTO':
+    case 'RESET_PATTERNS':
+    case 'TOGGLE_SATB_ALL_OFF':
     case 'SET_MOTION':
     case 'SET_KEY':
       return true;
@@ -574,8 +579,16 @@ export function reduceSnapshot(state: InessaSnapshot, cmd: InessaCommand): Iness
         return Object.freeze({
           ...state,
           version: nextVer,
-          arp: Object.freeze({ ...state.arp, glyphId, active: true }),
-          interaction: Object.freeze({ ...state.interaction, armedDestination: null }),
+          arp: Object.freeze({ ...state.arp, glyphId, composer: 'CONTOUR', active: true }),
+          satbPatterns: Object.freeze({
+            ...state.satbPatterns,
+            soprano: 'CONTOUR',
+          }),
+          interaction: Object.freeze({
+            ...state.interaction,
+            railMode: 'ARP',
+            armedDestination: null,
+          }),
         });
       }
 
@@ -981,10 +994,13 @@ export function reduceSnapshot(state: InessaSnapshot, cmd: InessaCommand): Iness
 
     case 'TRIGGER_PAD': {
       const targetBarIdx = state.interaction.writeCursorBar;
-      const prevBar = targetBarIdx > 0 ? state.chords.bars[targetBarIdx - 1] : null;
+      const rawPrev = targetBarIdx > 0 ? state.chords.bars[targetBarIdx - 1] : null;
+      const prevBar = rawPrev && rawPrev.voicingMidi.length > 0 ? rawPrev : null;
       const curBar = state.chords.bars[targetBarIdx];
       const isSamePad =
-        curBar.degreeIdx === cmd.degreeIdx && curBar.registerRow === cmd.registerRow;
+        curBar.voicingMidi.length > 0 &&
+        curBar.degreeIdx === cmd.degreeIdx &&
+        curBar.registerRow === cmd.registerRow;
 
       const inversion: InversionModifier = cmd.inversion ?? (isSamePad ? curBar.inversion : 'R');
       let extensions: ExtensionModifier[] = isSamePad
@@ -1259,6 +1275,274 @@ export function reduceSnapshot(state: InessaSnapshot, cmd: InessaCommand): Iness
           regTarget: b0.regTarget,
           disTarget: b0.disTarget,
           bars: Object.freeze(bars),
+        }),
+      });
+    }
+
+    case 'COMPOSE_FRESH': {
+      // Truly blank 16-bar composition slate (zero notes on the Piano Roll) ready for fresh MIDI writing from Bar 1
+      const emptyNotes: readonly number[] = Object.freeze([]);
+      const emptyExts: readonly ExtensionModifier[] = Object.freeze([]);
+      const bars: BarSlot[] = [];
+      for (let i = 0; i < 16; i++) {
+        bars.push(
+          Object.freeze({
+            barIdx: i,
+            degreeIdx: 0,
+            roman: '—',
+            functionTag: 'TONIC',
+            registerRow: 'C3',
+            inversion: 'R',
+            extensions: emptyExts,
+            voicingMidi: emptyNotes,
+            regTarget: 0.45,
+            disTarget: 0.16,
+            icv: '<000000>',
+            tension: 0,
+            auditText: `Empty Bar ${i + 1} — tap any chord pad in the 8×3 matrix to write fresh MIDI`,
+            parallelClean: true,
+            overrideUsed: false,
+          })
+        );
+      }
+      const b0 = bars[0];
+      return Object.freeze({
+        ...state,
+        version: nextVer,
+        transport: Object.freeze({ ...state.transport, bar: 1, beat: 1, subTick: 0, step: 0 }),
+        corridorView: Object.freeze({
+          ...state.corridorView,
+          viewportMode: 'roll',
+        }),
+        voiceLeading: Object.freeze({
+          ...state.voiceLeading,
+          autoFree: 'AUTO',
+          override: false,
+        }),
+        interaction: Object.freeze({
+          ...state.interaction,
+          railMode: 'CHORDS',
+          activeRepertoire: 'INESSA',
+          activeComboIdx: null,
+          importedTitle: null,
+          composeAssistActive: true,
+          writeCursorBar: 0,
+          lastTriggerBar: 0,
+          armedDestination: null,
+        }),
+        chords: Object.freeze({
+          ...state.chords,
+          active: true,
+          stepIdx: 0,
+          activeDegreeIdx: 0,
+          activeRegister: 'C3',
+          activeRoman: b0.roman,
+          voicingMidi: b0.voicingMidi,
+          regTarget: b0.regTarget,
+          disTarget: b0.disTarget,
+          bars: Object.freeze(bars),
+        }),
+      });
+    }
+
+    case 'COMPOSE_AUTO': {
+      // Generate a fresh, strictly voice-led 16-bar functional progression with rotated contour & harmonic arc
+      const nextChordGlyph = (state.chords.glyphId % 16) + 1;
+      const nextDisGlyph = ((state.modMatrix.dissonance.glyphId ?? 6) % 16) + 1;
+      const nextModMatrix = Object.freeze({
+        ...state.modMatrix,
+        dissonance: makeModSlot(state.modMatrix.dissonance.base, nextDisGlyph, state.modMatrix.dissonance.rateDiv, 0),
+      });
+
+      const bars: BarSlot[] = [];
+      const spreadEff = state.modMatrix.spread.effective;
+      const cadEff = Math.max(0.55, state.modMatrix.cadence.effective);
+
+      for (let i = 0; i < 16; i++) {
+        const regTarget = sampleContour(nextChordGlyph, Math.floor(i * state.chords.rateDiv) % 16);
+        const disStep = Math.floor(i * nextModMatrix.dissonance.rateDiv) % 16;
+        const disTarget = computeEffectiveMod({
+          base: nextModMatrix.dissonance.base,
+          glyphId: nextDisGlyph,
+          stepIdx: disStep,
+        });
+
+        let degreeIdx = 0;
+        let registerRow: RegisterRow = regTarget > 0.66 ? 'C4' : regTarget < 0.33 ? 'C2' : 'C3';
+        let extensions: ExtensionModifier[] = [];
+        let overrideUsed = false;
+
+        if (i === 0) {
+          degreeIdx = 0;
+        } else if (i === 15) {
+          degreeIdx = 0;
+        } else {
+          const next = selectNextDegreeO1({
+            fromDegree: bars[i - 1].degreeIdx,
+            barIdx: i,
+            regTarget,
+            disTarget,
+            cadenceWeight: cadEff,
+            autoFree: 'AUTO',
+            override: state.voiceLeading.override,
+          });
+          degreeIdx = next.degreeIdx;
+          registerRow = next.registerRow;
+          extensions = next.extensions;
+          overrideUsed = next.overrideUsed;
+        }
+
+        bars.push(
+          buildBarSlot({
+            barIdx: i,
+            prevBar: i > 0 ? bars[i - 1] : null,
+            tonicPc: state.key.tonicPc,
+            mode: state.key.mode,
+            minorVariant: state.key.minorVariant,
+            degreeIdx,
+            registerRow,
+            inversion: 'R',
+            extensions,
+            regTarget,
+            disTarget,
+            spread: spreadEff,
+            motion: state.voiceLeading.motion,
+            wedgeExch: state.voiceLeading.wedgeExch,
+            overrideUsed,
+          })
+        );
+      }
+
+      const b0 = bars[0];
+      return Object.freeze({
+        ...state,
+        version: nextVer,
+        transport: Object.freeze({ ...state.transport, bar: 1, beat: 1, subTick: 0, step: 0 }),
+        corridorView: Object.freeze({
+          ...state.corridorView,
+          viewportMode: 'roll',
+        }),
+        modMatrix: nextModMatrix,
+        voiceLeading: Object.freeze({
+          ...state.voiceLeading,
+          autoFree: 'AUTO',
+        }),
+        interaction: Object.freeze({
+          ...state.interaction,
+          railMode: 'CHORDS',
+          activeRepertoire: 'INESSA',
+          importedTitle: null,
+          composeAssistActive: true,
+          writeCursorBar: 0,
+          lastTriggerBar: 0,
+          armedDestination: null,
+        }),
+        chords: Object.freeze({
+          ...state.chords,
+          active: true,
+          glyphId: nextChordGlyph,
+          stepIdx: 0,
+          activeDegreeIdx: b0.degreeIdx,
+          activeRegister: b0.registerRow,
+          activeRoman: b0.roman,
+          voicingMidi: b0.voicingMidi,
+          regTarget: b0.regTarget,
+          disTarget: b0.disTarget,
+          bars: Object.freeze(bars),
+        }),
+      });
+    }
+
+    case 'SET_COMPOSE_ASSIST':
+      return Object.freeze({
+        ...state,
+        version: nextVer,
+        interaction: Object.freeze({
+          ...state.interaction,
+          composeAssistActive: cmd.active,
+        }),
+      });
+
+    case 'RESET_PATTERNS': {
+      // Globally clear all SATB rhythms, Arp/Composer, Double Bass & Glyph modulation patterns while keeping chords/song intact
+      return Object.freeze({
+        ...state,
+        version: nextVer,
+        chords: Object.freeze({
+          ...state.chords,
+          active: true,
+          doubleBass: 'OFF',
+          glyphId: 1,
+        }),
+        arp: Object.freeze({
+          ...state.arp,
+          active: false,
+          composer: 'CONTOUR',
+          glyphId: 1,
+          lastNoteMidi: null,
+        }),
+        satbPatterns: Object.freeze({
+          bass: 'PEDAL',
+          tenor: 'SUSTAIN',
+          alto: 'SUSTAIN',
+          soprano: 'HOLD',
+        }),
+        modMatrix: Object.freeze({
+          dissonance: makeModSlot(state.modMatrix.dissonance.base, null, 1, 0),
+          spread: makeModSlot(state.modMatrix.spread.base, null, 1, 0),
+          cadence: makeModSlot(state.modMatrix.cadence.base, null, 1, 0),
+          duration: makeModSlot(state.modMatrix.duration.base, null, 1, 0),
+        }),
+        interaction: Object.freeze({
+          ...state.interaction,
+          railMode: 'CHORDS',
+          activeComboIdx: null,
+          armedDestination: null,
+        }),
+      });
+    }
+
+    case 'TOGGLE_SATB_ALL_OFF': {
+      const allOff =
+        state.satbPatterns.bass === 'OFF' &&
+        state.satbPatterns.tenor === 'OFF' &&
+        state.satbPatterns.alto === 'OFF' &&
+        state.satbPatterns.soprano === 'OFF';
+
+      if (allOff) {
+        return Object.freeze({
+          ...state,
+          version: nextVer,
+          satbPatterns: Object.freeze({
+            bass: 'PEDAL',
+            tenor: 'SUSTAIN',
+            alto: 'SUSTAIN',
+            soprano: 'HOLD',
+          }),
+        });
+      }
+
+      return Object.freeze({
+        ...state,
+        version: nextVer,
+        chords: Object.freeze({
+          ...state.chords,
+          doubleBass: 'OFF',
+        }),
+        arp: Object.freeze({
+          ...state.arp,
+          active: false,
+          lastNoteMidi: null,
+        }),
+        satbPatterns: Object.freeze({
+          bass: 'OFF',
+          tenor: 'OFF',
+          alto: 'OFF',
+          soprano: 'OFF',
+        }),
+        interaction: Object.freeze({
+          ...state.interaction,
+          activeComboIdx: null,
         }),
       });
     }

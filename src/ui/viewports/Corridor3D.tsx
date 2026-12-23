@@ -1,6 +1,6 @@
 import React, { useEffect, useRef } from 'react';
-import { COMPOSER_PROFILES } from '../../engine/arpEngine';
-import { getGlyphMeta } from '../../engine/contourTable';
+import { COMPOSER_PROFILES, projectArpPattern16 } from '../../engine/arpEngine';
+import { getGlyphMeta, sampleContour } from '../../engine/contourTable';
 import type { CameraPreset, InessaSnapshot } from '../../types/state';
 
 interface Corridor3DProps {
@@ -147,6 +147,30 @@ export const Corridor3D: React.FC<Corridor3DProps> = ({
       rightNode: Pt2 | null;
     }
 
+    const showArpOnRight =
+      snapshot.arp.active ||
+      snapshot.interaction.railMode === 'ARP' ||
+      snapshot.interaction.armedDestination === 'arp';
+
+    const arpPreviewVoicing =
+      chords.voicingMidi.length > 0
+        ? chords.voicingMidi
+        : [
+            48 + snapshot.key.tonicPc,
+            48 + snapshot.key.tonicPc + (snapshot.key.mode === 'major' ? 4 : 3),
+            48 + snapshot.key.tonicPc + 7,
+            60 + snapshot.key.tonicPc,
+          ];
+    const arpSteps = showArpOnRight
+      ? projectArpPattern16(
+          arpPreviewVoicing,
+          snapshot.arp.composer,
+          snapshot.arp.glyphId,
+          modMatrix.spread.effective,
+          modMatrix.dissonance.effective
+        )
+      : null;
+
     const totalBars = Math.max(1, chords.bars.length);
     const pageBase = preset === 3 ? transport.step : Math.floor(transport.step / 16) * 16;
     const slices: SliceGeo[] = [];
@@ -174,7 +198,18 @@ export const Corridor3D: React.FC<Corridor3DProps> = ({
       const mid1Y = floorY + (ceilY - floorY) * 0.33;
       const mid2Y = floorY + (ceilY - floorY) * 0.67;
       const regY = floorY + 0.24 + bar.regTarget * (ceilY - floorY - 0.34);
-      const disY = floorY + 0.2 + bar.disTarget * (ceilY - floorY - 0.34);
+
+      let rightNorm = bar.disTarget;
+      if (showArpOnRight && arpSteps) {
+        const st = arpSteps[i & 15];
+        rightNorm =
+          snapshot.arp.composer === 'CONTOUR'
+            ? sampleContour(snapshot.arp.glyphId, i & 15)
+            : st.midi !== null
+              ? st.normY
+              : sampleContour(snapshot.arp.glyphId, i & 15);
+      }
+      const rightY = floorY + 0.2 + rightNorm * (ceilY - floorY - 0.34);
 
       const isCurrent = barIdx === transport.step;
 
@@ -185,7 +220,7 @@ export const Corridor3D: React.FC<Corridor3DProps> = ({
         floorY,
         ceilY,
         regY,
-        disVal: bar.disTarget,
+        disVal: rightNorm,
         roman: bar.roman,
         isCurrent,
         fl: project({ x: -halfW, y: floorY, z }),
@@ -197,7 +232,7 @@ export const Corridor3D: React.FC<Corridor3DProps> = ({
         cl: project({ x: -halfW, y: ceilY, z }),
         cr: project({ x: halfW, y: ceilY, z }),
         leftNode: project({ x: -halfW * 0.84, y: regY, z }),
-        rightNode: project({ x: halfW * 0.84, y: disY, z }),
+        rightNode: project({ x: halfW * 0.84, y: rightY, z }),
       });
     }
 
@@ -356,11 +391,11 @@ export const Corridor3D: React.FC<Corridor3DProps> = ({
     );
     drawTrajectoryRibbon(
       slices.map((s) => s.rightNode),
-      ['#fbbf24', '#c084fc'],
+      showArpOnRight ? ['#fde047', '#f97316'] : ['#fbbf24', '#c084fc'],
       '#f59e0b'
     );
 
-    // 4. Draw Glowing Harmonic Nodes & Floating Roman Labels (Back-to-Front)
+    // 4. Draw Glowing Harmonic Nodes & Floating Roman / ARP Labels (Back-to-Front)
     for (let i = K - 1; i >= 0; i--) {
       const s = slices[i];
       const depthAlpha = Math.max(0.22, 1 - i / (K + 1));
@@ -385,26 +420,31 @@ export const Corridor3D: React.FC<Corridor3DProps> = ({
       }
 
       if (s.rightNode) {
-        const r = Math.max(2.5, Math.min(8, s.rightNode.scale * 0.022)) * (s.isCurrent ? 1.3 : 1);
+        const isArpStepNow =
+          showArpOnRight && transport.playing && snapshot.arp.active && snapshot.arp.stepIdx === (i & 15);
+        const r =
+          Math.max(2.5, Math.min(8, s.rightNode.scale * 0.022)) *
+          (isArpStepNow ? 1.5 : s.isCurrent ? 1.3 : 1);
         ctx.save();
         ctx.beginPath();
         ctx.arc(s.rightNode.x, s.rightNode.y, r, 0, Math.PI * 2);
-        ctx.fillStyle = s.isCurrent ? '#fef3c7' : '#fbbf24';
+        ctx.fillStyle = isArpStepNow ? '#ffffff' : s.isCurrent ? '#fef3c7' : showArpOnRight ? '#fde047' : '#fbbf24';
         ctx.shadowColor = '#f59e0b';
-        ctx.shadowBlur = s.isCurrent ? 16 : 9;
+        ctx.shadowBlur = isArpStepNow || s.isCurrent ? 16 : 9;
         ctx.fill();
         ctx.restore();
 
-        if (i < 5 || s.isCurrent) {
+        if (i < 5 || s.isCurrent || isArpStepNow) {
           ctx.fillStyle = `rgba(254, 243, 199, ${0.86 * depthAlpha})`;
           ctx.font = `600 ${Math.max(8, Math.min(11, Math.round(s.rightNode.scale * 0.036)))}px "JetBrains Mono", monospace`;
           ctx.textAlign = 'center';
-          ctx.fillText(`D${Math.round(s.disVal * 99)}`, s.rightNode.x, s.rightNode.y - r - 9);
+          const rightLabel = showArpOnRight ? `A${(i & 15) + 1}` : `D${Math.round(s.disVal * 99)}`;
+          ctx.fillText(rightLabel, s.rightNode.x, s.rightNode.y - r - 9);
         }
       }
     }
 
-    // 5. Crisp HUD Telemetry Overlays (Matching 10.27.33 Hardware Render)
+    // 5. Crisp HUD Telemetry Overlays
     ctx.textAlign = 'left';
     ctx.font = '600 9px "JetBrains Mono", monospace';
     ctx.fillStyle = 'rgba(148, 163, 184, 0.85)';
@@ -421,10 +461,19 @@ export const Corridor3D: React.FC<Corridor3DProps> = ({
     );
     ctx.fillStyle = 'rgba(56, 189, 248, 0.9)';
     ctx.fillText(
-      `TRAJECTORY: CHORD CONTOUR (GLYPH ${chords.glyphId})`,
+      `LEFT RIBBON: CHORD CONTOUR (GLYPH ${chords.glyphId})`,
       12,
       42
     );
+    if (showArpOnRight) {
+      const arpGlyphMeta = getGlyphMeta(snapshot.arp.glyphId);
+      ctx.fillStyle = '#fde047';
+      ctx.fillText(
+        `RIGHT RIBBON: ARP (${snapshot.arp.composer === 'CONTOUR' ? `GLYPH ${snapshot.arp.glyphId} ${arpGlyphMeta?.shortLabel ?? ''}` : snapshot.arp.composer})`,
+        12,
+        54
+      );
+    }
 
     ctx.textAlign = 'right';
     ctx.fillStyle = 'rgba(148, 163, 184, 0.85)';
@@ -436,7 +485,7 @@ export const Corridor3D: React.FC<Corridor3DProps> = ({
       30
     );
     ctx.fillStyle = '#e2e8f0';
-    ctx.fillText(`STEP: BAR ${transport.bar}/16 • ${chords.activeRoman}`, w - 12, 42);
+    ctx.fillText(`STEP: BAR ${transport.bar}/${totalBars} • ${chords.activeRoman}`, w - 12, 42);
     if (snapshot.arp.active) {
       const comp = COMPOSER_PROFILES[snapshot.arp.composer];
       ctx.fillStyle = '#fde68a';

@@ -36,10 +36,16 @@ export const HarmonicMatrix: React.FC<HarmonicMatrixProps> = ({
   dispatch,
   onTriggerSound,
 }) => {
-  const { key, chords, voiceLeading, interaction } = snapshot;
+  const { key, chords, voiceLeading, interaction, transport } = snapshot;
   const cursorBar = chords.bars[interaction.writeCursorBar];
   const prevBar = interaction.writeCursorBar > 0 ? chords.bars[interaction.writeCursorBar - 1] : null;
-  const fromDeg = prevBar ? prevBar.degreeIdx : chords.activeDegreeIdx;
+  const prevHasNotes = Boolean(prevBar && prevBar.voicingMidi.length > 0);
+  const fromDeg = transport.playing
+    ? chords.activeDegreeIdx
+    : prevHasNotes && prevBar
+      ? prevBar.degreeIdx
+      : chords.activeDegreeIdx;
+  const strictLock = voiceLeading.autoFree === 'AUTO' && !voiceLeading.override;
 
   const colHeaders = DEGREE_TEMPLATES.map((tpl) => {
     if (key.mode === 'major') return tpl.romanMajor;
@@ -75,18 +81,34 @@ export const HarmonicMatrix: React.FC<HarmonicMatrixProps> = ({
 
   return (
     <div className="hw-matrix-wrap">
-      {/* Column Roman Numeral Header Row */}
+      {/* Column Roman Numeral Header Row (aligned pixel-for-pixel with OLED screen) */}
       <div className="hw-matrix-header">
-        <div className="hw-reg-spacer" />
         {colHeaders.map((label, colIdx) => {
           const edge = lookupTransitionEdge(fromDeg, colIdx);
-          const isLegal = Boolean(edge?.strict);
+          const isStrict = Boolean(edge?.strict);
+          const isPrime = isStrict && ((edge?.weight ?? 0) >= 0.85 || Boolean(edge?.cadenceType));
           const isCadence = Boolean(edge?.cadenceType);
           const isActiveCol = chords.activeDegreeIdx === colIdx;
+          const isDarkCol = strictLock && !isActiveCol && !isStrict;
           return (
             <div
               key={colIdx}
-              className={`hw-col-label ${isActiveCol ? 'is-active' : isCadence ? 'is-cadence' : isLegal ? 'is-legal' : ''}`}
+              className={[
+                'hw-col-label',
+                isActiveCol
+                  ? 'is-active'
+                  : isCadence
+                    ? 'is-cadence'
+                    : isPrime
+                      ? 'is-prime'
+                      : isStrict
+                        ? 'is-legal'
+                        : isDarkCol
+                          ? 'is-dark'
+                          : '',
+              ]
+                .filter(Boolean)
+                .join(' ')}
             >
               {label}
             </div>
@@ -106,22 +128,40 @@ export const HarmonicMatrix: React.FC<HarmonicMatrixProps> = ({
             {DEGREE_TEMPLATES.map((tpl) => {
               const edge = lookupTransitionEdge(fromDeg, tpl.degreeIdx);
               const isStrictNext = Boolean(edge?.strict);
+              const edgeWeight = edge?.weight ?? 0;
+              const isCadence = Boolean(edge?.cadenceType);
               const isOverrideCand = Boolean(edge && !edge.strict);
               const isActivePad =
                 chords.activeDegreeIdx === tpl.degreeIdx && chords.activeRegister === row;
               const isCursorPad =
                 cursorBar.degreeIdx === tpl.degreeIdx && cursorBar.registerRow === row;
+              const isSameRegister = chords.activeRegister === row;
+
+              // 5-tier high-contrast corridor brightness spectrum (blazing prime -> dark shadow wall)
+              let corridorTier = '';
+              if (!isActivePad) {
+                if (isStrictNext) {
+                  if (isCadence || edgeWeight >= 0.85) {
+                    corridorTier = isCadence ? 'corridor-cadence' : 'corridor-prime';
+                  } else if (edgeWeight >= 0.68) {
+                    corridorTier = 'corridor-strong';
+                  } else {
+                    corridorTier = 'corridor-mid';
+                  }
+                } else if (isOverrideCand && strictLock) {
+                  corridorTier = 'corridor-override';
+                } else if (strictLock) {
+                  corridorTier = 'corridor-dark';
+                } else {
+                  corridorTier = 'corridor-mid';
+                }
+              }
 
               const padClass = [
                 'hw-pad-cell',
                 isActivePad ? 'is-active-pad' : '',
-                !isActivePad && isStrictNext ? 'is-legal-corridor' : '',
-                !isActivePad && isOverrideCand && !voiceLeading.override && voiceLeading.autoFree === 'AUTO'
-                  ? 'is-override-dim'
-                  : '',
-                !isActivePad && !isStrictNext && !isOverrideCand && voiceLeading.autoFree === 'AUTO' && !voiceLeading.override
-                  ? 'is-outside-corridor'
-                  : '',
+                corridorTier,
+                !isActivePad && isStrictNext && isSameRegister ? 'is-lane-center' : '',
               ]
                 .filter(Boolean)
                 .join(' ');
@@ -149,8 +189,7 @@ export const HarmonicMatrix: React.FC<HarmonicMatrixProps> = ({
                           cursorBar.extensions.includes(mod.id as never));
                       const isDimmedByDissonance =
                         (mod.id === 'alt' || mod.id === 'diss') &&
-                        !voiceLeading.override &&
-                        voiceLeading.autoFree === 'AUTO' &&
+                        strictLock &&
                         snapshot.modMatrix.dissonance.effective < 0.7;
 
                       return (

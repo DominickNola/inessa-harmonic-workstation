@@ -17,6 +17,154 @@ function pad2(n: number): string {
   return String(n).padStart(2, '0');
 }
 
+/** Crisp miniature 36x10 rhythmic/contour visual clue rendered inside each SATB key */
+const SatbPatternGlyph: React.FC<{ pattern: string }> = ({ pattern }) => {
+  switch (pattern) {
+    case 'OFF':
+      return (
+        <svg viewBox="0 0 36 10" className="ssl-pat-svg is-off" aria-hidden="true">
+          <line x1="2" y1="5" x2="34" y2="5" strokeDasharray="2 3" strokeWidth="1.2" />
+        </svg>
+      );
+    case 'PEDAL':
+    case 'SUSTAIN':
+    case 'HOLD':
+      return (
+        <svg viewBox="0 0 36 10" className="ssl-pat-svg" aria-hidden="true">
+          <rect x="2" y="3.2" width="32" height="3.6" rx="1.6" />
+        </svg>
+      );
+    case 'OCTAVE':
+      return (
+        <svg viewBox="0 0 36 10" className="ssl-pat-svg" aria-hidden="true">
+          <rect x="2" y="5.8" width="3.5" height="3.2" rx="0.8" />
+          <rect x="6.2" y="1.4" width="3.5" height="3.2" rx="0.8" />
+          <rect x="10.4" y="5.8" width="3.5" height="3.2" rx="0.8" />
+          <rect x="14.6" y="1.4" width="3.5" height="3.2" rx="0.8" />
+          <rect x="18.8" y="5.8" width="3.5" height="3.2" rx="0.8" />
+          <rect x="23" y="1.4" width="3.5" height="3.2" rx="0.8" />
+          <rect x="27.2" y="5.8" width="3.5" height="3.2" rx="0.8" />
+          <rect x="31.4" y="1.4" width="3.2" height="3.2" rx="0.8" />
+        </svg>
+      );
+    case 'HABANERA':
+      // Dotted-quarter (3) + eighth (1) + quarter (2) + quarter (2)
+      return (
+        <svg viewBox="0 0 36 10" className="ssl-pat-svg" aria-hidden="true">
+          <rect x="2" y="3" width="11" height="4" rx="1.2" />
+          <rect x="15" y="1.8" width="3.5" height="5.2" rx="1" />
+          <rect x="20.5" y="3" width="6" height="4" rx="1.2" />
+          <rect x="28.2" y="3" width="6" height="4" rx="1.2" />
+        </svg>
+      );
+    case 'OSTINATO':
+      return (
+        <svg viewBox="0 0 36 10" className="ssl-pat-svg" aria-hidden="true">
+          <rect x="2" y="1.2" width="3.2" height="7.6" rx="0.8" />
+          <rect x="6.4" y="4.8" width="3" height="4" rx="0.8" opacity="0.6" />
+          <rect x="10.6" y="4.8" width="3" height="4" rx="0.8" opacity="0.6" />
+          <rect x="14.8" y="1.2" width="3.2" height="7.6" rx="0.8" />
+          <rect x="19.2" y="4.8" width="3" height="4" rx="0.8" opacity="0.6" />
+          <rect x="23.4" y="4.8" width="3" height="4" rx="0.8" opacity="0.6" />
+          <rect x="27.6" y="1.2" width="3.2" height="7.6" rx="0.8" />
+          <rect x="32" y="4.8" width="2.8" height="4" rx="0.8" opacity="0.6" />
+        </svg>
+      );
+    case 'WALK':
+      return (
+        <svg viewBox="0 0 36 10" className="ssl-pat-svg" aria-hidden="true">
+          <rect x="2" y="6.6" width="6.8" height="2.4" rx="1" />
+          <rect x="10.4" y="5" width="6.8" height="2.4" rx="1" />
+          <rect x="18.8" y="3.2" width="6.8" height="2.4" rx="1" />
+          <rect x="27.2" y="1.4" width="6.8" height="2.4" rx="1" />
+        </svg>
+      );
+    case 'STRIDE':
+      return (
+        <svg viewBox="0 0 36 10" className="ssl-pat-svg" aria-hidden="true">
+          <circle cx="5" cy="7.5" r="1.1" opacity="0.35" />
+          <rect x="10" y="2.4" width="7.2" height="4.8" rx="1.2" />
+          <circle cx="21" cy="7.5" r="1.1" opacity="0.35" />
+          <rect x="26" y="2.4" width="7.2" height="4.8" rx="1.2" />
+        </svg>
+      );
+    case 'PULSE':
+      return (
+        <svg viewBox="0 0 36 10" className="ssl-pat-svg" aria-hidden="true">
+          <rect x="2" y="2.6" width="6" height="4.8" rx="1.1" />
+          <rect x="10.5" y="3.2" width="6" height="3.6" rx="1.1" opacity="0.72" />
+          <rect x="19" y="2.6" width="6" height="4.8" rx="1.1" />
+          <rect x="27.5" y="3.2" width="6" height="3.6" rx="1.1" opacity="0.72" />
+        </svg>
+      );
+    case 'ALBERTI':
+      return (
+        <svg viewBox="0 0 36 10" className="ssl-pat-svg is-stroke" aria-hidden="true">
+          <polyline points="2,8 7,2 12,5 17,2 22,8 27,2 32,5 35,2" fill="none" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+      );
+    case 'OFFBEAT':
+      return (
+        <svg viewBox="0 0 36 10" className="ssl-pat-svg" aria-hidden="true">
+          <rect x="6" y="2.4" width="3.5" height="5" rx="1" />
+          <rect x="14.5" y="2.4" width="3.5" height="5" rx="1" />
+          <rect x="23" y="2.4" width="3.5" height="5" rx="1" />
+          <rect x="31" y="2.4" width="3.5" height="5" rx="1" />
+        </svg>
+      );
+    case 'COUNTER':
+      return (
+        <svg viewBox="0 0 36 10" className="ssl-pat-svg" aria-hidden="true">
+          <rect x="9" y="3" width="9" height="3.8" rx="1.4" />
+          <rect x="22" y="1.6" width="11" height="3.8" rx="1.4" />
+        </svg>
+      );
+    case 'TREMOLO':
+      return (
+        <svg viewBox="0 0 36 10" className="ssl-pat-svg is-stroke" aria-hidden="true">
+          <polyline points="2,7 5,2.5 8,7 11,2.5 14,7 17,2.5 20,7 23,2.5 26,7 29,2.5 32,7 34,2.5" fill="none" strokeWidth="1.35" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+      );
+    case 'MOZART':
+      return (
+        <svg viewBox="0 0 36 10" className="ssl-pat-svg is-stroke" aria-hidden="true">
+          <polyline points="2,8 6,3 10,6 14,3 18,8 22,2 26,5.5 30,2 34,7" fill="none" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+      );
+    case 'BEETHOVEN':
+      return (
+        <svg viewBox="0 0 36 10" className="ssl-pat-svg is-stroke" aria-hidden="true">
+          <polyline points="2,8 6,5.5 10,2.5 14,8 18,5.5 22,2.5 26,8 30,5.5 34,2.5" fill="none" strokeWidth="1.45" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+      );
+    case 'DEBUSSY':
+      return (
+        <svg viewBox="0 0 36 10" className="ssl-pat-svg is-stroke" aria-hidden="true">
+          <path d="M2,7.5 C8,1 14,1.5 19,5.5 C24,9 29,2 34,2.5" fill="none" strokeWidth="1.5" strokeLinecap="round" />
+        </svg>
+      );
+    case 'WAGNER':
+      return (
+        <svg viewBox="0 0 36 10" className="ssl-pat-svg is-stroke" aria-hidden="true">
+          <path d="M2,8.5 L12,6.5 L22,4.2 L34,1.5" fill="none" strokeWidth="1.6" strokeLinecap="round" />
+        </svg>
+      );
+    case 'BERLIOZ':
+      return (
+        <svg viewBox="0 0 36 10" className="ssl-pat-svg is-stroke" aria-hidden="true">
+          <polyline points="2,8 8,2 14,7.5 20,1.5 26,7 34,2" fill="none" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+      );
+    default:
+      // CONTOUR arp wave
+      return (
+        <svg viewBox="0 0 36 10" className="ssl-pat-svg is-stroke" aria-hidden="true">
+          <path d="M2,7.5 Q10,1 18,5 T34,2.5" fill="none" strokeWidth="1.5" strokeLinecap="round" />
+        </svg>
+      );
+  }
+};
+
 export const TransportStrip: React.FC<TransportStripProps> = ({
   snapshot,
   canUndo,
@@ -69,72 +217,81 @@ export const TransportStrip: React.FC<TransportStripProps> = ({
   ];
 
   return (
-    <div className="ssl-console-bar" aria-label="SSL Transport and 4-Voice SATB Pattern Console">
-      {/* SECTION 1: SSL TACTILE TRANSPORT CLUSTER */}
+    <div className="ssl-console-bar" aria-label="SSL Transport, 4-Voice SATB Patterns, and Compose Console">
+      {/* SECTION 1: AUTHENTIC SSL FROSTED-WHITE BACKLIT TRANSPORT CLUSTER (◄◄  ►►  ■  ▶  ●) */}
       <div className="ssl-section ssl-transport-cluster">
         <button
           type="button"
-          className={`ssl-key ssl-play ${transport.playing ? 'is-lit' : ''}`}
-          onClick={onPlay}
-          title="Play (Spacebar)"
+          className="ssl-cap ssl-cap-nav"
+          onClick={() => dispatch({ type: 'SCRUB_BAR', delta: -1 })}
+          title="Rewind / Previous Bar"
+          aria-label="Previous Bar"
         >
-          <span className="ssl-key-led" />
-          <span>▶</span>
+          <svg viewBox="0 0 18 14" className="ssl-cap-svg" aria-hidden="true">
+            <polygon points="9,2 2,7 9,12" />
+            <polygon points="16,2 9,7 16,12" />
+          </svg>
         </button>
+
         <button
           type="button"
-          className={`ssl-key ssl-stop ${!transport.playing ? 'is-idle' : ''}`}
+          className="ssl-cap ssl-cap-nav"
+          onClick={() => dispatch({ type: 'SCRUB_BAR', delta: 1 })}
+          title="Forward / Next Bar"
+          aria-label="Next Bar"
+        >
+          <svg viewBox="0 0 18 14" className="ssl-cap-svg" aria-hidden="true">
+            <polygon points="2,2 9,7 2,12" />
+            <polygon points="9,2 16,7 9,12" />
+          </svg>
+        </button>
+
+        <button
+          type="button"
+          className={`ssl-cap ssl-cap-stop ${!transport.playing ? 'is-stopped' : ''}`}
           onClick={onStop}
           title="Stop & Reset Bar (Spacebar)"
+          aria-label="Stop"
         >
-          <span className="ssl-key-led" />
-          <span>■</span>
+          <svg viewBox="0 0 14 14" className="ssl-cap-svg" aria-hidden="true">
+            <rect x="3" y="3" width="8" height="8" rx="0.6" />
+          </svg>
         </button>
+
         <button
           type="button"
-          className={`ssl-key ssl-rec ${transport.recording ? 'is-lit' : ''}`}
+          className={`ssl-cap ssl-cap-play ${transport.playing ? 'is-playing' : ''}`}
+          onClick={onPlay}
+          title="Play (Spacebar)"
+          aria-label="Play"
+        >
+          <svg viewBox="0 0 14 14" className="ssl-cap-svg" aria-hidden="true">
+            <polygon points="3.5,2 12,7 3.5,12" />
+          </svg>
+        </button>
+
+        <button
+          type="button"
+          className={`ssl-cap ssl-cap-rec ${transport.recording ? 'is-armed' : ''}`}
           onClick={() => dispatch({ type: 'TOGGLE_REC' })}
           title="Record Arm"
+          aria-label="Record Arm"
         >
-          <span className="ssl-key-led" />
-          <span>●</span>
+          <svg viewBox="0 0 14 14" className="ssl-cap-svg is-rec-dot" aria-hidden="true">
+            <circle cx="7" cy="7" r="4.2" />
+          </svg>
         </button>
 
         <div className="ssl-vsep" />
 
         <button
           type="button"
-          className="ssl-key ssl-mini"
-          onClick={() => dispatch({ type: 'SCRUB_BAR', delta: -1 })}
-          title="Scrub Previous Bar"
+          className={`ssl-key ssl-undo ${canUndo ? 'is-ready' : 'is-empty'}`}
+          onClick={() => dispatch({ type: 'UNDO' })}
+          disabled={!canUndo}
+          title="Undo last edit (Cmd/Ctrl+Z)"
         >
-          &lt;
-        </button>
-        <button
-          type="button"
-          className="ssl-key ssl-mini"
-          onClick={() => dispatch({ type: 'SCRUB_BAR', delta: 1 })}
-          title="Scrub Next Bar"
-        >
-          &gt;
-        </button>
-        <button
-          type="button"
-          className="ssl-key ssl-undo"
-          onClick={() => dispatch({ type: canUndo ? 'UNDO' : 'CLEAR_PHRASE' })}
-          onContextMenu={(e) => {
-            e.preventDefault();
-            dispatch({ type: 'CLEAR_PHRASE' });
-          }}
-          onMouseDown={(e) => {
-            if (e.shiftKey) {
-              e.preventDefault();
-              dispatch({ type: 'CLEAR_PHRASE' });
-            }
-          }}
-          title="Click: Undo (Cmd/Ctrl+Z) • Shift+Click or Right-Click: Clear Phrase"
-        >
-          {canUndo ? 'UNDO' : 'CLR'}
+          UNDO
         </button>
       </div>
 
@@ -149,7 +306,7 @@ export const TransportStrip: React.FC<TransportStripProps> = ({
         </div>
       </div>
 
-      {/* SECTION 3: 4-VOICE SATB REGISTER PATTERN CONSOLE (B · T · A · S) */}
+      {/* SECTION 3: COMPACT 4-VOICE SATB CONSOLE + BRIGHT GRAPHICAL COMPOSE MODULE */}
       <div className="ssl-section ssl-satb-deck" aria-label="4-Voice SATB Register Pattern Console">
         {satbKeys.map((item) => {
           const isMuted = item.pattern === 'OFF';
@@ -185,6 +342,9 @@ export const TransportStrip: React.FC<TransportStripProps> = ({
                     {chords.doubleBass === 'OFF' ? '8vb' : chords.doubleBass}
                   </button>
                 )}
+                <span className="ssl-pat-glyph-wrap" title={`${item.fullName} Rhythm: ${item.pattern}`}>
+                  <SatbPatternGlyph pattern={item.pattern} />
+                </span>
               </div>
               <button
                 type="button"
@@ -197,6 +357,61 @@ export const TransportStrip: React.FC<TransportStripProps> = ({
             </div>
           );
         })}
+
+        {/* HALF-SIZED SATB FULL OFF / RESTORE KEY (matches bottom ↺ RESET PAT colorway) */}
+        {(() => {
+          const allSatbOff =
+            satbPatterns.bass === 'OFF' &&
+            satbPatterns.tenor === 'OFF' &&
+            satbPatterns.alto === 'OFF' &&
+            satbPatterns.soprano === 'OFF';
+          return (
+            <button
+              type="button"
+              className={`ssl-satb-off-btn ${allSatbOff ? 'is-all-off' : 'is-lit'}`}
+              onClick={() => dispatch({ type: 'TOGGLE_SATB_ALL_OFF' })}
+              title={
+                allSatbOff
+                  ? 'All SATB voices are OFF — click to restore B/T/A/S back to PEDAL/SUSTAIN/SUSTAIN/HOLD'
+                  : 'SATB Full OFF — mute Bass, Tenor, Alto & Soprano voices at once (click again to restore)'
+              }
+            >
+              <span>SATB</span>
+              <span>{allSatbOff ? 'ON' : 'OFF'}</span>
+            </button>
+          );
+        })()}
+
+        {/* BRIGHT GRAPHICAL COMPOSE MODULE (aligned dead-flush with Screen C above!) */}
+        <div
+          className={`ssl-compose-box ${snapshot.interaction.composeAssistActive ? 'is-assistant-live' : ''}`}
+          aria-label="Compose Fresh or Auto MIDI Progression"
+        >
+          <div className="ssl-compose-head">
+            <svg viewBox="0 0 14 14" className="ssl-compose-icon" aria-hidden="true">
+              <path d="M7 1 L8.5 5.2 L13 6.8 L8.5 8.4 L7 13 L5.5 8.4 L1 6.8 L5.5 5.2 Z" />
+            </svg>
+            <span>COMPOSE ASSISTANT</span>
+          </div>
+          <div className="ssl-compose-btns">
+            <button
+              type="button"
+              className="ssl-compose-sub is-fresh"
+              onClick={() => dispatch({ type: 'COMPOSE_FRESH' })}
+              title="FRESH: Reset board to a blank 16-bar roll on Bar 1 and wake the Compose Assistant (Undoable)"
+            >
+              FRESH
+            </button>
+            <button
+              type="button"
+              className="ssl-compose-sub is-auto"
+              onClick={() => dispatch({ type: 'COMPOSE_AUTO' })}
+              title="AUTO: Generate a brand-new strictly voice-led 16-bar progression with Compose Assistant active (Undoable)"
+            >
+              AUTO
+            </button>
+          </div>
+        </div>
       </div>
     </div>
   );

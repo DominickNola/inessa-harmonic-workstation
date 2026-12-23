@@ -1,7 +1,7 @@
 import React, { useEffect, useRef } from 'react';
 import { COMPOSER_PROFILES, projectArpPattern16 } from '../../engine/arpEngine';
 import { getGlyphMeta } from '../../engine/contourTable';
-import { midiToNoteName } from '../../engine/harmonyLut';
+import { DEGREE_TEMPLATES, midiToNoteName, NOTE_NAMES, TRANSITION_LUT } from '../../engine/harmonyLut';
 import type { ArpRate, InessaCommand, InessaSnapshot } from '../../types/state';
 
 interface PianoRoll16Props {
@@ -133,7 +133,8 @@ export const PianoRoll16: React.FC<PianoRoll16Props> = ({ snapshot, dispatch }) 
 
       if (hasBar) {
         const barSlot = snapshot.chords.bars[barNum];
-        const label = showArpOverlay ? `${i + 1}` : `${barNum + 1} ${barSlot.roman}`;
+        const hasNotes = barSlot.voicingMidi.length > 0 || (barSlot.noteEvents?.length ?? 0) > 0;
+        const label = showArpOverlay ? `${i + 1}` : hasNotes ? `${barNum + 1} ${barSlot.roman}` : `${barNum + 1}`;
         const fontSize = label.length >= 6 ? 7.5 : 8.5;
         ctx.font = `${isCursorCol ? 700 : 500} ${fontSize}px "JetBrains Mono", monospace`;
         ctx.fillStyle = isPlayCol ? '#38bdf8' : isCursorCol ? '#fbbf24' : '#7c8da6';
@@ -141,10 +142,62 @@ export const PianoRoll16: React.FC<PianoRoll16Props> = ({ snapshot, dispatch }) 
       }
     }
 
-    // 3A. ARP PATTERN MODE (16 Glowing Steps)
+    // Helper: map any ARP note pitch to the active chord's exact SATB register color
+    // Exact chord-tone matches inherit that voice's color; octave-shifted notes inherit the
+    // nearest SATB register band of the chord so the same pitch register has the same color
+    // on both the 16-bar screen and the ARP screen.
+    const voiceColorForArpStep = (
+      midi: number,
+      voicing: readonly number[],
+      fallbackVoiceIdx: number
+    ): string => {
+      if (voicing.length > 0) {
+        let bestIdx = 0;
+        let bestDist = Infinity;
+        for (let v = 0; v < voicing.length; v++) {
+          const dist = Math.abs(midi - voicing[v]);
+          if (dist < bestDist) {
+            bestDist = dist;
+            bestIdx = v;
+          }
+        }
+        return VOICE_COLORS[Math.min(bestIdx, VOICE_COLORS.length - 1)];
+      }
+      const safeFallback = fallbackVoiceIdx >= 0 ? fallbackVoiceIdx : 0;
+      return VOICE_COLORS[Math.min(safeFallback, VOICE_COLORS.length - 1)];
+    };
+
+    // 3A. ARP PATTERN MODE (16 SATB Color-Coordinated Steps + Ghost Chord Reference Rails)
     if (showArpOverlay) {
+      const previewVoicing =
+        activeBar.voicingMidi.length > 0
+          ? activeBar.voicingMidi
+          : snapshot.chords.voicingMidi.length > 0
+            ? snapshot.chords.voicingMidi
+            : [
+                48 + snapshot.key.tonicPc,
+                48 + snapshot.key.tonicPc + (snapshot.key.mode === 'major' ? 4 : 3),
+                48 + snapshot.key.tonicPc + 7,
+                60 + snapshot.key.tonicPc,
+              ];
+
+      // Subtle SATB chord-tone reference rails matching the original chord's register colors
+      for (let v = 0; v < previewVoicing.length; v++) {
+        const chordMidi = Math.max(MIN_MIDI, Math.min(MAX_MIDI, previewVoicing[v]));
+        const railY = HEADER_H + (MAX_MIDI - chordMidi) * rowH;
+        const railH = Math.max(3.5, rowH * 1.65);
+        const railColor = VOICE_COLORS[Math.min(v, VOICE_COLORS.length - 1)];
+        ctx.save();
+        ctx.fillStyle = railColor;
+        ctx.globalAlpha = 0.14;
+        ctx.fillRect(KEYBOARD_W, railY - railH * 0.2, gridW, railH);
+        ctx.globalAlpha = 0.38;
+        ctx.fillRect(KEYBOARD_W, railY - railH * 0.2, 3, railH);
+        ctx.restore();
+      }
+
       const pattern = projectArpPattern16(
-        snapshot.chords.voicingMidi,
+        previewVoicing,
         snapshot.arp.composer,
         snapshot.arp.glyphId,
         snapshot.modMatrix.spread.effective,
@@ -160,12 +213,19 @@ export const PianoRoll16: React.FC<PianoRoll16Props> = ({ snapshot, dispatch }) 
         const noteW = Math.max(4, (colW - 4) * snapshot.arp.gate);
         const noteH = Math.max(5, rowH * 2.1);
         const isCurrentStep = snapshot.transport.playing && snapshot.arp.stepIdx === i;
+        const noteColor = voiceColorForArpStep(pt.midi, previewVoicing, pt.voiceIdx);
 
         ctx.save();
-        ctx.shadowColor = isCurrentStep ? '#fef08a' : '#c084fc';
-        ctx.shadowBlur = isCurrentStep ? 14 : 8;
-        ctx.fillStyle = isCurrentStep ? '#fde047' : '#d8b4fe';
+        ctx.shadowColor = isCurrentStep ? '#fef08a' : noteColor;
+        ctx.shadowBlur = isCurrentStep ? 14 : 9;
+        ctx.fillStyle = noteColor;
+        ctx.globalAlpha = isCurrentStep ? 1.0 : 0.92;
         ctx.fillRect(x, y - noteH * 0.3, noteW, noteH);
+        if (isCurrentStep) {
+          ctx.strokeStyle = '#fef08a';
+          ctx.lineWidth = 1.4;
+          ctx.strokeRect(x + 0.5, y - noteH * 0.3 + 0.5, Math.max(2, noteW - 1), noteH - 1);
+        }
         ctx.restore();
       }
     } else {
@@ -190,7 +250,7 @@ export const PianoRoll16: React.FC<PianoRoll16Props> = ({ snapshot, dispatch }) 
             const y = HEADER_H + (MAX_MIDI - midi) * rowH;
             const noteH = Math.max(3.5, rowH * 1.65);
 
-            // Pitch-register color gradient: Bass cyan -> Tenor indigo -> Alto violet -> Melody warm orange-gold
+            // Unified SATB pitch-register color mapping: Bass sky -> Tenor indigo -> Alto violet -> Soprano cyan
             const color =
               midi < 48
                 ? VOICE_COLORS[0]
@@ -198,7 +258,7 @@ export const PianoRoll16: React.FC<PianoRoll16Props> = ({ snapshot, dispatch }) 
                   ? VOICE_COLORS[1]
                   : midi < 72
                     ? VOICE_COLORS[2]
-                    : '#fb923c';
+                    : VOICE_COLORS[3];
 
             ctx.fillStyle = color;
             ctx.globalAlpha = isCurrentBar ? 0.96 : 0.78;
@@ -406,67 +466,232 @@ export const PianoRoll16: React.FC<PianoRoll16Props> = ({ snapshot, dispatch }) 
         />
       </div>
 
-      {/* Right Live Voice-Leading & ICV Audit Wing */}
-      <aside className="oled-side-panel is-right">
-        <div className="oled-panel-head oled-panel-head-row">
-          <span>
-            BAR {activeBar.barIdx + 1}/{totalBars}
-          </span>
-          {totalPages > 1 && (
-            <div className="oled-page-nav" title="Page through 16-bar song banks">
-              <button
-                type="button"
-                className="oled-mini-btn"
-                onClick={() =>
-                  dispatch({
-                    type: 'SET_WRITE_CURSOR',
-                    barIdx: Math.max(0, (pageIdx - 1) * 16),
-                  })
-                }
-              >
-                ◀
-              </button>
-              <span className="oled-page-lbl">
-                {pageStart + 1}–{pageEnd}
+      {/* Screen C: Live Harmonic Audit & Persistent Illuminated Composer Assistant (locked vertically to COMPOSE dock) */}
+      {(() => {
+        const isBarEmpty =
+          activeBar.voicingMidi.length === 0 && (activeBar.noteEvents?.length ?? 0) === 0;
+        const assistLive = snapshot.interaction.composeAssistActive || isBarEmpty;
+        const tonicName = NOTE_NAMES[snapshot.key.tonicPc & 11];
+        const rootRoman = snapshot.key.mode === 'major' ? 'I' : 'i';
+        const prevBarSlot =
+          activeBar.barIdx > 0 ? snapshot.chords.bars[activeBar.barIdx - 1] : null;
+        const prevHasNotes = Boolean(prevBarSlot && prevBarSlot.voicingMidi.length > 0);
+        const refDeg = !isBarEmpty
+          ? activeBar.degreeIdx
+          : prevHasNotes && prevBarSlot
+            ? prevBarSlot.degreeIdx
+            : 0;
+        const edges = TRANSITION_LUT[refDeg & 7];
+        const romanFor = (deg: number) => {
+          const tpl = DEGREE_TEMPLATES[deg & 7];
+          if (snapshot.key.mode === 'major') return tpl.romanMajor;
+          return snapshot.key.minorVariant === 'harmonic' ? tpl.romanMinorHarm : tpl.romanMinorNat;
+        };
+        const seenLabels = new Set<string>();
+        const strictNext = edges
+          .filter((e) => e.strict && e.toDegree !== refDeg)
+          .filter((e) => {
+            const lbl = romanFor(e.toDegree);
+            if (seenLabels.has(lbl)) return false;
+            seenLabels.add(lbl);
+            return true;
+          })
+          .slice(0, 4);
+        const isCadenceNext = ((activeBar.barIdx + (isBarEmpty ? 0 : 1)) & 3) === 3;
+        const writtenCount = snapshot.chords.bars.reduce(
+          (acc, b) => acc + (b.voicingMidi.length > 0 || (b.noteEvents?.length ?? 0) > 0 ? 1 : 0),
+          0
+        );
+
+        return (
+          <aside className={`oled-side-panel is-right ${assistLive ? 'is-assistant-live' : ''}`}>
+            <div className="oled-panel-head oled-panel-head-row">
+              <span>
+                BAR {activeBar.barIdx + 1}/{totalBars}
               </span>
-              <button
-                type="button"
-                className="oled-mini-btn"
-                onClick={() =>
-                  dispatch({
-                    type: 'SET_WRITE_CURSOR',
-                    barIdx: Math.min(totalBars - 1, (pageIdx + 1) * 16),
-                  })
-                }
-              >
-                ▶
-              </button>
+              {totalPages > 1 ? (
+                <div className="oled-page-nav" title="Page through 16-bar song banks">
+                  <button
+                    type="button"
+                    className="oled-mini-btn"
+                    onClick={() =>
+                      dispatch({
+                        type: 'SET_WRITE_CURSOR',
+                        barIdx: Math.max(0, (pageIdx - 1) * 16),
+                      })
+                    }
+                  >
+                    ◀
+                  </button>
+                  <span className="oled-page-lbl">
+                    {pageStart + 1}–{pageEnd}
+                  </span>
+                  <button
+                    type="button"
+                    className="oled-mini-btn"
+                    onClick={() =>
+                      dispatch({
+                        type: 'SET_WRITE_CURSOR',
+                        barIdx: Math.min(totalBars - 1, (pageIdx + 1) * 16),
+                      })
+                    }
+                  >
+                    ▶
+                  </button>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  className={`oled-assist-pill ${assistLive ? 'is-on' : ''}`}
+                  onClick={() =>
+                    dispatch({
+                      type: 'SET_COMPOSE_ASSIST',
+                      active: !snapshot.interaction.composeAssistActive,
+                    })
+                  }
+                  title="Toggle persistent Compose Assistant overlay in Screen C"
+                >
+                  ✦ {assistLive ? 'ASSIST ON' : 'ASSIST'}
+                </button>
+              )}
             </div>
-          )}
-        </div>
 
-        <div className="oled-audit-roman">
-          <span className="audit-sym">{activeBar.roman}</span>
-          <span className="audit-fn">{activeBar.functionTag}</span>
-        </div>
+            {/* TOP STRIP: Live Chord Info (compact when Compose Assistant is active so Assistant persists below!) */}
+            {!isBarEmpty && (
+              <div className={`oled-chord-zone ${assistLive ? 'is-compact' : ''}`}>
+                <div className="oled-audit-roman">
+                  <span className="audit-sym">{activeBar.roman}</span>
+                  <span className="audit-fn">{activeBar.functionTag}</span>
+                </div>
 
-        <div className="oled-audit-notes">
-          {activeBar.voicingMidi.map((m, idx) => (
-            <span key={idx} className="audit-note-chip" style={{ borderColor: VOICE_COLORS[Math.min(idx, 4)] }}>
-              {midiToNoteName(m)}
-            </span>
-          ))}
-        </div>
+                <div className="oled-audit-notes">
+                  {activeBar.voicingMidi.map((m, idx) => (
+                    <span
+                      key={idx}
+                      className="audit-note-chip"
+                      style={{ borderColor: VOICE_COLORS[Math.min(idx, 4)] }}
+                    >
+                      {midiToNoteName(m)}
+                    </span>
+                  ))}
+                </div>
 
-        <div className="oled-audit-badges">
-          <span className="audit-badge is-icv">ICV {activeBar.icv}</span>
-          <span className={`audit-badge ${activeBar.parallelClean ? 'is-clean' : 'is-warn'}`}>
-            {activeBar.parallelClean ? '✓ 0 PARALLELS' : '⚠ PARALLEL'}
-          </span>
-        </div>
+                <div className="oled-audit-badges">
+                  <span className="audit-badge is-icv">ICV {activeBar.icv}</span>
+                  <span className={`audit-badge ${activeBar.parallelClean ? 'is-clean' : 'is-warn'}`}>
+                    {activeBar.parallelClean ? '✓ 0 PARALLELS' : '⚠ PARALLEL'}
+                  </span>
+                </div>
 
-        <p className="oled-audit-text">{activeBar.auditText}</p>
-      </aside>
+                {!assistLive && <p className="oled-audit-text">{activeBar.auditText}</p>}
+              </div>
+            )}
+
+            {/* PERSISTENT COMPOSER ASSISTANT ZONE (stays lit & visible across every chord change!) */}
+            {assistLive ? (
+              isBarEmpty && writtenCount === 0 ? (
+                <div className="oled-guide-list">
+                  <div className="oled-guide-step">
+                    <span className="oled-step-num">1</span>
+                    <div className="oled-step-body">
+                      <strong>CHOOSE BAR:</strong> Click 1–16 on roll (<strong>Bar {activeBar.barIdx + 1}</strong> armed).
+                    </div>
+                  </div>
+                  <div className="oled-guide-step">
+                    <span className="oled-step-num">2</span>
+                    <div className="oled-step-body">
+                      <strong>MOTION (Left):</strong> Pick voice flow —{' '}
+                      <span className="hl-cyan">{snapshot.voiceLeading.motion}</span>.
+                    </div>
+                  </div>
+                  <div className="oled-guide-step">
+                    <span className="oled-step-num">3</span>
+                    <div className="oled-step-body">
+                      <strong>KNOBS (Down Left):</strong> Set <strong>DURATION</strong>,{' '}
+                      <strong>SPREAD</strong>, <strong>CADENCE</strong> &amp; <strong>DISS</strong>.
+                    </div>
+                  </div>
+                  <div className="oled-guide-step is-final">
+                    <span className="oled-step-num">4</span>
+                    <div className="oled-step-body">
+                      <strong>TAP <span className="hl-cyan">C3 → R</span> ({rootRoman}):</strong> Drops{' '}
+                      <strong>{tonicName}</strong> root — then follow{' '}
+                      <span className="hl-green">lit green pads</span>!
+                    </div>
+                  </div>
+                </div>
+              ) : (
+                <div className="oled-assist-deck">
+                  <div className="oled-assist-status">
+                    <span className="oled-assist-dot" />
+                    <span>
+                      {isBarEmpty
+                        ? `BAR ${activeBar.barIdx + 1} ARMED (${writtenCount}/16 WRITTEN)`
+                        : isCadenceNext
+                          ? `CADENCE NEXT • BAR ${Math.min(totalBars, activeBar.barIdx + 2)}`
+                          : `ASSISTANT LIVE • ${writtenCount}/${totalBars} BARS`}
+                    </span>
+                  </div>
+
+                  <div className="oled-assist-tip">
+                    {isBarEmpty ? (
+                      <>
+                        Tap a <span className="hl-green">lit green pad</span> below for{' '}
+                        <strong>Bar {activeBar.barIdx + 1}</strong>, tweak{' '}
+                        <span className="hl-cyan">SPREAD/DISS</span>, or hit <strong>▶</strong>.
+                      </>
+                    ) : isCadenceNext ? (
+                      <>
+                        Phrase ending ahead — land on <span className="hl-cyan">V7</span> or resolve to{' '}
+                        <span className="hl-green">{rootRoman}</span> for a textbook cadence!
+                      </>
+                    ) : (
+                      <>
+                        Keep walking <span className="hl-green">lit green pads</span> — or press{' '}
+                        <strong>▶</strong> &amp; cycle <strong>B·T·A·S</strong> / <strong>COMBO</strong>.
+                      </>
+                    )}
+                  </div>
+
+                  <div className="oled-next-compass is-assist">
+                    <span className="oled-next-head">
+                      {isCadenceNext ? 'CADENCE TARGETS' : 'NEXT LIT GREEN PADS'}
+                    </span>
+                    <div className="oled-next-chips">
+                      {strictNext.map((edge) => (
+                        <span
+                          key={edge.toDegree}
+                          className={`oled-next-chip ${edge.cadenceType ? 'is-cadence' : ''}`}
+                          title={edge.reason}
+                        >
+                          {romanFor(edge.toDegree)}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              )
+            ) : (
+              <div className="oled-next-compass">
+                <span className="oled-next-head">
+                  {isCadenceNext ? 'CADENCE TARGET (NEXT BAR)' : 'NEXT LIT GREEN PADS'}
+                </span>
+                <div className="oled-next-chips">
+                  {strictNext.map((edge) => (
+                    <span
+                      key={edge.toDegree}
+                      className={`oled-next-chip ${edge.cadenceType ? 'is-cadence' : ''}`}
+                      title={edge.reason}
+                    >
+                      {romanFor(edge.toDegree)}
+                    </span>
+                  ))}
+                </div>
+              </div>
+            )}
+          </aside>
+        );
+      })()}
     </div>
   );
 };
