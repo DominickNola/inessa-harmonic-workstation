@@ -289,6 +289,18 @@ body,
   color: #fef3c7;
 }
 
+.oled-pill.is-piece {
+  border-color: rgba(56, 189, 248, 0.45);
+  color: #bae6fd;
+}
+
+.oled-pill.is-piece.is-on {
+  border-color: #38bdf8;
+  background: linear-gradient(180deg, rgba(56, 189, 248, 0.3), rgba(99, 102, 241, 0.28));
+  color: #f0f9ff;
+  box-shadow: 0 0 10px rgba(56, 189, 248, 0.4);
+}
+
 .oled-pill.is-composer {
   border-color: rgba(245, 158, 11, 0.45);
   color: #fde68a;

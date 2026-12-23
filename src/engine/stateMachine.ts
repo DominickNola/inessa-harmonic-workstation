@@ -11,6 +11,7 @@ import type {
 import { COMPOSER_ORDER } from './arpEngine';
 import { computeEffectiveMod, sampleContour } from './contourTable';
 import { NOTE_NAMES, lookupTransitionEdge } from './harmonyLut';
+import { REPERTOIRE_ORDER, REPERTOIRE_PRESETS, buildRepertoireBars } from './repertoirePresets';
 import { buildBarSlot, selectNextDegreeO1 } from './voiceLeading';
 
 const MAX_HISTORY = 64;
@@ -214,6 +215,7 @@ export function createInitialSnapshot(): InessaSnapshot {
       armedDestination: null,
       writeCursorBar: 0,
       lastTriggerBar: 0,
+      activeRepertoire: 'INESSA',
     }),
     midi: Object.freeze({
       enabled: false,
@@ -236,6 +238,8 @@ function isUndoableCommand(cmd: InessaCommand): boolean {
     case 'TRIGGER_PAD':
     case 'TOGGLE_CELL_MODIFIER':
     case 'ASSIGN_MOD_GLYPH':
+    case 'LOAD_REPERTOIRE':
+    case 'CYCLE_REPERTOIRE':
     case 'CLEAR_PHRASE':
     case 'SET_MOTION':
     case 'SET_KEY':
@@ -629,6 +633,94 @@ export function reduceSnapshot(state: InessaSnapshot, cmd: InessaCommand): Iness
         interaction: Object.freeze({
           ...state.interaction,
           railMode: nextComposer !== 'CONTOUR' ? 'ARP' : state.interaction.railMode,
+        }),
+      });
+    }
+
+    case 'CYCLE_REPERTOIRE': {
+      const idx = REPERTOIRE_ORDER.indexOf(state.interaction.activeRepertoire);
+      const nextId = REPERTOIRE_ORDER[(idx + 1) % REPERTOIRE_ORDER.length];
+      return reduceSnapshot(state, { type: 'LOAD_REPERTOIRE', id: nextId });
+    }
+
+    case 'LOAD_REPERTOIRE': {
+      const preset = REPERTOIRE_PRESETS[cmd.id];
+      const disSlot = makeModSlot(preset.disBase, preset.disGlyphId, 1, 0);
+      const sprSlot = makeModSlot(preset.spreadBase, state.modMatrix.spread.glyphId, 1, 0);
+      const durSlot = makeModSlot(preset.durationBase, state.modMatrix.duration.glyphId, 1, 0);
+
+      const customBars = buildRepertoireBars(preset);
+      const bars =
+        customBars ??
+        buildInitialBars({
+          tonicPc: preset.tonicPc,
+          mode: preset.mode,
+          minorVariant: 'harmonic',
+          chordsGlyphId: preset.chordsGlyphId,
+          dissonanceSlot: disSlot,
+          spread: sprSlot.effective,
+          motion: preset.motion,
+          wedgeExch: 'OFF',
+        });
+
+      const b0 = bars[0];
+      return Object.freeze({
+        ...state,
+        version: nextVer,
+        key: Object.freeze({
+          tonicPc: preset.tonicPc,
+          tonicName: preset.tonicName,
+          mode: preset.mode,
+          minorVariant: 'harmonic',
+        }),
+        transport: Object.freeze({
+          ...state.transport,
+          bpm: preset.bpm,
+          bar: 1,
+          beat: 1,
+          subTick: 0,
+          step: 0,
+        }),
+        chords: Object.freeze({
+          ...state.chords,
+          glyphId: preset.chordsGlyphId,
+          stepIdx: 0,
+          activeDegreeIdx: b0.degreeIdx,
+          activeRegister: b0.registerRow,
+          activeRoman: b0.roman,
+          voicingMidi: b0.voicingMidi,
+          regTarget: b0.regTarget,
+          disTarget: b0.disTarget,
+          bars,
+        }),
+        arp: Object.freeze({
+          ...state.arp,
+          active: preset.arpActive,
+          composer: preset.arpComposer,
+          stepIdx: 0,
+        }),
+        modMatrix: Object.freeze({
+          ...state.modMatrix,
+          dissonance: disSlot,
+          spread: sprSlot,
+          duration: durSlot,
+        }),
+        voiceLeading: Object.freeze({
+          ...state.voiceLeading,
+          motion: preset.motion,
+          autoFree: preset.autoFree,
+          override: preset.override,
+        }),
+        interaction: Object.freeze({
+          ...state.interaction,
+          activeRepertoire: preset.id,
+          writeCursorBar: 0,
+          lastTriggerBar: 0,
+          armedDestination: null,
+        }),
+        audio: Object.freeze({
+          ...state.audio,
+          tone: preset.pianoTone,
         }),
       });
     }

@@ -3,6 +3,7 @@ import type { SampleLoadStatus } from '../audio/pianoSynth';
 import type { MidiOutputInfo } from '../audio/webMidiBus';
 import { COMPOSER_PROFILES } from '../engine/arpEngine';
 import { NOTE_NAMES } from '../engine/harmonyLut';
+import { REPERTOIRE_PRESETS } from '../engine/repertoirePresets';
 import type { CameraPreset, InessaCommand, InessaSnapshot } from '../types/state';
 
 interface OledHeaderProps {
@@ -125,6 +126,18 @@ export const OledHeader: React.FC<OledHeaderProps> = ({
             ))}
           </div>
         )}
+
+        {/* Curated 16-Bar Repertoire Bank (Inessa, Bach, Beethoven, Tristan, Arabesque, Voiles) */}
+        <button
+          type="button"
+          className={`oled-pill is-piece ${snapshot.interaction.activeRepertoire !== 'INESSA' ? 'is-on' : ''}`}
+          onClick={() => dispatch({ type: 'CYCLE_REPERTOIRE' })}
+          title={`16-Bar Example: ${REPERTOIRE_PRESETS[snapshot.interaction.activeRepertoire].fullTitle} — Click to cycle Bach / Beethoven / Tristan / Arabesque / Voiles / Inessa`}
+        >
+          {snapshot.interaction.activeRepertoire === 'INESSA'
+            ? 'PIECE'
+            : snapshot.interaction.activeRepertoire}
+        </button>
 
         {/* Composer Arpeggiator Bank (Mozart, Beethoven, Debussy, Wagner, Berlioz) */}
         <button

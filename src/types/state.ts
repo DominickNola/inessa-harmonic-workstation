@@ -30,6 +30,7 @@ export type ExtensionModifier = '7th' | '9th' | '11th' | '13th' | 'alt' | 'diss'
 export type RegisterRow = 'C4' | 'C3' | 'C2';
 export type ArpRate = '1/8' | '1/16' | '1/32';
 export type ComposerArpStyle = 'CONTOUR' | 'MOZART' | 'BEETHOVEN' | 'DEBUSSY' | 'WAGNER' | 'BERLIOZ';
+export type RepertoireId = 'INESSA' | 'BACH' | 'BEETHOVEN' | 'TRISTAN' | 'ARABESQUE' | 'VOILES';
 export type ViewportMode = 'roll' | 'corridor';
 export type CameraPreset = 1 | 2 | 3;
 
@@ -125,6 +126,7 @@ export interface InessaSnapshot {
     readonly armedDestination: ModDestination | null;
     readonly writeCursorBar: number;     // 0..15
     readonly lastTriggerBar: number;     // 0..15
+    readonly activeRepertoire: RepertoireId;
   };
   readonly midi: {
     readonly enabled: boolean;
@@ -164,6 +166,8 @@ export type InessaCommand =
   | { type: 'SET_ARP_ACTIVE'; active: boolean }
   | { type: 'SET_ARP_COMPOSER'; composer: ComposerArpStyle }
   | { type: 'CYCLE_ARP_COMPOSER' }
+  | { type: 'LOAD_REPERTOIRE'; id: RepertoireId }
+  | { type: 'CYCLE_REPERTOIRE' }
   | { type: 'SET_ARP_PARAMS'; rate?: ArpRate; gate?: number; swing?: number }
   | {
       type: 'TRIGGER_PAD';
