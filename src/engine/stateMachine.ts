@@ -169,6 +169,7 @@ export function createInitialSnapshot(): InessaSnapshot {
       lookaheadK: 16,
     }),
     chords: Object.freeze({
+      active: true,
       glyphId: 1,
       stepIdx: 0,
       rateDiv: 1,
@@ -216,6 +217,7 @@ export function createInitialSnapshot(): InessaSnapshot {
       writeCursorBar: 0,
       lastTriggerBar: 0,
       activeRepertoire: 'INESSA',
+      importedTitle: null,
     }),
     midi: Object.freeze({
       enabled: false,
@@ -240,6 +242,7 @@ function isUndoableCommand(cmd: InessaCommand): boolean {
     case 'ASSIGN_MOD_GLYPH':
     case 'LOAD_REPERTOIRE':
     case 'CYCLE_REPERTOIRE':
+    case 'IMPORT_MIDI_PHRASE':
     case 'CLEAR_PHRASE':
     case 'SET_MOTION':
     case 'SET_KEY':
@@ -591,10 +594,20 @@ export function reduceSnapshot(state: InessaSnapshot, cmd: InessaCommand): Iness
           railMode: cmd.mode,
           armedDestination: null,
         }),
-        arp: Object.freeze({
-          ...state.arp,
-          active: cmd.mode === 'ARP' ? true : state.arp.active,
-        }),
+      });
+
+    case 'SET_CHORDS_ACTIVE':
+      return Object.freeze({
+        ...state,
+        version: nextVer,
+        chords: Object.freeze({ ...state.chords, active: cmd.active }),
+      });
+
+    case 'TOGGLE_CHORDS_ACTIVE':
+      return Object.freeze({
+        ...state,
+        version: nextVer,
+        chords: Object.freeze({ ...state.chords, active: !state.chords.active }),
       });
 
     case 'SET_ARP_ACTIVE':
@@ -602,6 +615,13 @@ export function reduceSnapshot(state: InessaSnapshot, cmd: InessaCommand): Iness
         ...state,
         version: nextVer,
         arp: Object.freeze({ ...state.arp, active: cmd.active }),
+      });
+
+    case 'TOGGLE_ARP_ACTIVE':
+      return Object.freeze({
+        ...state,
+        version: nextVer,
+        arp: Object.freeze({ ...state.arp, active: !state.arp.active }),
       });
 
     case 'SET_ARP_COMPOSER':
@@ -628,11 +648,11 @@ export function reduceSnapshot(state: InessaSnapshot, cmd: InessaCommand): Iness
         arp: Object.freeze({
           ...state.arp,
           composer: nextComposer,
-          active: nextComposer !== 'CONTOUR' ? true : state.arp.active,
+          active: nextComposer !== 'CONTOUR' ? true : false,
         }),
         interaction: Object.freeze({
           ...state.interaction,
-          railMode: nextComposer !== 'CONTOUR' ? 'ARP' : state.interaction.railMode,
+          railMode: nextComposer !== 'CONTOUR' ? 'ARP' : 'CHORDS',
         }),
       });
     }
@@ -683,6 +703,7 @@ export function reduceSnapshot(state: InessaSnapshot, cmd: InessaCommand): Iness
         }),
         chords: Object.freeze({
           ...state.chords,
+          active: true,
           glyphId: preset.chordsGlyphId,
           stepIdx: 0,
           activeDegreeIdx: b0.degreeIdx,
@@ -714,6 +735,7 @@ export function reduceSnapshot(state: InessaSnapshot, cmd: InessaCommand): Iness
         interaction: Object.freeze({
           ...state.interaction,
           activeRepertoire: preset.id,
+          importedTitle: null,
           writeCursorBar: 0,
           lastTriggerBar: 0,
           armedDestination: null,
@@ -721,6 +743,52 @@ export function reduceSnapshot(state: InessaSnapshot, cmd: InessaCommand): Iness
         audio: Object.freeze({
           ...state.audio,
           tone: preset.pianoTone,
+        }),
+      });
+    }
+
+    case 'IMPORT_MIDI_PHRASE': {
+      const b0 = cmd.bars[0];
+      return Object.freeze({
+        ...state,
+        version: nextVer,
+        key: Object.freeze({
+          tonicPc: cmd.tonicPc,
+          tonicName: NOTE_NAMES[cmd.tonicPc & 11],
+          mode: cmd.mode,
+          minorVariant: 'harmonic',
+        }),
+        transport: Object.freeze({
+          ...state.transport,
+          bpm: cmd.bpm,
+          bar: 1,
+          beat: 1,
+          subTick: 0,
+          step: 0,
+        }),
+        chords: Object.freeze({
+          ...state.chords,
+          active: true,
+          stepIdx: 0,
+          activeDegreeIdx: b0.degreeIdx,
+          activeRegister: b0.registerRow,
+          activeRoman: b0.roman,
+          voicingMidi: b0.voicingMidi,
+          regTarget: b0.regTarget,
+          disTarget: b0.disTarget,
+          bars: cmd.bars,
+        }),
+        voiceLeading: Object.freeze({
+          ...state.voiceLeading,
+          autoFree: 'FREE',
+          override: true,
+        }),
+        interaction: Object.freeze({
+          ...state.interaction,
+          importedTitle: cmd.title,
+          writeCursorBar: 0,
+          lastTriggerBar: 0,
+          armedDestination: null,
         }),
       });
     }

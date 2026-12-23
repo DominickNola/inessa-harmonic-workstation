@@ -11,6 +11,7 @@ interface OledHeaderProps {
   midiOutputs: readonly MidiOutputInfo[];
   pianoStatus: SampleLoadStatus;
   onRefreshMidi: () => void;
+  onImportMidiFile: (file: File) => void;
   onExportMidi: () => void;
   onToggleExtView: () => void;
   dispatch: (cmd: InessaCommand) => void;
@@ -21,6 +22,7 @@ export const OledHeader: React.FC<OledHeaderProps> = ({
   midiOutputs,
   pianoStatus,
   onRefreshMidi,
+  onImportMidiFile,
   onExportMidi,
   onToggleExtView,
   dispatch,
@@ -196,6 +198,28 @@ export const OledHeader: React.FC<OledHeaderProps> = ({
         >
           {midi.enabled ? `MIDI: ${midi.outputName.slice(0, 10)}` : 'MIDI'}
         </button>
+
+        {/* Direct desktop .mid import (or drag & drop anywhere on chassis) */}
+        <label
+          className={`oled-pill is-import ${snapshot.interaction.importedTitle ? 'is-on' : ''}`}
+          title={
+            snapshot.interaction.importedTitle
+              ? `Loaded MIDI: ${snapshot.interaction.importedTitle} — Click to import another .mid file (or drag & drop anywhere on chassis)`
+              : 'Import any Desktop .MID file into Inessa (or drag & drop .mid anywhere on chassis)'
+          }
+        >
+          <input
+            type="file"
+            accept=".mid,.midi,audio/midi,audio/x-midi"
+            style={{ display: 'none' }}
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              if (file) onImportMidiFile(file);
+              e.currentTarget.value = '';
+            }}
+          />
+          {snapshot.interaction.importedTitle ? `MID: ${snapshot.interaction.importedTitle.slice(0, 8)}` : '+MID'}
+        </label>
 
         {/* Direct .mid export */}
         <button

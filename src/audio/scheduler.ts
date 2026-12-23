@@ -99,15 +99,17 @@ export class UnifiedScheduler {
       const deltaMs = (eventAudioTime - nowAudio) * 1000;
       const eventMidiTimeMs = nowPerf + deltaMs;
 
-      // 1. Bar boundary -> advance independent CHORDS/MOD clocks & fire unified chord event
+      // 1. Bar boundary -> advance independent CHORDS/MOD clocks & fire unified chord event (when CHORDS is ON)
       if (subdivInBar === 0) {
         const updated = inessaStore.dispatch({ type: 'STEP_CLOCK_BAR', barIdx });
-        const barSlot = updated.chords.bars[barIdx];
-        const durRatio = Math.max(0.18, updated.modMatrix.duration.effective);
-        const chordDurSec = sixteenthSec * 16 * durRatio;
+        if (updated.chords.active) {
+          const barSlot = updated.chords.bars[barIdx];
+          const durRatio = Math.max(0.18, updated.modMatrix.duration.effective);
+          const chordDurSec = sixteenthSec * 16 * durRatio;
 
-        pianoSynth.scheduleChord(barSlot.voicingMidi, eventAudioTime, chordDurSec, 90);
-        webMidiBus.scheduleChord(barSlot.voicingMidi, eventMidiTimeMs, chordDurSec * 1000, 90);
+          pianoSynth.scheduleChord(barSlot.voicingMidi, eventAudioTime, chordDurSec, 90);
+          webMidiBus.scheduleChord(barSlot.voicingMidi, eventMidiTimeMs, chordDurSec * 1000, 90);
+        }
       } else {
         inessaStore.dispatch({
           type: 'STEP_CLOCK_SUBTICK',

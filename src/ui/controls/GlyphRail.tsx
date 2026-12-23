@@ -87,36 +87,57 @@ export const GlyphRail: React.FC<GlyphRailProps> = ({ snapshot, dispatch }) => {
       {/* Mode Switch + 16 Backlit Glyph Keys */}
       <div className="hw-glyph-rail">
         <div className="hw-rail-mode-col">
-          <button
-            type="button"
-            className={`hw-rail-mode-btn ${railMode === 'ARP' || armed === 'arp' ? 'is-active' : ''}`}
-            onClick={() => {
-              if (railMode === 'ARP') {
-                dispatch({ type: 'ARM_MOD_DEST', dest: armed === 'arp' ? null : 'arp' });
-              } else {
-                dispatch({ type: 'SET_RAIL_MODE', mode: 'ARP' });
-              }
-            }}
-            title="Switch Bottom Rail to ARP Contour (or tap again to arm Touch-to-Touch)"
-          >
-            <span className={`hw-led-dot ${arp.active ? 'is-amber' : ''}`} />
-            ARP
-          </button>
-          <button
-            type="button"
-            className={`hw-rail-mode-btn ${railMode === 'CHORDS' || armed === 'chords' ? 'is-active' : ''}`}
-            onClick={() => {
-              if (railMode === 'CHORDS') {
-                dispatch({ type: 'ARM_MOD_DEST', dest: armed === 'chords' ? null : 'chords' });
-              } else {
-                dispatch({ type: 'SET_RAIL_MODE', mode: 'CHORDS' });
-              }
-            }}
-            title="Switch Bottom Rail to CHORDS Trajectory Contour"
-          >
-            <span className="hw-led-dot is-cyan" />
-            CHORDS
-          </button>
+          <div className={`hw-rail-mode-row ${railMode === 'ARP' || armed === 'arp' ? 'is-focused' : ''}`}>
+            <button
+              type="button"
+              className={`hw-power-led ${arp.active ? 'is-amber' : 'is-off'}`}
+              onClick={() => dispatch({ type: 'TOGGLE_ARP_ACTIVE' })}
+              title={arp.active ? 'Turn ARP OFF' : 'Turn ARP ON'}
+              aria-label="Toggle Arpeggiator On or Off"
+            >
+              {arp.active ? 'ON' : 'OFF'}
+            </button>
+            <button
+              type="button"
+              className="hw-rail-mode-label"
+              onClick={() => {
+                if (railMode === 'ARP') {
+                  dispatch({ type: 'TOGGLE_ARP_ACTIVE' });
+                } else {
+                  dispatch({ type: 'SET_RAIL_MODE', mode: 'ARP' });
+                }
+              }}
+              title="Focus ARP glyph rail (click again or tap ON/OFF to toggle ARP sound)"
+            >
+              ARP
+            </button>
+          </div>
+
+          <div className={`hw-rail-mode-row ${railMode === 'CHORDS' || armed === 'chords' ? 'is-focused' : ''}`}>
+            <button
+              type="button"
+              className={`hw-power-led ${chords.active ? 'is-cyan' : 'is-off'}`}
+              onClick={() => dispatch({ type: 'TOGGLE_CHORDS_ACTIVE' })}
+              title={chords.active ? 'Mute Block CHORDS (Solo Arp)' : 'Turn Block CHORDS ON'}
+              aria-label="Toggle Block Chords On or Off"
+            >
+              {chords.active ? 'ON' : 'OFF'}
+            </button>
+            <button
+              type="button"
+              className="hw-rail-mode-label"
+              onClick={() => {
+                if (railMode === 'CHORDS') {
+                  dispatch({ type: 'TOGGLE_CHORDS_ACTIVE' });
+                } else {
+                  dispatch({ type: 'SET_RAIL_MODE', mode: 'CHORDS' });
+                }
+              }}
+              title="Focus CHORDS glyph rail (click again or tap ON/OFF to mute/unmute Chords)"
+            >
+              CHORDS
+            </button>
+          </div>
         </div>
 
         <div className="hw-glyph-grid">

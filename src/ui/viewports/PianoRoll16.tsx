@@ -222,14 +222,25 @@ export const PianoRoll16: React.FC<PianoRoll16Props> = ({ snapshot, dispatch }) 
         </div>
 
         <div className="oled-inline-row">
-          <span className="oled-k">ARP</span>
-          <button
-            type="button"
-            className={`oled-mini-btn ${snapshot.arp.active ? 'is-amber' : ''}`}
-            onClick={() => dispatch({ type: 'SET_ARP_ACTIVE', active: !snapshot.arp.active })}
-          >
-            {snapshot.arp.active ? 'ON' : 'OFF'}
-          </button>
+          <span className="oled-k">LAYERS</span>
+          <div className="oled-mini-group">
+            <button
+              type="button"
+              className={`oled-mini-btn ${snapshot.chords.active ? 'is-cyan' : ''}`}
+              onClick={() => dispatch({ type: 'TOGGLE_CHORDS_ACTIVE' })}
+              title="Toggle Block Chords On/Off"
+            >
+              CHD {snapshot.chords.active ? 'ON' : 'OFF'}
+            </button>
+            <button
+              type="button"
+              className={`oled-mini-btn ${snapshot.arp.active ? 'is-amber' : ''}`}
+              onClick={() => dispatch({ type: 'TOGGLE_ARP_ACTIVE' })}
+              title="Toggle Arpeggiator On/Off"
+            >
+              ARP {snapshot.arp.active ? 'ON' : 'OFF'}
+            </button>
+          </div>
         </div>
 
         <div className="oled-inline-row">

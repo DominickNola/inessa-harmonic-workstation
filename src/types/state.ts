@@ -80,6 +80,7 @@ export interface InessaSnapshot {
     readonly lookaheadK: number;         // 16 desktop / 8 compact
   };
   readonly chords: {
+    readonly active: boolean;
     readonly glyphId: number;            // 1..16
     readonly stepIdx: number;            // Independent CHORDS clock index 0..15
     readonly rateDiv: number;
@@ -127,6 +128,7 @@ export interface InessaSnapshot {
     readonly writeCursorBar: number;     // 0..15
     readonly lastTriggerBar: number;     // 0..15
     readonly activeRepertoire: RepertoireId;
+    readonly importedTitle: string | null;
   };
   readonly midi: {
     readonly enabled: boolean;
@@ -163,11 +165,22 @@ export type InessaCommand =
   | { type: 'ARM_MOD_DEST'; dest: ModDestination | null }
   | { type: 'ASSIGN_MOD_GLYPH'; dest: ModDestination; glyphId: number | null }
   | { type: 'SET_RAIL_MODE'; mode: 'CHORDS' | 'ARP' }
+  | { type: 'SET_CHORDS_ACTIVE'; active: boolean }
+  | { type: 'TOGGLE_CHORDS_ACTIVE' }
   | { type: 'SET_ARP_ACTIVE'; active: boolean }
+  | { type: 'TOGGLE_ARP_ACTIVE' }
   | { type: 'SET_ARP_COMPOSER'; composer: ComposerArpStyle }
   | { type: 'CYCLE_ARP_COMPOSER' }
   | { type: 'LOAD_REPERTOIRE'; id: RepertoireId }
   | { type: 'CYCLE_REPERTOIRE' }
+  | {
+      type: 'IMPORT_MIDI_PHRASE';
+      title: string;
+      bpm: number;
+      tonicPc: number;
+      mode: 'minor' | 'major';
+      bars: readonly BarSlot[];
+    }
   | { type: 'SET_ARP_PARAMS'; rate?: ArpRate; gate?: number; swing?: number }
   | {
       type: 'TRIGGER_PAD';

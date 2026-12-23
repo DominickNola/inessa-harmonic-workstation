@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { downloadMidiExport } from '../audio/midiExport';
+import { parseMidiFileToPhrase } from '../audio/midiImport';
 import { pianoSynth } from '../audio/pianoSynth';
 import { unifiedScheduler } from '../audio/scheduler';
 import { webMidiBus, type MidiOutputInfo } from '../audio/webMidiBus';
@@ -142,10 +143,46 @@ export const ChassisShell: React.FC = () => {
     }
   }, []);
 
+  const [isDragOver, setIsDragOver] = useState(false);
+
+  const handleImportMidiFile = useCallback(async (file: File) => {
+    try {
+      const buf = await file.arrayBuffer();
+      const parsed = parseMidiFileToPhrase(buf, file.name);
+      inessaStore.dispatch({
+        type: 'IMPORT_MIDI_PHRASE',
+        title: parsed.title,
+        bpm: parsed.bpm,
+        tonicPc: parsed.tonicPc,
+        mode: parsed.mode,
+        bars: parsed.bars,
+      });
+      // Audition Bar 1 immediately through zero-crossing Salamander Grand
+      unifiedScheduler.triggerImmediateChord(parsed.bars[0].voicingMidi, 0.85);
+    } catch (err) {
+      console.warn('MIDI import failed:', err);
+    }
+  }, []);
+
   const { modMatrix, interaction, corridorView } = snapshot;
 
   return (
-    <main className="chassis-stage">
+    <main
+      className={`chassis-stage ${isDragOver ? 'is-midi-dragover' : ''}`}
+      onDragOver={(e) => {
+        e.preventDefault();
+        if (!isDragOver) setIsDragOver(true);
+      }}
+      onDragLeave={(e) => {
+        if (e.currentTarget === e.target) setIsDragOver(false);
+      }}
+      onDrop={(e) => {
+        e.preventDefault();
+        setIsDragOver(false);
+        const file = e.dataTransfer.files?.[0];
+        if (file) void handleImportMidiFile(file);
+      }}
+    >
       <div className="chassis-body">
         {/* TOP HALF: Left Voice-Leading Modes | Central OLED + Locked Transport | Right Engine Overrides */}
         <section className="chassis-top-row">
@@ -160,6 +197,7 @@ export const ChassisShell: React.FC = () => {
                 midiOutputs={midiOutputs}
                 pianoStatus={pianoStatus}
                 onRefreshMidi={handleRefreshMidi}
+                onImportMidiFile={(f) => void handleImportMidiFile(f)}
                 onExportMidi={() => downloadMidiExport(inessaStore.getSnapshot())}
                 onToggleExtView={handleToggleExtView}
                 dispatch={dispatch}
