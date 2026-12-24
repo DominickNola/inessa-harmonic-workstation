@@ -4,10 +4,13 @@ import { COMPOSER_PROFILES } from '../../engine/arpEngine';
 import { getGlyphMeta } from '../../engine/contourTable';
 import {
   DEGREE_TEMPLATES,
+  getChordTeachingBrief,
   getDegreeColorFamily,
+  getEdgeFlightWhy,
   getHarmonicColorFamily,
   getPrimaryNextEdges,
   HARMONIC_COLOR_HEX,
+  lookupTransitionEdge,
   midiToNoteName,
   NOTE_NAMES,
 } from '../../engine/harmonyLut';
@@ -2152,9 +2155,7 @@ export const PianoRoll16: React.FC<PianoRoll16Props> = ({ snapshot, dispatch }) 
           </button>
         </div>
 
-        <div className="oled-divider" />
-
-        <div className="oled-inline-row">
+        <div className="oled-inline-row is-group-break">
           <span className="oled-k">CHD CLK</span>
           <div className="oled-mini-group">
             {RATE_DIVS.map((d) => (
@@ -2499,37 +2500,100 @@ export const PianoRoll16: React.FC<PianoRoll16Props> = ({ snapshot, dispatch }) 
               )}
             </div>
 
-            {!isBarEmpty && (
-              <div className={`oled-chord-zone ${assistLive ? 'is-compact' : ''}`}>
-                <div className="oled-audit-roman">
-                  <span className="audit-sym">{activeBar.roman}</span>
-                  <span className={`audit-fn fn-${getHarmonicColorFamily(activeBar.functionTag)}`}>
-                    {activeBar.functionTag}
-                  </span>
-                </div>
+            {!isBarEmpty && (() => {
+              const fnFamily = getHarmonicColorFamily(activeBar.functionTag);
+              const voiceTags = ['B', 'T', 'A', 'S', '5'];
+              const icvDigits = activeBar.icv
+                .replace(/[^0-9]/g, '')
+                .split('')
+                .slice(0, 6)
+                .map((ch) => Number(ch) || 0);
+              const spanSt =
+                activeBar.voicingMidi.length >= 2
+                  ? activeBar.voicingMidi[activeBar.voicingMidi.length - 1] - activeBar.voicingMidi[0]
+                  : 0;
+              const brief = getChordTeachingBrief(
+                activeBar.degreeIdx,
+                snapshot.key.tonicPc,
+                snapshot.key.mode,
+                snapshot.key.minorVariant
+              );
+              const prevBar =
+                activeBar.barIdx > 0 ? snapshot.chords.bars[activeBar.barIdx - 1] : null;
+              const prevEdge =
+                prevBar && prevBar.voicingMidi.length > 0
+                  ? lookupTransitionEdge(prevBar.degreeIdx, activeBar.degreeIdx)
+                  : null;
+              const prevSummary =
+                prevBar && prevBar.voicingMidi.length > 0
+                  ? `${prevBar.roman}→${activeBar.roman}${prevEdge?.cadenceType ? ` · ${prevEdge.cadenceType}` : ''}`
+                  : `${snapshot.voiceLeading.motion}`;
 
-                <div className="oled-audit-notes">
-                  {activeBar.voicingMidi.map((m, idx) => (
-                    <span
-                      key={idx}
-                      className="audit-note-chip"
-                      style={{ borderColor: VOICE_COLORS[Math.min(idx, 4)] }}
-                    >
-                      {midiToNoteName(m)}
+              return (
+                <div className={`oled-chord-zone oled-starship-deck ${assistLive ? 'is-compact' : ''}`}>
+                  <span className={`oled-fn-rail fn-${fnFamily}`} aria-hidden="true" />
+
+                  <div className="oled-starship-top">
+                    <div className="oled-starship-id">
+                      <span className="audit-sym">{activeBar.roman}</span>
+                      <span className={`audit-fn fn-${fnFamily}`}>{activeBar.functionTag}</span>
+                    </div>
+                    <span className={`audit-badge ${activeBar.parallelClean ? 'is-clean' : 'is-warn'}`}>
+                      {activeBar.parallelClean ? '✓ 0 PAR' : '⚠ PAR'}
                     </span>
-                  ))}
-                </div>
+                  </div>
 
-                <div className="oled-audit-badges">
-                  <span className="audit-badge is-icv">ICV {activeBar.icv}</span>
-                  <span className={`audit-badge ${activeBar.parallelClean ? 'is-clean' : 'is-warn'}`}>
-                    {activeBar.parallelClean ? '✓ 0 PARALLELS' : '⚠ PARALLEL'}
-                  </span>
-                </div>
+                  <div className="oled-starship-voices">
+                    {activeBar.voicingMidi.slice(0, 4).map((m, idx) => (
+                      <span
+                        key={idx}
+                        className="oled-voice-cell"
+                        style={{ borderColor: `${VOICE_COLORS[Math.min(idx, 4)]}88` }}
+                      >
+                        <span
+                          className="oled-voice-tag"
+                          style={{ color: VOICE_COLORS[Math.min(idx, 4)] }}
+                        >
+                          {voiceTags[idx]}
+                        </span>
+                        <span className="oled-voice-note">{midiToNoteName(m)}</span>
+                      </span>
+                    ))}
+                  </div>
 
-                {!assistLive && <p className="oled-audit-text">{activeBar.auditText}</p>}
-              </div>
-            )}
+                  <div
+                    className="oled-icv-strip"
+                    title={`Interval Class Vector ${activeBar.icv} (ic1..ic6) • Outer voicing span ${spanSt} semitones`}
+                  >
+                    <div className="oled-icv-left">
+                      <span className="oled-icv-eq" aria-hidden="true">
+                        {(icvDigits.length === 6 ? icvDigits : [0, 0, 0, 0, 0, 0]).map((d, i) => (
+                          <span
+                            key={i}
+                            className={`oled-icv-bar ${d === 0 ? 'is-zero' : ''}`}
+                            style={{ height: `${d === 0 ? 2 : Math.min(10, 3 + d * 2.4)}px` }}
+                          />
+                        ))}
+                      </span>
+                      <span className="oled-icv-code">ICV {activeBar.icv}</span>
+                    </div>
+                    <span className="oled-span-meta">
+                      {spanSt > 0 ? `${spanSt}st` : '—'}
+                    </span>
+                  </div>
+
+                  {!assistLive && (
+                    <div className="oled-theory-brief" title={activeBar.auditText}>
+                      <div className="oled-theory-kicker">
+                        <span>{brief.gravityLabel}</span>
+                        <span className="oled-theory-prev">{prevSummary}</span>
+                      </div>
+                      <p className="oled-theory-copy">{brief.tendencyNote}</p>
+                    </div>
+                  )}
+                </div>
+              );
+            })()}
 
             {assistLive ? (
               isBarEmpty && writtenCount === 0 ? (
@@ -2598,43 +2662,66 @@ export const PianoRoll16: React.FC<PianoRoll16Props> = ({ snapshot, dispatch }) 
                     )}
                   </div>
 
-                  <div className="oled-next-compass is-assist">
-                    <span className="oled-next-head">
-                      {isCadenceNext ? 'CADENCE TARGETS' : 'NEXT LIT CORRIDORS'}
-                    </span>
-                    <div className="oled-next-chips">
-                      {strictNext.map((edge) => (
-                        <span
-                          key={edge.toDegree}
-                          className={`oled-next-chip fn-${getDegreeColorFamily(edge.toDegree)} ${
-                            edge.cadenceType ? 'is-cadence' : ''
-                          }`}
-                          title={edge.reason}
-                        >
-                          {romanFor(edge.toDegree)}
-                        </span>
-                      ))}
+                  <div className="oled-vector-deck is-assist">
+                    <div className="oled-vector-head">
+                      <span>{isCadenceNext ? 'CADENCE VECTORS' : 'NEXT CORRIDORS · WHY'}</span>
+                    </div>
+                    <div className="oled-vector-list">
+                      {strictNext.slice(0, 3).map((edge) => {
+                        const info = getEdgeFlightWhy(
+                          activeBar.degreeIdx,
+                          edge.toDegree,
+                          snapshot.key.tonicPc,
+                          snapshot.key.mode,
+                          snapshot.key.minorVariant
+                        );
+                        return (
+                          <div
+                            key={edge.toDegree}
+                            className={`oled-vector-row fn-${getDegreeColorFamily(edge.toDegree)} ${
+                              edge.cadenceType ? 'is-cadence' : ''
+                            }`}
+                            title={edge.reason}
+                          >
+                            <span className="oled-vector-sym">{romanFor(edge.toDegree)}</span>
+                            <span className="oled-vector-tag">{info.tag}</span>
+                            <span className="oled-vector-why">{info.why}</span>
+                          </div>
+                        );
+                      })}
                     </div>
                   </div>
                 </div>
               )
             ) : (
-              <div className="oled-next-compass">
-                <span className="oled-next-head">
-                  {isCadenceNext ? 'CADENCE TARGET (NEXT BAR)' : 'NEXT LIT CORRIDORS'}
-                </span>
-                <div className="oled-next-chips">
-                  {strictNext.map((edge) => (
-                    <span
-                      key={edge.toDegree}
-                      className={`oled-next-chip fn-${getDegreeColorFamily(edge.toDegree)} ${
-                        edge.cadenceType ? 'is-cadence' : ''
-                      }`}
-                      title={edge.reason}
-                    >
-                      {romanFor(edge.toDegree)}
-                    </span>
-                  ))}
+              <div className="oled-vector-deck">
+                <div className="oled-vector-head">
+                  <span>{isCadenceNext ? '◎ CADENCE TARGETS' : 'NEXT VECTORS · WHY'}</span>
+                  <span className="oled-vector-sub">FUNC PATH</span>
+                </div>
+                <div className="oled-vector-list">
+                  {strictNext.slice(0, 4).map((edge) => {
+                    const info = getEdgeFlightWhy(
+                      activeBar.degreeIdx,
+                      edge.toDegree,
+                      snapshot.key.tonicPc,
+                      snapshot.key.mode,
+                      snapshot.key.minorVariant
+                    );
+                    return (
+                      <div
+                        key={edge.toDegree}
+                        className={`oled-vector-row fn-${getDegreeColorFamily(edge.toDegree)} ${
+                          edge.cadenceType ? 'is-cadence' : ''
+                        }`}
+                        title={edge.reason}
+                      >
+                        <span className="oled-vector-sym">{romanFor(edge.toDegree)}</span>
+                        <span className="oled-vector-tag">{info.tag}</span>
+                        <span className="oled-vector-why">{info.why}</span>
+                      </div>
+                    );
+                  })}
                 </div>
               </div>
             )}

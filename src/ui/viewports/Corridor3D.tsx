@@ -60,12 +60,6 @@ export const Corridor3D: React.FC<Corridor3DProps> = ({
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const snapshotRef = useRef<InessaSnapshot>(snapshot);
-  const lastStepRef = useRef<{ step: number; beat: number; subTick: number; atMs: number }>({
-    step: snapshot.transport.step,
-    beat: snapshot.transport.beat,
-    subTick: snapshot.transport.subTick,
-    atMs: typeof performance !== 'undefined' ? performance.now() : 0,
-  });
   const dragRef = useRef<{
     pointerId: number;
     startX: number;
@@ -76,24 +70,16 @@ export const Corridor3D: React.FC<Corridor3DProps> = ({
 
   // Keep latest immutable snapshot in ref so the 60-FPS rAF flight loop causes ZERO React re-renders!
   snapshotRef.current = snapshot;
-  if (
-    lastStepRef.current.step !== snapshot.transport.step ||
-    lastStepRef.current.beat !== snapshot.transport.beat ||
-    lastStepRef.current.subTick !== snapshot.transport.subTick
-  ) {
-    lastStepRef.current = {
-      step: snapshot.transport.step,
-      beat: snapshot.transport.beat,
-      subTick: snapshot.transport.subTick,
-      atMs: typeof performance !== 'undefined' ? performance.now() : 0,
-    };
-  }
 
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
     let rafId = 0;
     const startClockMs = performance.now();
+    let prevNowMs = startClockMs;
+    let smoothBarPos = snapshotRef.current.transport.step;
+    let smoothMelodyMidi = 64;
+    let wasPlaying = snapshotRef.current.transport.playing;
 
     const drawFrame = (nowMs: number) => {
       const snap = snapshotRef.current;
@@ -123,19 +109,55 @@ export const Corridor3D: React.FC<Corridor3DProps> = ({
       const pitch = corridorView.orbitPitch;
       const totalBars = Math.max(1, chords.bars.length);
       const tSec = (nowMs - startClockMs) * 0.001;
+      const dtSec = Math.min(0.05, Math.max(0.001, (nowMs - prevNowMs) * 0.001));
+      prevNowMs = nowMs;
 
-      // Silky 60-FPS continuous sub-bar interpolation between 16th-note scheduler ticks!
-      const effBpm = Math.max(40, Math.min(228, transport.bpm + transport.ppmFine * 4));
-      const barDurMs = (60_000 / effBpm) * 4;
-      const elapsedSinceTickMs = transport.playing
-        ? Math.min(barDurMs * 0.25, Math.max(0, nowMs - lastStepRef.current.atMs))
-        : 0;
-      const baseFracInBar = transport.playing
-        ? (transport.beat - 1) * 0.25 + transport.subTick / 400 + elapsedSinceTickMs / barDurMs
-        : 0;
-      const fracInBar = Math.max(0, Math.min(0.999, baseFracInBar));
+      const loopEnabled = transport.loopEnabled;
+      const loopStart = loopEnabled ? Math.max(0, Math.min(totalBars - 1, transport.loopStart)) : 0;
+      const loopEnd = loopEnabled ? Math.max(loopStart + 1, Math.min(totalBars, transport.loopEnd)) : totalBars;
+      const loopLen = Math.max(1, loopEnd - loopStart);
 
       const activeBarIdx = Math.max(0, Math.min(totalBars - 1, transport.step));
+      const effBpm = Math.max(40, Math.min(228, transport.bpm + transport.ppmFine * 4));
+      const barsPerSec = effBpm / 240; // 4 beats per bar -> BPM / 240 bars/sec
+
+      // Continuous PLL-locked 60-FPS camera clock:
+      // Absorbs WebAudio lookahead jitter so traversal never stutters, freezes at 0.999, or snaps before a beat!
+      const rawSubFrac = transport.playing ? (transport.beat - 1) * 0.25 + transport.subTick / 400 : 0;
+      const targetBarPos = activeBarIdx + rawSubFrac;
+
+      if (!transport.playing || !wasPlaying) {
+        smoothBarPos = targetBarPos;
+      } else {
+        smoothBarPos += dtSec * barsPerSec;
+        while (smoothBarPos >= loopEnd) smoothBarPos -= loopLen;
+        while (smoothBarPos < loopStart) smoothBarPos += loopLen;
+
+        let err = targetBarPos - smoothBarPos;
+        if (err > loopLen * 0.5) err -= loopLen;
+        if (err < -loopLen * 0.5) err += loopLen;
+
+        if (Math.abs(err) > 1.25) {
+          smoothBarPos = targetBarPos;
+        } else {
+          smoothBarPos += err * Math.min(1, dtSec * 3.6);
+          while (smoothBarPos >= loopEnd) smoothBarPos -= loopLen;
+          while (smoothBarPos < loopStart) smoothBarPos += loopLen;
+        }
+      }
+      wasPlaying = transport.playing;
+
+      // Derive BOTH integer anchor bar and fractional Z-slide from the exact same continuous smoothBarPos
+      // so bar transitions & loop wraps are 100% seamless with zero jump!
+      const visualBarIdx = ((Math.floor(smoothBarPos) % totalBars) + totalBars) % totalBars;
+      const fracInBar = smoothBarPos - Math.floor(smoothBarPos);
+      const advanceBar = (base: number, offset: number): number => {
+        if (loopEnabled && base >= loopStart && base < loopEnd) {
+          return loopStart + (((base - loopStart + offset) % loopLen) + loopLen) % loopLen;
+        }
+        return (((base + offset) % totalBars) + totalBars) % totalBars;
+      };
+
       const activeSlot = chords.bars[activeBarIdx] ?? chords.bars[0];
       const activeFnColor = HARMONIC_COLOR_HEX[getHarmonicColorFamily(activeSlot.functionTag)];
 
@@ -151,9 +173,6 @@ export const Corridor3D: React.FC<Corridor3DProps> = ({
 
       // Helper: compute a bar's primary melody altitude + flourish sparks (O(1) deterministic)
       const globalDur = modMatrix.duration.effective;
-      const loopEnabled = transport.loopEnabled;
-      const loopStart = loopEnabled ? Math.max(0, Math.min(totalBars - 1, transport.loopStart)) : 0;
-      const loopEnd = loopEnabled ? Math.max(loopStart + 1, Math.min(totalBars, transport.loopEnd)) : totalBars;
 
       const getBarMelodyProfile = (barIdx: number): {
         leadMidi: number;
@@ -226,15 +245,16 @@ export const Corridor3D: React.FC<Corridor3DProps> = ({
         };
       };
 
-      // Camera rides smoothly UP & DOWN along the active melody altitude!
-      const curMel = getBarMelodyProfile(activeBarIdx);
-      const nextBarIdx = (activeBarIdx + 1) % totalBars;
+      // Camera rides smoothly UP & DOWN along the active melody altitude with critically-damped glide!
+      const curMel = getBarMelodyProfile(visualBarIdx);
+      const nextBarIdx = advanceBar(visualBarIdx, 1);
       const nextMel = getBarMelodyProfile(nextBarIdx);
-      const liveMelodyMidi =
+      const targetMelodyMidi =
         melody.active && melody.lastNoteMidi !== null && transport.playing
           ? melody.lastNoteMidi
           : curMel.leadMidi * (1 - fracInBar) + nextMel.leadMidi * fracInBar;
-      const melodyRideY = -0.82 + midiToNormY(liveMelodyMidi) * 1.55;
+      smoothMelodyMidi += (targetMelodyMidi - smoothMelodyMidi) * (1 - Math.exp(-dtSec * 5.5));
+      const melodyRideY = -0.82 + midiToNormY(smoothMelodyMidi) * 1.55;
 
       // Camera Presets:
       // C1 = MELODY RIDE (60-FPS first-person UP/DOWN flight riding the melody straight into the Dissonance Dome!)
@@ -300,7 +320,7 @@ export const Corridor3D: React.FC<Corridor3DProps> = ({
       const disGlyphMeta = getGlyphMeta(modMatrix.dissonance.glyphId);
       const wallStyle = disGlyphMeta?.wallStyle ?? 'ramp';
 
-    // Build K+1 lookahead tunnel slices starting at activeBarIdx so upcoming bars rush straight toward you!
+    // Build K+1 lookahead tunnel slices starting at visualBarIdx so upcoming bars rush seamlessly toward you!
     interface TunnelSlice {
       sliceIdx: number;
       barIdx: number;
@@ -324,21 +344,21 @@ export const Corridor3D: React.FC<Corridor3DProps> = ({
       hasFlourish: boolean;
     }
 
-      const pageBase = preset === 3 ? Math.floor(activeBarIdx / 16) * 16 : activeBarIdx;
+      const pageBase = preset === 3 ? Math.floor(activeBarIdx / 16) * 16 : visualBarIdx;
       const slices: TunnelSlice[] = [];
       for (let i = 0; i < K; i++) {
-        const barIdx = (pageBase + i) % totalBars;
+        const barIdx = preset === 3 ? (pageBase + i) % totalBars : advanceBar(pageBase, i);
         const bar = chords.bars[barIdx];
         const z = i * SLICE_STEP_Z + 0.55;
 
-        // Dissonance drives the LIVING DOME ROOF overhead!
+        // Dissonance drives the LIVING DOME ROOF overhead! (Locked to barIdx so sculpted geometry never shifts on bar transitions!)
         let disMod = Math.max(bar.disTarget, bar.tension / 6);
         if (wallStyle === 'saw') {
-          disMod = disMod * (0.68 + 0.45 * ((i % 3) / 2));
+          disMod = disMod * (0.68 + 0.45 * ((barIdx % 3) / 2));
         } else if (wallStyle === 'gate') {
-          disMod = i % 2 === 0 ? Math.min(1, disMod * 1.2) : disMod * 0.45;
+          disMod = barIdx % 2 === 0 ? Math.min(1, disMod * 1.2) : disMod * 0.45;
         } else if (wallStyle === 'sine' || wallStyle === 'lobe') {
-          disMod = disMod * (0.76 + 0.34 * Math.sin(i * 0.9));
+          disMod = disMod * (0.76 + 0.34 * Math.sin(barIdx * 0.9));
         } else if (wallStyle === 'step') {
           disMod = Math.floor(disMod * 4) / 4;
         }
@@ -367,7 +387,7 @@ export const Corridor3D: React.FC<Corridor3DProps> = ({
           const roofWeight = Math.pow(sinT, 1.35);
           const tensionRidge =
             disMod > 0.25
-              ? Math.sin(t * Math.PI * 6 + i * 0.7) * (disMod - 0.22) * 0.22 * roofWeight
+              ? Math.sin(t * Math.PI * 6 + barIdx * 0.7) * (disMod - 0.22) * 0.22 * roofWeight
               : 0;
           // High tension pinches apex slightly into a dramatic gothic cathedral arch
           const gothicApex = Math.pow(sinT, 1.0 + disMod * 0.45);
@@ -414,7 +434,7 @@ export const Corridor3D: React.FC<Corridor3DProps> = ({
           roman: bar.roman,
           fnRgb: fnHex.rgb,
           fnBright: fnHex.bright,
-          isCurrent: barIdx === activeBarIdx,
+          isCurrent: preset === 3 ? barIdx === activeBarIdx : i === 0,
           archPts,
           fl: archPts[0],
           fr: archPts[ARCH_SEGMENTS],
@@ -549,7 +569,7 @@ export const Corridor3D: React.FC<Corridor3DProps> = ({
           ctx.lineWidth = s.isCurrent ? 2.0 : 0.9;
           ctx.stroke();
 
-          if (s.isCurrent || i === 0 || i === 1 || i % 2 === 0) {
+          if (s.isCurrent || s.barIdx % 2 === 0) {
             const midX = (s.fl.x + s.fr.x) * 0.5;
             const midY = (s.fl.y + s.fr.y) * 0.5;
             const fs = Math.max(7.5, Math.min(11, Math.round(s.fl.scale * 0.036)));
@@ -626,16 +646,18 @@ export const Corridor3D: React.FC<Corridor3DProps> = ({
         grad.addColorStop(0.75, '#f59e0b');
         grad.addColorStop(1, 'rgba(251, 191, 36, 0.25)');
 
-        // Vertical drop-shadow struts from Melody down to floor so UP-DOWN altitude reads unmistakably in 3D!
-        for (let i = 0; i < K; i += 2) {
+        // Vertical drop-shadow struts from Melody down to floor (locked to barIdx so they never flash on bar wraps!)
+        for (let i = 0; i < K; i++) {
           const s = slices[i];
-          if (!s.melodyMainPt || !s.fl || !s.fr) continue;
+          if (s.barIdx % 2 !== 0 || !s.melodyMainPt || !s.fl || !s.fr) continue;
+          const relZ = Math.max(0, s.z - camSlideZ);
+          const strutAlpha = Math.max(0.08, 0.34 - (relZ / (K * SLICE_STEP_Z)) * 0.28);
           const floorMidX = (s.fl.x + s.fr.x) * 0.5;
           const floorMidY = (s.fl.y + s.fr.y) * 0.5;
           ctx.beginPath();
           ctx.moveTo(s.melodyMainPt.x, s.melodyMainPt.y);
           ctx.lineTo(floorMidX, floorMidY);
-          ctx.strokeStyle = `rgba(253, 224, 71, ${Math.max(0.08, 0.34 - i * 0.02)})`;
+          ctx.strokeStyle = `rgba(253, 224, 71, ${strutAlpha})`;
           ctx.lineWidth = 0.85;
           ctx.setLineDash([2, 3]);
           ctx.stroke();

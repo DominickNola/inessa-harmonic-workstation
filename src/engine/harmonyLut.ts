@@ -539,3 +539,157 @@ export function midiToNoteName(midi: number): string {
   const oct = Math.floor(midi / 12) - 1;
   return `${name}${oct}`;
 }
+
+export interface ChordTeachingBrief {
+  readonly gravityLabel: string;
+  readonly tendencyNote: string;
+}
+
+/**
+ * UI-Thread O(1) Functional Harmony Teaching Brief:
+ * Explains harmonic gravity & exact tendency-tone resolutions using live pitch names in the active key.
+ */
+export function getChordTeachingBrief(
+  degreeIdx: number,
+  tonicPc: number,
+  mode: 'minor' | 'major',
+  minorVariant: 'harmonic' | 'natural'
+): ChordTeachingBrief {
+  const deg = degreeIdx & 7;
+  const pcName = (offset: number) => NOTE_NAMES[(tonicPc + offset) % 12];
+  const n1 = pcName(0);
+  const n2 = pcName(2);
+  const n3 = pcName(mode === 'minor' ? 3 : 4);
+  const n4 = pcName(5);
+  const n5 = pcName(7);
+  const n6 = pcName(mode === 'minor' ? 8 : 9);
+  const n7 = pcName(mode === 'minor' && minorVariant === 'natural' ? 10 : 11);
+
+  switch (deg) {
+    case 0:
+    case 7:
+      return {
+        gravityLabel: 'HOME STABILITY',
+        tendencyNote:
+          mode === 'minor'
+            ? `Tonic anchor (${n1}) — open departure to ii°, iv, VI, or V7.`
+            : `Tonic anchor (${n1}) — open departure to ii, IV, vi, or V7.`,
+      };
+    case 1:
+      return {
+        gravityLabel: 'PREDOMINANT DRIVE',
+        tendencyNote:
+          mode === 'minor'
+            ? `Tritone ${n2}–${n6} & common tone drive straight into V7 (${n5}).`
+            : `Circle-of-5ths hinge — prepares V7 (${n5}) dominant arrival.`,
+      };
+    case 2:
+      return {
+        gravityLabel: 'MEDIANT COLOR',
+        tendencyNote:
+          mode === 'minor'
+            ? `Relative major (${n3}) — 2 common tones glide to VI or iv.`
+            : `Modal bridge (${n3}) — links Tonic smoothly into vi or IV.`,
+      };
+    case 3:
+      return {
+        gravityLabel: 'SUBDOMINANT LIFT',
+        tendencyNote: `${n6}→${n5} gravity builds into V7, or Plagal drop to ${n1}.`,
+      };
+    case 4:
+      return {
+        gravityLabel: 'DOMINANT PULL',
+        tendencyNote:
+          mode === 'minor' && minorVariant === 'natural'
+            ? `Modal dominant — ${n7} leans to ${n1} or sidesteps to VI.`
+            : `Leading tone ${n7}↑${n1} & 7th ${n4}↓${n3} pull hard to Tonic.`,
+      };
+    case 5:
+      return {
+        gravityLabel: 'TONIC SUBSTITUTE',
+        tendencyNote:
+          mode === 'minor'
+            ? `Deceptive release — shares 2 common tones with i & iv.`
+            : `Deceptive release — shares 2 common tones with I & IV.`,
+      };
+    case 6:
+    default:
+      return {
+        gravityLabel: 'LEADING TENSION',
+        tendencyNote:
+          mode === 'minor' && minorVariant === 'natural'
+            ? `Subtonic ${n7} — tonicizes relative III (${n3}) or steps home.`
+            : `Double tritone: ${n7}↑${n1} & ${n4}↓${n3} collapse onto Tonic.`,
+      };
+  }
+}
+
+export interface EdgeFlightWhy {
+  readonly tag: string;
+  readonly why: string;
+}
+
+/**
+ * UI-Thread O(1) Concise "WHY TO GO WHERE" vector explanation for Screen C Starship Readout.
+ */
+export function getEdgeFlightWhy(
+  fromDeg: number,
+  toDeg: number,
+  tonicPc: number,
+  mode: 'minor' | 'major',
+  minorVariant: 'harmonic' | 'natural'
+): EdgeFlightWhy {
+  const f = fromDeg & 7;
+  const t = toDeg & 7;
+  const pcName = (offset: number) => NOTE_NAMES[(tonicPc + offset) % 12];
+  const n1 = pcName(0);
+  const n3 = pcName(mode === 'minor' ? 3 : 4);
+  const n4 = pcName(5);
+  const n7 = pcName(mode === 'minor' && minorVariant === 'natural' ? 10 : 11);
+
+  if (f === 0 || f === 7) {
+    if (t === 1) return { tag: 'PD', why: 'Circle-of-5ths drive → V7' };
+    if (t === 2) return { tag: 'MED', why: 'Modal color · 2 shared tones' };
+    if (t === 3) return { tag: 'SD', why: 'Warm lift · Plagal or → V7' };
+    if (t === 4) return { tag: 'HALF', why: `Ignites ${n7}↑${n1} dominant pull` };
+    if (t === 5) return { tag: 'SUB', why: '2 common tones · lyric prolong' };
+    if (t === 6) return { tag: 'LT', why: `Tritone tension toward ${n1}` };
+  }
+  if (f === 1) {
+    if (t === 4) return { tag: 'HALF', why: 'Textbook PD→D resolution setup' };
+    if (t === 6) return { tag: 'LT', why: 'Tightens tritone before release' };
+  }
+  if (f === 2) {
+    if (t === 5) return { tag: '5THS', why: 'Circle-of-5ths descent → VI' };
+    if (t === 3) return { tag: 'PD', why: 'Smooth predominant bridge' };
+    if (t === 1) return { tag: 'PD', why: 'Steps into predominant hinge' };
+  }
+  if (f === 3) {
+    if (t === 4) return { tag: 'HALF', why: 'Classic SD→D cadence build' };
+    if (t === 1) return { tag: 'PD+', why: 'Intensifies predominant pull' };
+    if (t === 6) return { tag: 'LT', why: `Raises ${n7} leading-tone pull` };
+    if (t === 0 || t === 7) return { tag: 'PLAGAL', why: `Amen release · ${n4}↓${n3} calm` };
+  }
+  if (f === 4) {
+    if (t === 0 || t === 7) return { tag: 'AUTH', why: `Resolves ${n7}↑${n1} & 7th ${n4}↓${n3}` };
+    if (t === 5) return { tag: 'DECEP', why: 'Doubled 3rd dodges //5ths' };
+    if (t === 6) return { tag: 'DOM+', why: 'Extends dominant tritone' };
+  }
+  if (f === 5) {
+    if (t === 1) return { tag: '5THS', why: 'Circle-of-5ths motion → ii' };
+    if (t === 3) return { tag: 'SD', why: 'Smooth 2-common-tone shift' };
+    if (t === 4) return { tag: 'PHRYG', why: 'Phrygian half-cadence pull' };
+    if (t === 2) return { tag: 'MED', why: 'Relative tonic prolongation' };
+  }
+  if (f === 6) {
+    if (t === 0 || t === 7) return { tag: 'AUTH', why: `Tritone collapses inward → ${n1}` };
+    if (t === 4) return { tag: 'DOM', why: 'Broadens into V7 root bass' };
+  }
+
+  const edge = lookupTransitionEdge(f, t);
+  return {
+    tag: edge?.cadenceType ? edge.cadenceType.slice(0, 5) : 'FLOW',
+    why: edge?.reason ?? 'Smooth functional voice leading',
+  };
+}
+
