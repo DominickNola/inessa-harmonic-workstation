@@ -66,6 +66,9 @@ export interface SatbPatterns {
   readonly soprano: SopranoPattern;
 }
 export type ViewportMode = 'roll' | 'corridor';
+export type RollViewMode = 'ROLL' | 'SPLIT' | 'MEL' | 'ARP';
+export type SplitOrientation = 'SIDE' | 'STACK';
+export type StepGridSize = 1 | 2 | 4 | 16; // 1=1/16, 2=1/8, 4=1/4, 16=1B
 export type CameraPreset = 1 | 2 | 3;
 
 export interface ModSlot {
@@ -84,6 +87,42 @@ export interface MidiNoteEvent {
   readonly velocity: number;      // 1..127
 }
 
+export interface BarNoteEdit {
+  readonly barIdx: number;
+  readonly voicingMidi?: readonly number[];
+  readonly noteEvents?: readonly MidiNoteEvent[];
+  /** Explicit custom melody events for this bar (undefined = leave untouched; null = reset to live generative; [] = explicit rest) */
+  readonly melodyEvents?: readonly MidiNoteEvent[] | null;
+}
+
+export interface CapturedChordTake {
+  readonly barIdx: number;
+  readonly startSubdiv: number;   // 0..15
+  readonly durSixteenths: number; // 1..16
+  readonly degreeIdx: number;
+  readonly registerRow: RegisterRow;
+  readonly inversion: InversionModifier;
+  readonly extensions: readonly ExtensionModifier[];
+  readonly voicingMidi: readonly number[];
+  readonly roman: string;
+  readonly functionTag: 'TONIC' | 'PREDOMINANT' | 'MEDIANT' | 'DOMINANT' | 'SUBMEDIANT' | 'LEADING';
+  readonly regTarget: number;
+  readonly disTarget: number;
+  readonly icv: string;
+  readonly tension: number;
+  readonly auditText: string;
+  readonly parallelClean: boolean;
+  readonly overrideUsed: boolean;
+  readonly dynamic: DynamicLevel;
+  readonly duration: number;
+  readonly spread: number;
+  readonly cadence: number;
+  readonly dissonance: number;
+  readonly motion: MotionMode;
+  readonly motionDir: MotionDirection;
+  readonly fromLiveJam: boolean;
+}
+
 export interface BarSlot {
   readonly barIdx: number;               // 0..totalBars-1 (16..256)
   readonly degreeIdx: number;            // 0..7 (i, ii, iii, IV, V7, vi, vii°7, i')
@@ -94,6 +133,7 @@ export interface BarSlot {
   readonly extensions: readonly ExtensionModifier[];
   readonly voicingMidi: readonly number[]; // Sorted low->high MIDI notes (B, T, A, S [+ ext])
   readonly noteEvents?: readonly MidiNoteEvent[]; // Exact imported MIDI notes for full-song playback & roll
+  readonly melodyEvents?: readonly MidiNoteEvent[]; // Per-bar Copy-on-Edit custom melody notes (undefined = live generative)
   readonly regTarget: number;            // 0.0 - 1.0 elevation for 3D corridor slice
   readonly disTarget: number;            // 0.0 - 1.0 corridor wall width/roughness
   readonly icv: string;                  // Precomputed Interval Class Vector e.g. "<001110>"
@@ -123,7 +163,16 @@ export interface InessaSnapshot {
     readonly playing: boolean;
     readonly recording: boolean;
     readonly bpm: number;                // 40..220
-    readonly ppmFine: number;            // -1.0..+1.0 fine tempo trim (approx +/- 4 BPM)
+    readonly ppmFine: number;            // -1.0..+1.0 fine tempo trim (+/- 4.00 BPM at 0.02 BPM CDJ steps)
+    readonly phaseOffsetMs: number;      // -120..+120 ms persistent phase shift (visual correlator +/- 20ms)
+    readonly nudgeBend: -1 | 0 | 1;      // Momentary CDJ jog-bend (-1 retard, 0 neutral, +1 advance)
+    readonly cdjIntercept: {
+      readonly enabled: boolean;         // Transparent CDJ packet intercept active
+      readonly connected: boolean;       // External WebMIDI clock input detected
+      readonly inputName: string;        // Active MIDI clock input name
+      readonly externalBpm: number | null;
+      readonly strippedLockCount: number; // Count of stripped 0xF2 SPP / hard bar-beat locks
+    };
     readonly bar: number;                // 1..totalBars
     readonly beat: number;               // 1..4
     readonly subTick: number;            // 0..99
@@ -182,6 +231,9 @@ export interface InessaSnapshot {
   };
   readonly corridorView: {
     readonly viewportMode: ViewportMode;
+    readonly rollView: RollViewMode;
+    readonly splitOrientation: SplitOrientation;
+    readonly followPlayhead: boolean;
     readonly cameraPreset: CameraPreset;
     readonly orbitYaw: number;           // Radians
     readonly orbitPitch: number;         // Radians
@@ -192,6 +244,10 @@ export interface InessaSnapshot {
     readonly perfRailMode: PerfRailMode;
     readonly armedDestination: ModDestination | null;
     readonly writeCursorBar: number;     // 0..totalBars-1
+    readonly writeCursorSubdiv: number;  // 0..15 exact 16th-note caret inside writeCursorBar
+    readonly stepGrid: StepGridSize;     // 1 (1/16), 2 (1/8), 4 (1/4), 16 (1B)
+    readonly stepArmed: boolean;         // True = pads write at caret; False = safe playhead nav & audition
+    readonly captureBuffer: readonly CapturedChordTake[]; // Rolling retrospective audition/jam buffer
     readonly lastTriggerBar: number;     // 0..totalBars-1
     readonly activeRepertoire: RepertoireId;
     readonly activeComboIdx: number | null; // 0..9 (Combos 1-10) or null
@@ -217,11 +273,26 @@ export type InessaCommand =
   | { type: 'PLAY' }
   | { type: 'STOP' }
   | { type: 'TOGGLE_REC' }
+  | { type: 'TOGGLE_STEP_ARM'; armed?: boolean }
+  | { type: 'CYCLE_STEP_GRID' }
+  | { type: 'STEP_CURSOR'; delta: -1 | 1; fullBar?: boolean }
+  | { type: 'CAPTURE_AUDITION' }
   | { type: 'SET_BPM'; bpm: number }
   | { type: 'NUDGE_BPM'; delta: number }
   | { type: 'SET_PPM_FINE'; value: number }
+  | { type: 'NUDGE_PHASE'; deltaMs: number }
+  | { type: 'SET_NUDGE_BEND'; bend: -1 | 0 | 1 }
+  | { type: 'RESET_PHASE_OFFSET' }
+  | {
+      type: 'SET_CDJ_INTERCEPT';
+      enabled?: boolean;
+      connected?: boolean;
+      inputName?: string;
+      externalBpm?: number | null;
+      incrementStripped?: boolean;
+    }
   | { type: 'SCRUB_BAR'; delta: -1 | 1 }
-  | { type: 'SET_WRITE_CURSOR'; barIdx: number }
+  | { type: 'SET_WRITE_CURSOR'; barIdx: number; subdiv?: number }
   | { type: 'JAM_TRIGGER_BAR'; barIdx: number }
   | { type: 'SET_KEY'; tonicPc?: number; mode?: 'minor' | 'major'; minorVariant?: 'harmonic' | 'natural' }
   | { type: 'SET_MOTION'; motion: MotionMode; motionDir?: MotionDirection }
@@ -278,6 +349,12 @@ export type InessaCommand =
   | { type: 'STEP_CLOCK_SUBTICK'; bar: number; beat: number; subTick: number }
   | { type: 'STEP_ARP_TICK'; stepIdx: number; noteMidi: number | null }
   | { type: 'SET_VIEWPORT_MODE'; mode: ViewportMode }
+  | { type: 'SET_ROLL_VIEW'; mode: RollViewMode }
+  | { type: 'TOGGLE_SPLIT_ORIENTATION' }
+  | { type: 'TOGGLE_FOLLOW_PLAYHEAD'; enabled?: boolean }
+  | { type: 'SEEK_POSITION'; barIdx: number; subdiv?: number }
+  | { type: 'BATCH_EDIT_NOTES'; edits: readonly BarNoteEdit[] }
+  | { type: 'RESET_BAR_MELODY'; barIdx?: number }
   | { type: 'SET_CAMERA_PRESET'; preset: CameraPreset }
   | { type: 'SET_ORBIT'; yaw: number; pitch: number }
   | { type: 'SET_EXT_WINDOW_OPEN'; open: boolean }

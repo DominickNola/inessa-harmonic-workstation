@@ -29,7 +29,7 @@ export const MAX_VOICES_PER_BAR = 6;
 export const MAX_BARS = 256;
 export const NUM_BARS = MAX_BARS;
 
-// Float32 parameter indices inside paramsF32
+// Float32 parameter indices inside paramsF32 (8 slots = 32 bytes)
 export const enum ParamF32 {
   BPM = 0,
   PPM_FINE = 1,
@@ -38,6 +38,7 @@ export const enum ParamF32 {
   DISSONANCE_EFF = 4,
   ARP_GATE = 5,
   ARP_SWING = 6,
+  PHASE_OFFSET_MS = 7, // Persistent CDJ/Nudge phase offset in ms (-120..+120)
 }
 
 // Uint8 control code indices inside codesU8 (24 bytes total)
@@ -54,11 +55,12 @@ export const enum CodeU8 {
   ARP_RATE = 9,        // 0=1/8, 1=1/16, 2=1/32
   DYNAMIC_GLOBAL = 10, // 0=pp .. 5=ff
   MELODY_ACTIVE = 11,  // 0=OFF, 1=ON
-  MELODY_MOTION = 12,  // low 4 bits: motion 0..4, bits 4-5: arcBars 0=4B, 1=8B, 2=16B
+  MELODY_MOTION = 12,  // low 4 bits: motion 0..4, bits 4-5: arcBars 0=4B, 1=8B, 2=16B, 3=1B
   CHORDS_GLYPH = 13,   // 1..16
   SCALE_MASK_LO = 14,  // low 8 bits of 12-bit key scale bitmask
   SCALE_MASK_HI = 15,  // high 4 bits of 12-bit key scale bitmask
   MELODY_COMPOSER = 16, // Independent Melody composer DNA (0..15)
+  NUDGE_BEND = 17,     // 0=retard (-1), 1=neutral (0), 2=advance (+1)
 }
 
 export interface BinaryScheduleSlot {
@@ -70,6 +72,10 @@ export interface BinaryScheduleSlot {
   readonly barDurations: Uint8Array;
   /** Per-bar locked dynamic level (0..5 = pp..ff, or 255 = use DYNAMIC_GLOBAL) = 256 bytes */
   readonly barDynamics: Uint8Array;
+  /** Per-bar custom melody override flag (0 = generative O(1), 1 = custom melodyEvents) = 256 bytes */
+  readonly barCustomMelody: Uint8Array;
+  /** Per-bar timed noteEvents flag (0 = native SATB bar, 1 = exact sub-bar/imported noteEvents) = 256 bytes */
+  readonly barHasNoteEvents: Uint8Array;
   /** Pre-sliced subarray views for each bar 0..255 (created ONCE at boot -> zero runtime subarray allocs!) */
   readonly barViews: readonly Uint8Array[];
   /** Packed real-time scalar parameters = 32 bytes */
@@ -82,23 +88,27 @@ export interface BinaryScheduleSlot {
   loopStartBar: number;
   /** Active loop end bar (1..totalBars exclusive) */
   loopEndBar: number;
-  /** True when an imported .mid song with exact note timelines is active */
+  /** True when at least one bar holds exact timed noteEvents (imported or sub-bar step-written) */
   hasOriginalMidi: boolean;
-  /** Pre-indexed O(1) table [barIdx * 16 + subdiv] -> readonly MidiNoteEvent[] | null (built ONCE on import) */
+  /** Pre-indexed O(1) table [barIdx * 16 + subdiv] -> readonly MidiNoteEvent[] | null (built ONCE on bar change) */
   importedGrid: readonly (readonly MidiNoteEvent[] | null)[] | null;
+  /** Pre-indexed O(1) table [barIdx * 16 + subdiv] -> readonly MidiNoteEvent[] | null for Copy-on-Edit melody bars */
+  customMelodyGrid: readonly (readonly MidiNoteEvent[] | null)[] | null;
   /** Monotonic state version */
   version: number;
 }
 
 function createSlot(): BinaryScheduleSlot {
-  // Single contiguous 2560-byte ArrayBuffer per slot (5.1 KB total — L1-cache resident!)
-  const raw = new ArrayBuffer(2560);
+  // Single contiguous 3072-byte ArrayBuffer per slot (~6.1 KB total — L1-cache resident!)
+  const raw = new ArrayBuffer(3072);
   const barVoices = new Uint8Array(raw, 0, MAX_BARS * MAX_VOICES_PER_BAR); // 0..1535
   const barCounts = new Uint8Array(raw, 1536, MAX_BARS);                   // 1536..1791
   const barDurations = new Uint8Array(raw, 1792, MAX_BARS);                // 1792..2047
   const barDynamics = new Uint8Array(raw, 2048, MAX_BARS);                 // 2048..2303
-  const codesU8 = new Uint8Array(raw, 2304, 24);                           // 2304..2327
-  const paramsF32 = new Float32Array(raw, 2328, 8);                        // 2328..2359
+  const barCustomMelody = new Uint8Array(raw, 2304, MAX_BARS);             // 2304..2559
+  const barHasNoteEvents = new Uint8Array(raw, 2560, MAX_BARS);            // 2560..2815
+  const codesU8 = new Uint8Array(raw, 2816, 24);                           // 2816..2839
+  const paramsF32 = new Float32Array(raw, 2840, 8);                        // 2840..2871
   barDynamics.fill(255);
 
   const barViews: Uint8Array[] = new Array(MAX_BARS);
@@ -111,6 +121,8 @@ function createSlot(): BinaryScheduleSlot {
     barCounts,
     barDurations,
     barDynamics,
+    barCustomMelody,
+    barHasNoteEvents,
     barViews: Object.freeze(barViews),
     paramsF32,
     codesU8,
@@ -119,11 +131,12 @@ function createSlot(): BinaryScheduleSlot {
     loopEndBar: 16,
     hasOriginalMidi: false,
     importedGrid: null,
+    customMelodyGrid: null,
     version: 0,
   };
 }
 
-/** Builds a flat O(1) [barIdx * 16 + subdiv] lookup table ONCE when an imported song loads */
+/** Builds a flat O(1) [barIdx * 16 + subdiv] lookup table ONCE when an imported song or sub-bar chord loads */
 function buildImportedGrid(bars: readonly BarSlot[]): readonly (readonly MidiNoteEvent[] | null)[] | null {
   let hasAny = false;
   for (let b = 0; b < bars.length; b++) {
@@ -154,15 +167,47 @@ function buildImportedGrid(bars: readonly BarSlot[]): readonly (readonly MidiNot
   return grid;
 }
 
+/** Builds a flat O(1) [barIdx * 16 + subdiv] lookup table for Copy-on-Edit custom melody bars */
+function buildCustomMelodyGrid(bars: readonly BarSlot[]): readonly (readonly MidiNoteEvent[] | null)[] | null {
+  let hasAny = false;
+  for (let b = 0; b < bars.length; b++) {
+    if (bars[b].melodyEvents && bars[b].melodyEvents!.length > 0) {
+      hasAny = true;
+      break;
+    }
+  }
+  if (!hasAny) return null;
+
+  const totalSlots = bars.length * 16;
+  const grid: (MidiNoteEvent[] | null)[] = new Array(totalSlots).fill(null);
+  for (let b = 0; b < bars.length; b++) {
+    const evs = bars[b].melodyEvents;
+    if (!evs || evs.length === 0) continue;
+    const base = b * 16;
+    for (let i = 0; i < evs.length; i++) {
+      const ev = evs[i];
+      const idx = base + (ev.startSubdiv & 15);
+      let bucket = grid[idx];
+      if (!bucket) {
+        bucket = [];
+        grid[idx] = bucket;
+      }
+      bucket.push(ev);
+    }
+  }
+  return grid;
+}
+
 export class AtomicDoubleBufferSchedule {
   private readonly slots: readonly [BinaryScheduleSlot, BinaryScheduleSlot];
   private readonly activeIndex: Int32Array;
   private readonly useAtomics: boolean;
   readonly byteFootprint: number;
 
-  // Cache reference to bars array so importedGrid is built ONCE per song import (0 work on normal ticks!)
+  // Cache reference to bars array so grids are rebuilt ONLY when bars array identity changes (0 work on normal ticks!)
   private lastBarsRef: readonly BarSlot[] | null = null;
   private cachedImportedGrid: readonly (readonly MidiNoteEvent[] | null)[] | null = null;
+  private cachedCustomMelodyGrid: readonly (readonly MidiNoteEvent[] | null)[] | null = null;
 
   constructor() {
     this.slots = [createSlot(), createSlot()];
@@ -181,7 +226,7 @@ export class AtomicDoubleBufferSchedule {
     this.activeIndex = new Int32Array(ctrlBuf);
     this.activeIndex[0] = 0;
     this.useAtomics = sharedOk;
-    this.byteFootprint = 2560 * 2 + 4; // 5,124 bytes total (~5.1 KB L1-cache resident!)
+    this.byteFootprint = 3072 * 2 + 4; // 6,148 bytes total (~6.1 KB L1-cache resident!)
   }
 
   /**
@@ -206,7 +251,7 @@ export class AtomicDoubleBufferSchedule {
       dst.loopEndBar = barTotal;
     }
 
-    // Pack all active bars (16..256) into flat voice, per-bar duration & per-bar dynamic arrays
+    // Pack all active bars (16..256) into flat voice, per-bar duration, dynamic, melody & sub-bar flags
     for (let b = 0; b < barTotal; b++) {
       const barSlot = bars[b];
       const v = barSlot.voicingMidi;
@@ -218,19 +263,24 @@ export class AtomicDoubleBufferSchedule {
           : 0;
       dst.barDynamics[b] =
         barSlot.dynamic !== undefined ? encodeDynamicLevel(barSlot.dynamic) : 255;
+      dst.barCustomMelody[b] = barSlot.melodyEvents !== undefined ? 1 : 0;
+      dst.barHasNoteEvents[b] =
+        barSlot.noteEvents !== undefined && barSlot.noteEvents.length > 0 ? 1 : 0;
       const base = b * MAX_VOICES_PER_BAR;
       for (let i = 0; i < count; i++) {
         dst.barVoices[base + i] = v[i] & 0x7f;
       }
     }
 
-    // Re-index imported original MIDI note grid ONLY when bars array identity changes
+    // Re-index imported & custom melody grids ONLY when bars array identity changes
     if (bars !== this.lastBarsRef) {
       this.lastBarsRef = bars;
       this.cachedImportedGrid = buildImportedGrid(bars);
+      this.cachedCustomMelodyGrid = buildCustomMelodyGrid(bars);
     }
     dst.importedGrid = this.cachedImportedGrid;
     dst.hasOriginalMidi = this.cachedImportedGrid !== null;
+    dst.customMelodyGrid = this.cachedCustomMelodyGrid;
 
     // Pack scalar float32 parameters
     dst.paramsF32[ParamF32.BPM] = snap.transport.bpm;
@@ -240,6 +290,7 @@ export class AtomicDoubleBufferSchedule {
     dst.paramsF32[ParamF32.DISSONANCE_EFF] = snap.modMatrix.dissonance.effective;
     dst.paramsF32[ParamF32.ARP_GATE] = snap.arp.gate;
     dst.paramsF32[ParamF32.ARP_SWING] = snap.arp.swing;
+    dst.paramsF32[ParamF32.PHASE_OFFSET_MS] = snap.transport.phaseOffsetMs;
 
     // Pack integer state codes (zero strings on audio thread!)
     const scaleMask = buildKeyScaleMask(
@@ -267,6 +318,7 @@ export class AtomicDoubleBufferSchedule {
     dst.codesU8[CodeU8.SCALE_MASK_LO] = scaleMask & 0xff;
     dst.codesU8[CodeU8.SCALE_MASK_HI] = (scaleMask >>> 8) & 0x0f;
     dst.codesU8[CodeU8.MELODY_COMPOSER] = composerToCode(snap.melody.composer);
+    dst.codesU8[CodeU8.NUDGE_BEND] = snap.transport.nudgeBend + 1;
 
     dst.version = snap.version;
 

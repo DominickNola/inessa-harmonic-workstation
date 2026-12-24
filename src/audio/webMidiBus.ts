@@ -154,6 +154,17 @@ export class WebMidiBus {
     }
   }
 
+  getMidiAccess(): MIDIAccess | null {
+    return this.access;
+  }
+
+  /** Transparent pass-through of MIDI System Realtime bytes (0xF8 Clock, 0xFA Start, 0xFB Continue, 0xFC Stop) to connected DAW */
+  sendRealtimeByte(statusByte: number, timestampMs?: number): void {
+    if (!this.enabled || !this.output) return;
+    const ts = timestampMs !== undefined ? Math.max(performance.now(), timestampMs + this.offsetMs) : performance.now();
+    this.output.send([statusByte & 0xff], ts);
+  }
+
   allNotesOff(): void {
     if (!this.output) return;
     const now = performance.now();

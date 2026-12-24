@@ -36,6 +36,7 @@ export class UnifiedScheduler {
   private nextSubdivAudioTime = 0;
   private subdivCounter = 0;
   private arpCounter = 0;
+  private lastAppliedPhaseOffsetMs = 0;
 
   private expandWithDoubleBass(voicingMidi: readonly number[], mode: 'OFF' | '8VB' | 'ARCO'): {
     pianoVoicing: readonly number[];
@@ -106,10 +107,15 @@ export class UnifiedScheduler {
       snap.transport.step >= lsStart && snap.transport.step < leStart
         ? snap.transport.step
         : lsStart;
-    this.subdivCounter = startBar * 16;
-    this.arpCounter = 0;
+    const startSub =
+      startBar === snap.transport.step
+        ? Math.max(0, Math.min(15, (snap.transport.beat - 1) * 4 + Math.floor(snap.transport.subTick / 25)))
+        : 0;
+    this.subdivCounter = startBar * 16 + startSub;
+    this.arpCounter = startSub & 15;
 
     const nowAudio = ctx ? ctx.currentTime : performance.now() / 1000;
+    this.lastAppliedPhaseOffsetMs = snap.transport.phaseOffsetMs;
     this.nextSubdivAudioTime = nowAudio + 0.02;
 
     inessaStore.dispatch({ type: 'PLAY' });
@@ -127,14 +133,37 @@ export class UnifiedScheduler {
     inessaStore.dispatch({ type: 'STOP' });
   }
 
-  /** Live MPC/DJ hot-cue jump: snaps active playback immediately to barIdx on touch */
-  jumpToBar(barIdx: number): void {
+  /** Zero-latency Salamander audition for piano key clicks, note select/drag, and drawing (Guardrail #4) */
+  auditionNote(midi: number, velocity = 94, durSec = 0.28): void {
+    const ctx = pianoSynth.prime();
+    const safeMidi = Math.max(21, Math.min(108, Math.round(midi)));
+    const safeVel = Math.max(1, Math.min(127, Math.round(velocity)));
+    if (ctx) {
+      const audioTime = ctx.currentTime + 0.003;
+      const midiTimeMs = performance.now() + 3;
+      pianoSynth.scheduleNote(safeMidi, audioTime, durSec, safeVel);
+      webMidiBus.scheduleMelodyNote(safeMidi, midiTimeMs, durSec * 1000, safeVel);
+    } else {
+      webMidiBus.scheduleMelodyNote(safeMidi, performance.now() + 3, durSec * 1000, safeVel);
+    }
+  }
+
+  /** Cleanly flush active MIDI Note-Offs when notes are deleted or moved during live playback (Guardrail #3) */
+  flushMidiOnLiveEdit(): void {
+    if (this.isRunning) {
+      webMidiBus.allNotesOff();
+    }
+  }
+
+  /** Live MPC/DJ hot-cue jump: snaps active playback immediately to barIdx + optional subdiv on touch/scrub */
+  jumpToBar(barIdx: number, subdiv = 0): void {
     pianoSynth.prime();
     const snap = inessaStore.getSnapshot();
     const totalBars = Math.max(1, snap.chords.bars.length);
-    const safeBar = Math.max(0, Math.min(totalBars - 1, barIdx));
-    this.subdivCounter = safeBar * 16;
-    this.arpCounter = 0;
+    const safeBar = Math.max(0, Math.min(totalBars - 1, Math.floor(barIdx)));
+    const safeSub = Math.max(0, Math.min(15, Math.floor(subdiv)));
+    this.subdivCounter = safeBar * 16 + safeSub;
+    this.arpCounter = safeSub & 15;
     if (this.isRunning) {
       const ctx = pianoSynth.getAudioContext();
       const nowAudio = ctx ? ctx.currentTime : performance.now() / 1000;
@@ -143,8 +172,9 @@ export class UnifiedScheduler {
     }
   }
 
-  private getEffectiveBpm(bpm: number, ppmFine: number): number {
-    const eff = bpm + ppmFine * 4;
+  private getEffectiveBpm(bpm: number, ppmFine: number, bendCode = 1): number {
+    const bendMul = bendCode === 2 ? 1.025 : bendCode === 0 ? 0.975 : 1.0;
+    const eff = (bpm + ppmFine * 4) * bendMul;
     return eff < 40 ? 40 : eff > 228 ? 228 : eff;
   }
 
@@ -156,6 +186,17 @@ export class UnifiedScheduler {
     }
     const nowAudio = ctx ? ctx.currentTime : performance.now() / 1000;
     const nowPerf = performance.now();
+
+    // Apply any persistent CDJ/Nudge phaseOffsetMs delta immediately to the live timing grid
+    // (+deltaMs = advance beat earlier; -deltaMs = retard beat later; ALL subsequent ticks inherit this shift!)
+    const initSlot = atomicSchedule.acquireReadSlot();
+    const curPhaseMs = initSlot.paramsF32[ParamF32.PHASE_OFFSET_MS];
+    const deltaPhaseMs = curPhaseMs - this.lastAppliedPhaseOffsetMs;
+    if (Math.abs(deltaPhaseMs) >= 0.05) {
+      this.nextSubdivAudioTime -= deltaPhaseMs / 1000;
+      this.lastAppliedPhaseOffsetMs = curPhaseMs;
+    }
+
     // Guard against stale audio timestamp after tab suspend or async AudioContext wake
     if (this.nextSubdivAudioTime < nowAudio - 0.25) {
       this.nextSubdivAudioTime = nowAudio + 0.02;
@@ -195,7 +236,8 @@ export class UnifiedScheduler {
       const slot = atomicSchedule.acquireReadSlot();
       const effBpm = this.getEffectiveBpm(
         slot.paramsF32[ParamF32.BPM],
-        slot.paramsF32[ParamF32.PPM_FINE]
+        slot.paramsF32[ParamF32.PPM_FINE],
+        slot.codesU8[CodeU8.NUDGE_BEND]
       );
       const sixteenthSec = 60 / effBpm / 4;
 
@@ -215,10 +257,10 @@ export class UnifiedScheduler {
       const barDurRatio =
         lockedDur16 > 0 ? lockedDur16 / 16 : slot.paramsF32[ParamF32.DURATION_EFF];
 
-      // 3. Exact Imported Song Playback OR Zero-Alloc O(1) 4-Voice SATB Polyrhythms
+      // 3. Per-Bar Exact Timed Chords/Imported MIDI OR Zero-Alloc O(1) 4-Voice SATB Polyrhythms
       if (slot.codesU8[CodeU8.CHORDS_ACTIVE] === 1) {
-        if (slot.hasOriginalMidi && slot.importedGrid) {
-          // O(1) lookup of exact original MIDI notes at this bar & 16th-note subdivision
+        if (slot.barHasNoteEvents[barIdx] === 1 && slot.importedGrid) {
+          // O(1) lookup of exact timed chord / imported MIDI notes at this bar & 16th-note subdivision
           const evs = slot.importedGrid[barIdx * 16 + subdivInBar];
           if (evs) {
             for (let i = 0; i < evs.length; i++) {
@@ -334,44 +376,64 @@ export class UnifiedScheduler {
         }
       }
 
-      // 5. Zero-Allocation O(1) Composer Melody Engine (Dedicated WebMIDI Ch 7)
-      if (slot.codesU8[CodeU8.MELODY_ACTIVE] === 1 && voicingCount > 0) {
-        const scaleMask =
-          slot.codesU8[CodeU8.SCALE_MASK_LO] | (slot.codesU8[CodeU8.SCALE_MASK_HI] << 8);
-        const packedMel = slot.codesU8[CodeU8.MELODY_MOTION];
-        const melMotionCode = packedMel & 0x0f;
-        const melArcCode = (packedMel >>> 4) & 0x03;
-        const melArcBars = melArcCode === 3 ? 1 : melArcCode === 2 ? 16 : melArcCode === 1 ? 8 : 4;
-        const prevCount = slot.barCounts[prevBarIdx];
-        const nextCount = slot.barCounts[nextBarIdx];
-        const mel = evaluateMelodySubdivZeroAlloc(
-          barIdx,
-          subdivInBar,
-          voicingView,
-          voicingCount,
-          prevCount > 0 ? slot.barViews[prevBarIdx] : null,
-          prevCount,
-          nextCount > 0 ? slot.barViews[nextBarIdx] : null,
-          nextCount,
-          slot.codesU8[CodeU8.MELODY_COMPOSER],
-          melMotionCode,
-          melArcBars,
-          slot.codesU8[CodeU8.CHORDS_GLYPH],
-          scaleMask,
-          barDurRatio,
-          slot.paramsF32[ParamF32.DISSONANCE_EFF],
-          dynCode,
-          this.melodyScratch
-        );
+      // 5. Zero-Allocation O(1) Composer Melody Engine OR Copy-on-Edit Custom Melody (Dedicated WebMIDI Ch 7)
+      if (slot.codesU8[CodeU8.MELODY_ACTIVE] === 1) {
+        if (slot.barCustomMelody[barIdx] === 1) {
+          const customEvs = slot.customMelodyGrid
+            ? slot.customMelodyGrid[barIdx * 16 + subdivInBar]
+            : null;
+          if (customEvs) {
+            for (let i = 0; i < customEvs.length; i++) {
+              const ev = customEvs[i];
+              const subDelaySec = ev.subFrac * sixteenthSec;
+              const melAudioT = eventAudioTime + subDelaySec + 0.002;
+              const melMidiT = eventMidiTimeMs + subDelaySec * 1000 + 2;
+              const melDurSec = Math.max(0.08, ev.durSixteenths * sixteenthSec);
+              pianoSynth.scheduleNote(ev.midi, melAudioT, melDurSec, ev.velocity);
+              webMidiBus.scheduleMelodyNote(ev.midi, melMidiT, melDurSec * 1000, ev.velocity);
+              if (i === customEvs.length - 1) {
+                inessaStore.dispatch({ type: 'STEP_MELODY_TICK', noteMidi: ev.midi });
+              }
+            }
+          }
+        } else if (voicingCount > 0) {
+          const scaleMask =
+            slot.codesU8[CodeU8.SCALE_MASK_LO] | (slot.codesU8[CodeU8.SCALE_MASK_HI] << 8);
+          const packedMel = slot.codesU8[CodeU8.MELODY_MOTION];
+          const melMotionCode = packedMel & 0x0f;
+          const melArcCode = (packedMel >>> 4) & 0x03;
+          const melArcBars = melArcCode === 3 ? 1 : melArcCode === 2 ? 16 : melArcCode === 1 ? 8 : 4;
+          const prevCount = slot.barCounts[prevBarIdx];
+          const nextCount = slot.barCounts[nextBarIdx];
+          const mel = evaluateMelodySubdivZeroAlloc(
+            barIdx,
+            subdivInBar,
+            voicingView,
+            voicingCount,
+            prevCount > 0 ? slot.barViews[prevBarIdx] : null,
+            prevCount,
+            nextCount > 0 ? slot.barViews[nextBarIdx] : null,
+            nextCount,
+            slot.codesU8[CodeU8.MELODY_COMPOSER],
+            melMotionCode,
+            melArcBars,
+            slot.codesU8[CodeU8.CHORDS_GLYPH],
+            scaleMask,
+            barDurRatio,
+            slot.paramsF32[ParamF32.DISSONANCE_EFF],
+            dynCode,
+            this.melodyScratch
+          );
 
-        if (mel.midi >= 0) {
-          const melDurSec = Math.max(0.08, mel.durSixteenths * sixteenthSec);
-          // Slight 2ms lyrical humanization ahead of chord block so lead sings clearly
-          const melAudioT = eventAudioTime + 0.002;
-          const melMidiT = eventMidiTimeMs + 2;
-          pianoSynth.scheduleNote(mel.midi, melAudioT, melDurSec, mel.velocity);
-          webMidiBus.scheduleMelodyNote(mel.midi, melMidiT, melDurSec * 1000, mel.velocity);
-          inessaStore.dispatch({ type: 'STEP_MELODY_TICK', noteMidi: mel.midi });
+          if (mel.midi >= 0) {
+            const melDurSec = Math.max(0.08, mel.durSixteenths * sixteenthSec);
+            // Slight 2ms lyrical humanization ahead of chord block so lead sings clearly
+            const melAudioT = eventAudioTime + 0.002;
+            const melMidiT = eventMidiTimeMs + 2;
+            pianoSynth.scheduleNote(mel.midi, melAudioT, melDurSec, mel.velocity);
+            webMidiBus.scheduleMelodyNote(mel.midi, melMidiT, melDurSec * 1000, mel.velocity);
+            inessaStore.dispatch({ type: 'STEP_MELODY_TICK', noteMidi: mel.midi });
+          }
         }
       }
 

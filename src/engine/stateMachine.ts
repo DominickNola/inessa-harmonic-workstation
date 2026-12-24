@@ -1,23 +1,32 @@
 import type {
   BarSlot,
+  CapturedChordTake,
   DynamicLevel,
   ExtensionModifier,
   InessaCommand,
   InessaSnapshot,
   InversionModifier,
   KnobDestination,
+  MidiNoteEvent,
   ModSlot,
   MotionDirection,
   RegisterRow,
+  StepGridSize,
 } from '../types/state';
 import { COMPOSER_ORDER } from './arpEngine';
 import { computeEffectiveMod, sampleContour } from './contourTable';
 import { NOTE_NAMES, lookupTransitionEdge } from './harmonyLut';
-import { MELODY_ARC_ORDER, MELODY_MOTION_ORDER } from './melodyEngine';
+import {
+  encodeDynamicLevel,
+  MELODY_ARC_ORDER,
+  MELODY_MOTION_ORDER,
+  scaleVelocityByDynamic,
+} from './melodyEngine';
 import { REPERTOIRE_ORDER, REPERTOIRE_PRESETS, buildRepertoireBars } from './repertoirePresets';
 import {
   ALTO_PATTERN_ORDER,
   BASS_PATTERN_ORDER,
+  durationRatioToSixteenths,
   ORCHESTRATION_COMBOS,
   SOPRANO_PATTERN_ORDER,
   TENOR_PATTERN_ORDER,
@@ -26,6 +35,121 @@ import { atomicSchedule } from './scheduleBuffer';
 import { buildBarSlot, selectNextDegreeO1 } from './voiceLeading';
 
 const MAX_HISTORY = 64;
+const MAX_CAPTURE_BUFFER = 64;
+const STEP_GRID_ORDER: readonly StepGridSize[] = Object.freeze([1, 2, 4, 16]);
+
+function subdivToBeatSubTick(subdiv: number): { beat: number; subTick: number } {
+  const safe = Math.max(0, Math.min(15, Math.floor(subdiv)));
+  return {
+    beat: (safe >> 2) + 1,
+    subTick: (safe & 3) * 25,
+  };
+}
+
+/**
+ * Pure, conflict-free chord writer supporting BOTH native 1-bar SATB chords (preserving B/T/A/S patterns!)
+ * AND true sub-bar multi-chord arrangements (promoting ONLY that bar to exact timed noteEvents).
+ */
+function stampChordSlotAtSubdiv(
+  existingBar: BarSlot,
+  newSlot: BarSlot,
+  startSubdiv: number,
+  durSixteenths: number,
+  fallbackDuration: number,
+  fallbackDynamic: DynamicLevel
+): BarSlot {
+  const safeSub = Math.max(0, Math.min(15, Math.floor(startSubdiv)));
+  const safeDur = Math.max(1, Math.min(16 - safeSub, Math.round(durSixteenths)));
+  const existingEvs = existingBar.noteEvents;
+  const hasExistingSubBar = Boolean(existingEvs && existingEvs.length > 0);
+
+  // Case A: Writing at Beat 1 (subdiv 0) onto a clean or single-chord native bar with full/bar-level chord
+  // keeps native SATB polyrhythms 100% active!
+  if (safeSub === 0 && !hasExistingSubBar) {
+    return Object.freeze({
+      ...newSlot,
+      melodyEvents: existingBar.melodyEvents,
+    });
+  }
+
+  // Case B: Sub-bar chord (startSubdiv > 0 OR adding/replacing inside an already multi-chord bar)
+  let baseEvents: MidiNoteEvent[];
+  if (hasExistingSubBar && existingEvs) {
+    baseEvents = existingEvs.map((e) => ({ ...e }));
+  } else if (existingBar.voicingMidi.length > 0) {
+    // Preserve Beat 1's existing native chord before adding Beat 2/3/4 or 1/16th chords!
+    const prevDur16 = durationRatioToSixteenths(existingBar.duration ?? fallbackDuration);
+    const prevVel = scaleVelocityByDynamic(
+      92,
+      encodeDynamicLevel(existingBar.dynamic ?? fallbackDynamic)
+    );
+    baseEvents = existingBar.voicingMidi.map((midi) => ({
+      midi,
+      startSubdiv: 0,
+      subFrac: 0,
+      durSixteenths: prevDur16,
+      velocity: prevVel,
+    }));
+  } else {
+    baseEvents = [];
+  }
+
+  // Replace any existing chord notes starting at this exact same 1/16th slot
+  const filtered: MidiNoteEvent[] = [];
+  for (let i = 0; i < baseEvents.length; i++) {
+    const ev = baseEvents[i];
+    if (ev.startSubdiv === safeSub) continue;
+    // Pianist pedal-lift rule: trim earlier chord tails cleanly at the new chord's onset so chords never smear
+    if (ev.startSubdiv < safeSub && ev.startSubdiv + ev.durSixteenths > safeSub - 0.08) {
+      filtered.push({
+        ...ev,
+        durSixteenths: Math.max(0.5, safeSub - ev.startSubdiv - 0.08),
+      });
+    } else {
+      filtered.push(ev);
+    }
+  }
+
+  // Find earliest chord onset strictly AFTER safeSub so our new chord tail doesn't smear into it
+  let nextOnset = 16;
+  for (let i = 0; i < filtered.length; i++) {
+    if (filtered[i].startSubdiv > safeSub && filtered[i].startSubdiv < nextOnset) {
+      nextOnset = filtered[i].startSubdiv;
+    }
+  }
+  const clippedDur = Math.max(0.5, Math.min(safeDur, nextOnset - safeSub - (nextOnset < 16 ? 0.08 : 0)));
+  const vel = scaleVelocityByDynamic(94, encodeDynamicLevel(newSlot.dynamic ?? fallbackDynamic));
+
+  for (let i = 0; i < newSlot.voicingMidi.length; i++) {
+    filtered.push({
+      midi: newSlot.voicingMidi[i],
+      startSubdiv: safeSub,
+      subFrac: 0,
+      durSixteenths: clippedDur,
+      velocity: vel,
+    });
+  }
+
+  filtered.sort((a, b) =>
+    a.startSubdiv !== b.startSubdiv ? a.startSubdiv - b.startSubdiv : a.midi - b.midi
+  );
+
+  // If the bar only has chord hits at subdiv 0 after replacement, demote cleanly back to native SATB bar!
+  const allAtZero = filtered.length > 0 && filtered.every((e) => e.startSubdiv === 0);
+  if (allAtZero && safeSub === 0) {
+    return Object.freeze({
+      ...newSlot,
+      noteEvents: undefined,
+      melodyEvents: existingBar.melodyEvents,
+    });
+  }
+
+  return Object.freeze({
+    ...newSlot,
+    noteEvents: Object.freeze(filtered.map((e) => Object.freeze(e))),
+    melodyEvents: existingBar.melodyEvents,
+  });
+}
 
 /** Default initial 16-bar C Minor classical phrase seed */
 const INITIAL_DEGREES: readonly number[] = [
@@ -171,6 +295,7 @@ function reprojectAllBars(state: InessaSnapshot, regenerateDegrees = false): rea
     });
     const finalBar: BarSlot = Object.freeze({
       ...rebuilt,
+      melodyEvents: existing.melodyEvents,
       duration: existing.duration,
       spread: existing.spread,
       cadence: existing.cadence,
@@ -256,7 +381,9 @@ function rebuildSingleBar(
   });
 
   const nextBars = [...state.chords.bars];
-  nextBars[targetIdx] = rebuilt;
+  nextBars[targetIdx] = existing.melodyEvents !== undefined
+    ? Object.freeze({ ...rebuilt, melodyEvents: existing.melodyEvents })
+    : rebuilt;
   return Object.freeze(nextBars);
 }
 
@@ -325,6 +452,15 @@ export function createInitialSnapshot(): InessaSnapshot {
       recording: false,
       bpm: 124,
       ppmFine: 0,
+      phaseOffsetMs: 0,
+      nudgeBend: 0,
+      cdjIntercept: Object.freeze({
+        enabled: true,
+        connected: false,
+        inputName: 'No CDJ/MIDI In',
+        externalBpm: null,
+        strippedLockCount: 0,
+      }),
       bar: 1,
       beat: 1,
       subTick: 0,
@@ -388,6 +524,9 @@ export function createInitialSnapshot(): InessaSnapshot {
     }),
     corridorView: Object.freeze({
       viewportMode: 'corridor',
+      rollView: 'ROLL',
+      splitOrientation: 'SIDE',
+      followPlayhead: true,
       cameraPreset: 1,
       orbitYaw: 0,
       orbitPitch: 0,
@@ -398,6 +537,10 @@ export function createInitialSnapshot(): InessaSnapshot {
       perfRailMode: 'BARS',
       armedDestination: null,
       writeCursorBar: 0,
+      writeCursorSubdiv: 0,
+      stepGrid: 1,
+      stepArmed: false,
+      captureBuffer: Object.freeze([]),
       lastTriggerBar: 0,
       activeRepertoire: 'INESSA',
       activeComboIdx: null,
@@ -420,10 +563,16 @@ export function createInitialSnapshot(): InessaSnapshot {
   });
 }
 
-function isUndoableCommand(cmd: InessaCommand): boolean {
+function isUndoableCommand(cmd: InessaCommand, prevSnap?: InessaSnapshot): boolean {
   switch (cmd.type) {
     case 'TRIGGER_PAD':
     case 'TOGGLE_CELL_MODIFIER':
+      // Only push to Undo history when actually writing to a bar (not unarmed audition!)
+      if (prevSnap && (!prevSnap.interaction.stepArmed || prevSnap.voiceLeading.latchPrev === 'PREV')) {
+        return false;
+      }
+      return true;
+    case 'CAPTURE_AUDITION':
     case 'ASSIGN_MOD_GLYPH':
     case 'LOAD_REPERTOIRE':
     case 'CYCLE_REPERTOIRE':
@@ -437,6 +586,8 @@ function isUndoableCommand(cmd: InessaCommand): boolean {
     case 'SET_MOTION':
     case 'SET_DYNAMIC':
     case 'SET_KEY':
+    case 'BATCH_EDIT_NOTES':
+    case 'RESET_BAR_MELODY':
       return true;
     default:
       return false;
@@ -461,7 +612,7 @@ export function reduceSnapshot(state: InessaSnapshot, cmd: InessaCommand): Iness
         transport: Object.freeze({
           ...state.transport,
           playing: false,
-          recording: false,
+          recording: state.interaction.stepArmed,
           bar: 1,
           beat: 1,
           subTick: 0,
@@ -472,14 +623,240 @@ export function reduceSnapshot(state: InessaSnapshot, cmd: InessaCommand): Iness
       });
 
     case 'TOGGLE_REC':
+    case 'TOGGLE_STEP_ARM': {
+      const nextArmed =
+        cmd.type === 'TOGGLE_STEP_ARM' && cmd.armed !== undefined
+          ? cmd.armed
+          : !state.interaction.stepArmed;
+      // Conflict Guard #1: Arming automatically clears PREV (preserves LATCH!) so ARM ON always writes cleanly
+      const nextLatchPrev =
+        nextArmed && state.voiceLeading.latchPrev === 'PREV'
+          ? 'OFF'
+          : state.voiceLeading.latchPrev;
       return Object.freeze({
         ...state,
         version: nextVer,
         transport: Object.freeze({
           ...state.transport,
-          recording: !state.transport.recording,
+          recording: nextArmed,
+        }),
+        voiceLeading:
+          nextLatchPrev !== state.voiceLeading.latchPrev
+            ? Object.freeze({ ...state.voiceLeading, latchPrev: nextLatchPrev })
+            : state.voiceLeading,
+        interaction: Object.freeze({
+          ...state.interaction,
+          stepArmed: nextArmed,
         }),
       });
+    }
+
+    case 'CYCLE_STEP_GRID': {
+      const idx = STEP_GRID_ORDER.indexOf(state.interaction.stepGrid);
+      const nextGrid = STEP_GRID_ORDER[(idx + 1) % STEP_GRID_ORDER.length];
+      return Object.freeze({
+        ...state,
+        version: nextVer,
+        interaction: Object.freeze({
+          ...state.interaction,
+          stepGrid: nextGrid,
+        }),
+      });
+    }
+
+    case 'STEP_CURSOR': {
+      const totalBars = Math.max(1, state.chords.bars.length);
+      const totalSubs = totalBars * 16;
+      const stepDelta = (cmd.fullBar ? 16 : state.interaction.stepGrid) * cmd.delta;
+      // Anchor on live playhead when playing, else exact caret (bar, subdiv)
+      const curBar = state.transport.playing
+        ? state.transport.step
+        : state.interaction.writeCursorBar;
+      const curSub = state.transport.playing
+        ? Math.max(0, Math.min(15, (state.transport.beat - 1) * 4 + Math.floor(state.transport.subTick / 25)))
+        : state.interaction.writeCursorSubdiv;
+      const curAbs = curBar * 16 + curSub;
+      const nextAbs = ((curAbs + stepDelta) % totalSubs + totalSubs) % totalSubs;
+      const nextBar = Math.floor(nextAbs / 16);
+      const nextSub = nextAbs & 15;
+      const { beat, subTick } = subdivToBeatSubTick(nextSub);
+      const barSlot = state.chords.bars[nextBar];
+
+      // Recall bar controls only when crossing into a different bar while stopped/composing
+      const recalled =
+        nextBar !== curBar && (!state.transport.playing || state.interaction.composeAssistActive)
+          ? recallBarControls(state, barSlot)
+          : {
+              modMatrix: state.modMatrix,
+              motion: state.voiceLeading.motion,
+              motionDir: state.voiceLeading.motionDir,
+              dynamic: state.voiceLeading.dynamic,
+            };
+      const vlChanged =
+        recalled.motion !== state.voiceLeading.motion ||
+        recalled.motionDir !== state.voiceLeading.motionDir ||
+        recalled.dynamic !== state.voiceLeading.dynamic;
+
+      return Object.freeze({
+        ...state,
+        version: nextVer,
+        transport: Object.freeze({
+          ...state.transport,
+          step: nextBar,
+          bar: nextBar + 1,
+          beat,
+          subTick,
+        }),
+        modMatrix: recalled.modMatrix,
+        voiceLeading: vlChanged
+          ? Object.freeze({
+              ...state.voiceLeading,
+              motion: recalled.motion,
+              motionDir: recalled.motionDir,
+              dynamic: recalled.dynamic,
+            })
+          : state.voiceLeading,
+        interaction: Object.freeze({
+          ...state.interaction,
+          writeCursorBar: nextBar,
+          writeCursorSubdiv: nextSub,
+        }),
+        chords: Object.freeze({
+          ...state.chords,
+          stepIdx: nextBar & 15,
+          activeDegreeIdx: barSlot.degreeIdx,
+          activeRegister: barSlot.registerRow,
+          activeRoman: barSlot.roman,
+          voicingMidi: barSlot.voicingMidi,
+          regTarget: barSlot.regTarget,
+          disTarget: barSlot.disTarget,
+        }),
+      });
+    }
+
+    case 'CAPTURE_AUDITION': {
+      const buf = state.interaction.captureBuffer;
+      if (buf.length === 0) return state;
+
+      const totalBars = Math.max(1, state.chords.bars.length);
+      const loopEnabled = state.transport.loopEnabled;
+      const loopStart = Math.max(0, Math.min(totalBars - 1, state.transport.loopStart));
+      const loopEnd = Math.max(loopStart + 1, Math.min(totalBars, state.transport.loopEnd));
+      const isBracketed = loopEnabled && (loopStart > 0 || loopEnd < totalBars);
+
+      const liveTakes = buf.filter((t) => t.fromLiveJam);
+      let toCommit: readonly CapturedChordTake[];
+      let stampAtCaret = false;
+
+      if (liveTakes.length > 0) {
+        toCommit = isBracketed
+          ? liveTakes.filter((t) => t.barIdx >= loopStart && t.barIdx < loopEnd)
+          : liveTakes;
+        // Fallback: if bracket had no live takes, stamp last auditioned chord at caret inside bracket
+        if (toCommit.length === 0) {
+          toCommit = [buf[buf.length - 1]];
+          stampAtCaret = true;
+        }
+      } else {
+        // Stopped audition mode: stamp the last auditioned chord straight onto the exact playhead/caret (bar, subdiv)!
+        toCommit = [buf[buf.length - 1]];
+        stampAtCaret = true;
+      }
+
+      const nextBars = [...state.chords.bars];
+      let lastBar = state.interaction.writeCursorBar;
+      let lastSub = state.interaction.writeCursorSubdiv;
+      let lastDur16 = 16;
+
+      for (let i = 0; i < toCommit.length; i++) {
+        const take = toCommit[i];
+        const bIdx = stampAtCaret
+          ? state.interaction.writeCursorBar
+          : Math.max(0, Math.min(totalBars - 1, take.barIdx));
+        const sub = stampAtCaret ? state.interaction.writeCursorSubdiv : take.startSubdiv;
+        const existing = nextBars[bIdx];
+        if (!existing) continue;
+
+        const builtSlot: BarSlot = Object.freeze({
+          barIdx: bIdx,
+          degreeIdx: take.degreeIdx,
+          roman: take.roman,
+          functionTag: take.functionTag,
+          registerRow: take.registerRow,
+          inversion: take.inversion,
+          extensions: take.extensions,
+          voicingMidi: take.voicingMidi,
+          regTarget: take.regTarget,
+          disTarget: take.disTarget,
+          icv: take.icv,
+          tension: take.tension,
+          auditText: take.auditText,
+          parallelClean: take.parallelClean,
+          overrideUsed: take.overrideUsed,
+          duration: take.duration,
+          spread: take.spread,
+          cadence: take.cadence,
+          dissonance: take.dissonance,
+          motion: take.motion,
+          motionDir: take.motionDir,
+          dynamic: take.dynamic,
+        });
+
+        nextBars[bIdx] = stampChordSlotAtSubdiv(
+          existing,
+          builtSlot,
+          sub,
+          take.durSixteenths,
+          state.modMatrix.duration.effective,
+          state.voiceLeading.dynamic
+        );
+        lastBar = bIdx;
+        lastSub = sub;
+        lastDur16 = take.durSixteenths;
+      }
+
+      // Advance caret cleanly after single-chord stopped capture (unless LATCH holds position)
+      let nextBar = state.interaction.writeCursorBar;
+      let nextSub = state.interaction.writeCursorSubdiv;
+      if (stampAtCaret && state.voiceLeading.latchPrev !== 'LATCH') {
+        const stepAdvance =
+          lastSub === 0 && lastDur16 >= 12
+            ? 16
+            : Math.max(state.interaction.stepGrid, lastDur16);
+        const totalSubs = totalBars * 16;
+        const nextAbs = (lastBar * 16 + lastSub + stepAdvance) % totalSubs;
+        nextBar = Math.floor(nextAbs / 16);
+        nextSub = nextAbs & 15;
+      }
+
+      const { beat, subTick } = subdivToBeatSubTick(nextSub);
+      const curSlot = nextBars[Math.min(state.transport.playing ? state.transport.step : nextBar, totalBars - 1)];
+
+      return Object.freeze({
+        ...state,
+        version: nextVer,
+        transport: !state.transport.playing
+          ? Object.freeze({ ...state.transport, step: nextBar, bar: nextBar + 1, beat, subTick })
+          : state.transport,
+        chords: Object.freeze({
+          ...state.chords,
+          activeDegreeIdx: curSlot.degreeIdx,
+          activeRegister: curSlot.registerRow,
+          activeRoman: curSlot.roman,
+          voicingMidi: curSlot.voicingMidi,
+          regTarget: curSlot.regTarget,
+          disTarget: curSlot.disTarget,
+          bars: Object.freeze(nextBars),
+        }),
+        interaction: Object.freeze({
+          ...state.interaction,
+          writeCursorBar: nextBar,
+          writeCursorSubdiv: nextSub,
+          lastTriggerBar: lastBar,
+          captureBuffer: Object.freeze([]),
+        }),
+      });
+    }
 
     case 'SET_BPM': {
       const bpm = Math.max(40, Math.min(220, Math.round(cmd.bpm)));
@@ -500,11 +877,63 @@ export function reduceSnapshot(state: InessaSnapshot, cmd: InessaCommand): Iness
     }
 
     case 'SET_PPM_FINE': {
-      const ppmFine = Math.max(-1, Math.min(1, Math.round(cmd.value * 100) / 100));
+      // Pioneer CDJ-3000 0.02 BPM precision across +/-4.00 BPM (200 steps per side)
+      const clamped = Math.max(-1, Math.min(1, cmd.value));
+      const ppmFine = Math.round(clamped * 200) / 200;
       return Object.freeze({
         ...state,
         version: nextVer,
         transport: Object.freeze({ ...state.transport, ppmFine }),
+      });
+    }
+
+    case 'NUDGE_PHASE': {
+      const nextPhase = Math.max(
+        -120,
+        Math.min(120, Math.round((state.transport.phaseOffsetMs + cmd.deltaMs) * 10) / 10)
+      );
+      return Object.freeze({
+        ...state,
+        version: nextVer,
+        transport: Object.freeze({ ...state.transport, phaseOffsetMs: nextPhase }),
+      });
+    }
+
+    case 'SET_NUDGE_BEND': {
+      if (state.transport.nudgeBend === cmd.bend) return state;
+      return Object.freeze({
+        ...state,
+        version: nextVer,
+        transport: Object.freeze({ ...state.transport, nudgeBend: cmd.bend }),
+      });
+    }
+
+    case 'RESET_PHASE_OFFSET': {
+      if (state.transport.phaseOffsetMs === 0 && state.transport.nudgeBend === 0) return state;
+      return Object.freeze({
+        ...state,
+        version: nextVer,
+        transport: Object.freeze({ ...state.transport, phaseOffsetMs: 0, nudgeBend: 0 }),
+      });
+    }
+
+    case 'SET_CDJ_INTERCEPT': {
+      const prev = state.transport.cdjIntercept;
+      return Object.freeze({
+        ...state,
+        version: nextVer,
+        transport: Object.freeze({
+          ...state.transport,
+          cdjIntercept: Object.freeze({
+            enabled: cmd.enabled ?? prev.enabled,
+            connected: cmd.connected ?? prev.connected,
+            inputName: cmd.inputName ?? prev.inputName,
+            externalBpm: cmd.externalBpm !== undefined ? cmd.externalBpm : prev.externalBpm,
+            strippedLockCount: cmd.incrementStripped
+              ? prev.strippedLockCount + 1
+              : prev.strippedLockCount,
+          }),
+        }),
       });
     }
 
@@ -538,7 +967,11 @@ export function reduceSnapshot(state: InessaSnapshot, cmd: InessaCommand): Iness
               dynamic: recalled.dynamic,
             })
           : state.voiceLeading,
-        interaction: Object.freeze({ ...state.interaction, writeCursorBar: step }),
+        interaction: Object.freeze({
+          ...state.interaction,
+          writeCursorBar: step,
+          writeCursorSubdiv: 0,
+        }),
         chords: Object.freeze({
           ...state.chords,
           stepIdx: step & 15,
@@ -555,6 +988,8 @@ export function reduceSnapshot(state: InessaSnapshot, cmd: InessaCommand): Iness
     case 'SET_WRITE_CURSOR': {
       const maxBar = Math.max(0, state.chords.bars.length - 1);
       const idx = Math.max(0, Math.min(maxBar, cmd.barIdx));
+      const sub = Math.max(0, Math.min(15, Math.floor(cmd.subdiv ?? 0)));
+      const { beat, subTick } = subdivToBeatSubTick(sub);
       const barSlot = state.chords.bars[idx];
       const recalled =
         !state.transport.playing || state.interaction.composeAssistActive
@@ -572,7 +1007,7 @@ export function reduceSnapshot(state: InessaSnapshot, cmd: InessaCommand): Iness
       return Object.freeze({
         ...state,
         version: nextVer,
-        transport: Object.freeze({ ...state.transport, step: idx, bar: idx + 1, beat: 1, subTick: 0 }),
+        transport: Object.freeze({ ...state.transport, step: idx, bar: idx + 1, beat, subTick }),
         modMatrix: recalled.modMatrix,
         voiceLeading: vlChanged
           ? Object.freeze({
@@ -582,7 +1017,11 @@ export function reduceSnapshot(state: InessaSnapshot, cmd: InessaCommand): Iness
               dynamic: recalled.dynamic,
             })
           : state.voiceLeading,
-        interaction: Object.freeze({ ...state.interaction, writeCursorBar: idx }),
+        interaction: Object.freeze({
+          ...state.interaction,
+          writeCursorBar: idx,
+          writeCursorSubdiv: sub,
+        }),
         chords: Object.freeze({
           ...state.chords,
           stepIdx: idx & 15,
@@ -821,13 +1260,21 @@ export function reduceSnapshot(state: InessaSnapshot, cmd: InessaCommand): Iness
         LATCH: 'PREV',
         PREV: 'OFF',
       };
+      const nextMode = nextMap[state.voiceLeading.latchPrev];
+      const disarm = nextMode === 'PREV';
       return Object.freeze({
         ...state,
         version: nextVer,
+        transport: disarm
+          ? Object.freeze({ ...state.transport, recording: false })
+          : state.transport,
         voiceLeading: Object.freeze({
           ...state.voiceLeading,
-          latchPrev: nextMap[state.voiceLeading.latchPrev],
+          latchPrev: nextMode,
         }),
+        interaction: disarm
+          ? Object.freeze({ ...state.interaction, stepArmed: false })
+          : state.interaction,
       });
     }
 
@@ -1034,16 +1481,29 @@ export function reduceSnapshot(state: InessaSnapshot, cmd: InessaCommand): Iness
       return Object.freeze(draft);
     }
 
-    case 'SET_RAIL_MODE':
+    case 'SET_RAIL_MODE': {
+      const nextRollView =
+        cmd.mode === 'ARP'
+          ? state.corridorView.rollView === 'ROLL'
+            ? 'ARP'
+            : state.corridorView.rollView
+          : state.corridorView.rollView === 'ARP'
+            ? 'ROLL'
+            : state.corridorView.rollView;
       return Object.freeze({
         ...state,
         version: nextVer,
+        corridorView:
+          nextRollView !== state.corridorView.rollView
+            ? Object.freeze({ ...state.corridorView, rollView: nextRollView })
+            : state.corridorView,
         interaction: Object.freeze({
           ...state.interaction,
           railMode: cmd.mode,
           armedDestination: null,
         }),
       });
+    }
 
     case 'SET_PERF_RAIL_MODE':
       return Object.freeze({
@@ -1467,7 +1927,18 @@ export function reduceSnapshot(state: InessaSnapshot, cmd: InessaCommand): Iness
       });
 
     case 'TRIGGER_PAD': {
-      const targetBarIdx = state.interaction.writeCursorBar;
+      const totalBars = Math.max(1, state.chords.bars.length);
+      const liveSubdiv = Math.max(
+        0,
+        Math.min(15, (state.transport.beat - 1) * 4 + Math.floor(state.transport.subTick / 25))
+      );
+      const targetBarIdx = state.transport.playing
+        ? Math.max(0, Math.min(totalBars - 1, state.transport.step))
+        : state.interaction.writeCursorBar;
+      const targetSubdiv = state.transport.playing
+        ? liveSubdiv
+        : state.interaction.writeCursorSubdiv;
+
       const rawPrev = targetBarIdx > 0 ? state.chords.bars[targetBarIdx - 1] : null;
       const prevBar = rawPrev && rawPrev.voicingMidi.length > 0 ? rawPrev : null;
       const curBar = state.chords.bars[targetBarIdx];
@@ -1525,9 +1996,12 @@ export function reduceSnapshot(state: InessaSnapshot, cmd: InessaCommand): Iness
         dynamic: state.voiceLeading.dynamic,
       });
 
+      const durEff = state.modMatrix.duration.effective;
+      const durSixteenths = durationRatioToSixteenths(durEff);
+
       const newSlot: BarSlot = Object.freeze({
         ...builtSlot,
-        duration: state.modMatrix.duration.effective,
+        duration: durEff,
         spread: state.modMatrix.spread.effective,
         cadence: state.modMatrix.cadence.effective,
         dissonance: disTarget,
@@ -1536,20 +2010,108 @@ export function reduceSnapshot(state: InessaSnapshot, cmd: InessaCommand): Iness
         dynamic: state.voiceLeading.dynamic,
       });
 
-      const writeToBar = cmd.writeToBar !== false && state.voiceLeading.latchPrev !== 'PREV';
-      const nextBars = [...state.chords.bars];
+      const writeToBar =
+        cmd.writeToBar !== false &&
+        state.interaction.stepArmed &&
+        state.voiceLeading.latchPrev !== 'PREV';
+
       if (writeToBar) {
-        nextBars[targetBarIdx] = newSlot;
+        const nextBars = [...state.chords.bars];
+        nextBars[targetBarIdx] = stampChordSlotAtSubdiv(
+          curBar,
+          newSlot,
+          targetSubdiv,
+          durSixteenths,
+          durEff,
+          state.voiceLeading.dynamic
+        );
+
+        const advanceCursor =
+          state.voiceLeading.latchPrev !== 'LATCH' &&
+          !state.transport.playing &&
+          cmd.inversion === undefined &&
+          !cmd.toggleExtension;
+
+        let nextCursorBar = targetBarIdx;
+        let nextCursorSubdiv = targetSubdiv;
+        if (advanceCursor) {
+          const stepAdvance =
+            targetSubdiv === 0 && durSixteenths >= 12
+              ? 16
+              : Math.max(state.interaction.stepGrid, durSixteenths);
+          const totalSubs = totalBars * 16;
+          const nextAbs = (targetBarIdx * 16 + targetSubdiv + stepAdvance) % totalSubs;
+          nextCursorBar = Math.floor(nextAbs / 16);
+          nextCursorSubdiv = nextAbs & 15;
+        }
+        const { beat, subTick } = subdivToBeatSubTick(nextCursorSubdiv);
+
+        return Object.freeze({
+          ...state,
+          version: nextVer,
+          transport: !state.transport.playing
+            ? Object.freeze({
+                ...state.transport,
+                step: nextCursorBar,
+                bar: nextCursorBar + 1,
+                beat,
+                subTick,
+              })
+            : state.transport,
+          chords: Object.freeze({
+            ...state.chords,
+            activeDegreeIdx: newSlot.degreeIdx,
+            activeRegister: newSlot.registerRow,
+            activeRoman: newSlot.roman,
+            voicingMidi: newSlot.voicingMidi,
+            regTarget: newSlot.regTarget,
+            disTarget: newSlot.disTarget,
+            bars: Object.freeze(nextBars),
+          }),
+          interaction: Object.freeze({
+            ...state.interaction,
+            writeCursorBar: nextCursorBar,
+            writeCursorSubdiv: nextCursorSubdiv,
+            lastTriggerBar: targetBarIdx,
+            armedDestination: null,
+          }),
+        });
       }
 
-      const totalBars = Math.max(1, state.chords.bars.length);
-      const advanceCursor =
-        writeToBar &&
-        state.voiceLeading.latchPrev !== 'LATCH' &&
-        !state.transport.playing &&
-        cmd.inversion === undefined &&
-        !cmd.toggleExtension;
-      const nextCursor = advanceCursor ? (targetBarIdx + 1) % totalBars : targetBarIdx;
+      // Unarmed safe audition / live jam: NEVER overwrite bars — silently buffer into retrospective Capture Take!
+      const take: CapturedChordTake = Object.freeze({
+        barIdx: targetBarIdx,
+        startSubdiv: targetSubdiv,
+        durSixteenths,
+        degreeIdx: newSlot.degreeIdx,
+        registerRow: newSlot.registerRow,
+        inversion: newSlot.inversion,
+        extensions: newSlot.extensions,
+        voicingMidi: newSlot.voicingMidi,
+        roman: newSlot.roman,
+        functionTag: newSlot.functionTag,
+        regTarget: newSlot.regTarget,
+        disTarget: newSlot.disTarget,
+        icv: newSlot.icv,
+        tension: newSlot.tension,
+        auditText: newSlot.auditText,
+        parallelClean: newSlot.parallelClean,
+        overrideUsed: newSlot.overrideUsed,
+        dynamic: state.voiceLeading.dynamic,
+        duration: durEff,
+        spread: state.modMatrix.spread.effective,
+        cadence: state.modMatrix.cadence.effective,
+        dissonance: disTarget,
+        motion: state.voiceLeading.motion,
+        motionDir: state.voiceLeading.motionDir,
+        fromLiveJam: state.transport.playing,
+      });
+
+      const prevBuf = state.interaction.captureBuffer;
+      const nextBuf =
+        prevBuf.length >= MAX_CAPTURE_BUFFER
+          ? [...prevBuf.slice(prevBuf.length - MAX_CAPTURE_BUFFER + 1), take]
+          : [...prevBuf, take];
 
       return Object.freeze({
         ...state,
@@ -1562,12 +2124,11 @@ export function reduceSnapshot(state: InessaSnapshot, cmd: InessaCommand): Iness
           voicingMidi: newSlot.voicingMidi,
           regTarget: newSlot.regTarget,
           disTarget: newSlot.disTarget,
-          bars: Object.freeze(nextBars),
         }),
         interaction: Object.freeze({
           ...state.interaction,
-          writeCursorBar: nextCursor,
           lastTriggerBar: targetBarIdx,
+          captureBuffer: Object.freeze(nextBuf),
           armedDestination: null,
         }),
       });
@@ -1663,6 +2224,185 @@ export function reduceSnapshot(state: InessaSnapshot, cmd: InessaCommand): Iness
         corridorView: Object.freeze({ ...state.corridorView, viewportMode: cmd.mode }),
       });
 
+    case 'SET_ROLL_VIEW': {
+      const alreadySplit = state.corridorView.rollView === 'SPLIT' && cmd.mode === 'SPLIT';
+      const nextOrientation = alreadySplit
+        ? state.corridorView.splitOrientation === 'SIDE'
+          ? 'STACK'
+          : 'SIDE'
+        : state.corridorView.splitOrientation;
+      return Object.freeze({
+        ...state,
+        version: nextVer,
+        corridorView: Object.freeze({
+          ...state.corridorView,
+          viewportMode: 'roll',
+          rollView: cmd.mode,
+          splitOrientation: nextOrientation,
+        }),
+        // Entering Focused MEL auto-enables Melody Ch 7; entering ARP or SPLIT auto-enables Arp Ch 6 if off
+        melody:
+          cmd.mode === 'MEL' && !state.melody.active
+            ? Object.freeze({ ...state.melody, active: true })
+            : state.melody,
+        arp:
+          (cmd.mode === 'ARP' || cmd.mode === 'SPLIT') && !state.arp.active
+            ? Object.freeze({ ...state.arp, active: true })
+            : state.arp,
+        interaction: Object.freeze({
+          ...state.interaction,
+          railMode: cmd.mode === 'ARP' ? 'ARP' : cmd.mode === 'ROLL' || cmd.mode === 'MEL' ? 'CHORDS' : state.interaction.railMode,
+        }),
+      });
+    }
+
+    case 'TOGGLE_SPLIT_ORIENTATION':
+      return Object.freeze({
+        ...state,
+        version: nextVer,
+        corridorView: Object.freeze({
+          ...state.corridorView,
+          rollView: 'SPLIT',
+          splitOrientation: state.corridorView.splitOrientation === 'SIDE' ? 'STACK' : 'SIDE',
+        }),
+      });
+
+    case 'TOGGLE_FOLLOW_PLAYHEAD':
+      return Object.freeze({
+        ...state,
+        version: nextVer,
+        corridorView: Object.freeze({
+          ...state.corridorView,
+          followPlayhead: cmd.enabled ?? !state.corridorView.followPlayhead,
+        }),
+      });
+
+    case 'SEEK_POSITION': {
+      const totalBars = Math.max(1, state.chords.bars.length);
+      const safeBar = Math.max(0, Math.min(totalBars - 1, Math.floor(cmd.barIdx)));
+      const sub = Math.max(0, Math.min(15, Math.floor(cmd.subdiv ?? 0)));
+      const beat = (sub >> 2) + 1;
+      const subTick = (sub & 3) * 25;
+      const cur = state.chords.bars[safeBar];
+      return Object.freeze({
+        ...state,
+        version: nextVer,
+        transport: Object.freeze({
+          ...state.transport,
+          bar: safeBar + 1,
+          beat,
+          subTick,
+          step: safeBar,
+        }),
+        chords: cur
+          ? Object.freeze({
+              ...state.chords,
+              activeDegreeIdx: cur.degreeIdx,
+              activeRegister: cur.registerRow,
+              activeRoman: cur.roman,
+              voicingMidi: cur.voicingMidi,
+              regTarget: cur.regTarget,
+              disTarget: cur.disTarget,
+            })
+          : state.chords,
+      });
+    }
+
+    case 'BATCH_EDIT_NOTES': {
+      if (cmd.edits.length === 0) return state;
+      const sanitizeEvents = (events: readonly MidiNoteEvent[]): readonly MidiNoteEvent[] => {
+        const sorted = events
+          .map((e) => ({
+            midi: Math.max(21, Math.min(108, Math.round(e.midi))),
+            startSubdiv: Math.max(0, Math.min(15, Math.floor(e.startSubdiv))),
+            subFrac: Math.max(0, Math.min(0.99, e.subFrac)),
+            durSixteenths: Math.max(0.4, Math.min(16, e.durSixteenths)),
+            velocity: Math.max(1, Math.min(127, Math.round(e.velocity))),
+          }))
+          .sort((a, b) => {
+            const ta = a.startSubdiv + a.subFrac;
+            const tb = b.startSubdiv + b.subFrac;
+            return ta !== tb ? ta - tb : a.midi - b.midi;
+          });
+        // Guardrail #3: Auto-trim earlier note tail on same-pitch collisions so the next attack always speaks cleanly
+        for (let i = 0; i < sorted.length; i++) {
+          const cur = sorted[i];
+          const curStart = cur.startSubdiv + cur.subFrac;
+          for (let j = i + 1; j < sorted.length; j++) {
+            const nxt = sorted[j];
+            if (nxt.midi !== cur.midi) continue;
+            const nxtStart = nxt.startSubdiv + nxt.subFrac;
+            if (nxtStart <= curStart + 0.05) {
+              // Exact duplicate onset on same pitch: shorten first to tiny grace or drop later duplicate
+              cur.durSixteenths = Math.min(cur.durSixteenths, 0.4);
+            } else if (curStart + cur.durSixteenths > nxtStart - 0.08) {
+              cur.durSixteenths = Math.max(0.4, nxtStart - curStart - 0.08);
+            }
+            break;
+          }
+        }
+        return Object.freeze(sorted.map((e) => Object.freeze(e)));
+      };
+
+      const nextBars = [...state.chords.bars];
+      let mutated = false;
+      for (let i = 0; i < cmd.edits.length; i++) {
+        const edit = cmd.edits[i];
+        const b = edit.barIdx;
+        if (b < 0 || b >= nextBars.length) continue;
+        const existing = nextBars[b];
+        let nextVoicing = existing.voicingMidi;
+        if (edit.voicingMidi !== undefined) {
+          const dedup = Array.from(
+            new Set(edit.voicingMidi.map((m) => Math.max(21, Math.min(108, Math.round(m)))))
+          ).sort((a, c) => a - c);
+          nextVoicing = Object.freeze(dedup);
+        }
+        const nextNoteEvents =
+          edit.noteEvents !== undefined ? sanitizeEvents(edit.noteEvents) : existing.noteEvents;
+        const nextMelodyEvents =
+          edit.melodyEvents === null
+            ? undefined
+            : edit.melodyEvents !== undefined
+              ? sanitizeEvents(edit.melodyEvents)
+              : existing.melodyEvents;
+        nextBars[b] = Object.freeze({
+          ...existing,
+          voicingMidi: nextVoicing,
+          noteEvents: nextNoteEvents,
+          melodyEvents: nextMelodyEvents,
+        });
+        mutated = true;
+      }
+      if (!mutated) return state;
+      const cur = nextBars[Math.min(state.transport.step, nextBars.length - 1)];
+      return Object.freeze({
+        ...state,
+        version: nextVer,
+        chords: Object.freeze({
+          ...state.chords,
+          voicingMidi: cur ? cur.voicingMidi : state.chords.voicingMidi,
+          bars: Object.freeze(nextBars),
+        }),
+      });
+    }
+
+    case 'RESET_BAR_MELODY': {
+      const nextBars = state.chords.bars.map((bar, idx) => {
+        if (cmd.barIdx !== undefined && idx !== cmd.barIdx) return bar;
+        if (bar.melodyEvents === undefined) return bar;
+        return Object.freeze({ ...bar, melodyEvents: undefined });
+      });
+      return Object.freeze({
+        ...state,
+        version: nextVer,
+        chords: Object.freeze({
+          ...state.chords,
+          bars: Object.freeze(nextBars),
+        }),
+      });
+    }
+
     case 'SET_CAMERA_PRESET':
       return Object.freeze({
         ...state,
@@ -1756,6 +2496,8 @@ export function reduceSnapshot(state: InessaSnapshot, cmd: InessaCommand): Iness
           ...state.interaction,
           importedTitle: null,
           writeCursorBar: 0,
+          writeCursorSubdiv: 0,
+          captureBuffer: Object.freeze([]),
           lastTriggerBar: 0,
         }),
         chords: Object.freeze({
@@ -1801,7 +2543,16 @@ export function reduceSnapshot(state: InessaSnapshot, cmd: InessaCommand): Iness
       return Object.freeze({
         ...state,
         version: nextVer,
-        transport: Object.freeze({ ...state.transport, bar: 1, beat: 1, subTick: 0, step: 0, loopStart: 0, loopEnd: 16 }),
+        transport: Object.freeze({
+          ...state.transport,
+          recording: true,
+          bar: 1,
+          beat: 1,
+          subTick: 0,
+          step: 0,
+          loopStart: 0,
+          loopEnd: 16,
+        }),
         corridorView: Object.freeze({
           ...state.corridorView,
           viewportMode: 'roll',
@@ -1809,6 +2560,7 @@ export function reduceSnapshot(state: InessaSnapshot, cmd: InessaCommand): Iness
         voiceLeading: Object.freeze({
           ...state.voiceLeading,
           autoFree: 'AUTO',
+          latchPrev: state.voiceLeading.latchPrev === 'PREV' ? 'OFF' : state.voiceLeading.latchPrev,
           override: false,
         }),
         interaction: Object.freeze({
@@ -1819,6 +2571,9 @@ export function reduceSnapshot(state: InessaSnapshot, cmd: InessaCommand): Iness
           importedTitle: null,
           composeAssistActive: true,
           writeCursorBar: 0,
+          writeCursorSubdiv: 0,
+          stepArmed: true,
+          captureBuffer: Object.freeze([]),
           lastTriggerBar: 0,
           armedDestination: null,
         }),
@@ -2109,7 +2864,7 @@ export class InessaStore {
       return this.snapshot;
     }
 
-    if (isUndoableCommand(cmd)) {
+    if (isUndoableCommand(cmd, this.snapshot)) {
       this.history.push(this.snapshot);
       if (this.history.length > MAX_HISTORY) {
         this.history.shift();

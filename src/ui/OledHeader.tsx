@@ -80,11 +80,15 @@ export const OledHeader: React.FC<OledHeaderProps> = ({
         <span className="oled-view-tag">
           {corridorView.viewportMode === 'corridor'
             ? '3D HARMONIC CORRIDOR VIEW'
-            : snapshot.arp.active && snapshot.interaction.railMode === 'ARP'
-              ? 'ARP PATTERN MODE'
-              : snapshot.interaction.importedTitle
-                ? `${snapshot.chords.bars.length}-BAR MIDI • ${snapshot.interaction.importedTitle.slice(0, 14)}`
-                : `${snapshot.chords.bars.length}-BAR PIANO ROLL`}
+            : corridorView.rollView === 'SPLIT'
+              ? `SPLIT ${corridorView.splitOrientation === 'SIDE' ? '◫' : '⊟'} • ROLL + ARP`
+              : corridorView.rollView === 'MEL'
+                ? 'MELODY EDITOR • Ch 7'
+                : corridorView.rollView === 'ARP'
+                  ? 'ARP PATTERN MODE'
+                  : snapshot.interaction.importedTitle
+                    ? `${snapshot.chords.bars.length}-BAR MIDI • ${snapshot.interaction.importedTitle.slice(0, 14)}`
+                    : `${snapshot.chords.bars.length}-BAR PIANO ROLL`}
         </span>
       </div>
 

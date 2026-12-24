@@ -76,27 +76,42 @@ export function buildStandardMidiFile(snapshot: InessaSnapshot): Uint8Array {
     0x00, 0xff, 0x2f, 0x00, // End of track
   ];
 
-  // Track 1: Full Harmony (Ch 1)
-  const fullEvents: number[] = [...encodeTrackName('Inessa Full Harmony')];
-  let carryGap = 0;
+  // Track 1: Full Harmony (Ch 1) — supports both native 1-bar chords and sub-bar timed noteEvents!
+  const fullRaw: { tick: number; type: 0 | 1; note: number; vel: number }[] = [];
   for (let b = 0; b < snapshot.chords.bars.length; b++) {
-    const raw = snapshot.chords.bars[b].voicingMidi;
-    if (raw.length === 0) {
-      carryGap += barTicks;
+    const bar = snapshot.chords.bars[b];
+    if (bar.noteEvents && bar.noteEvents.length > 0) {
+      for (let i = 0; i < bar.noteEvents.length; i++) {
+        const ev = bar.noteEvents[i];
+        const onTick = b * barTicks + Math.round((ev.startSubdiv + ev.subFrac) * sixteenthTicks);
+        const offTick = onTick + Math.max(30, Math.round(ev.durSixteenths * sixteenthTicks));
+        fullRaw.push({ tick: onTick, type: 1, note: ev.midi & 0x7f, vel: ev.velocity & 0x7f });
+        fullRaw.push({ tick: offTick, type: 0, note: ev.midi & 0x7f, vel: 0 });
+      }
       continue;
     }
+    const raw = bar.voicingMidi;
+    if (raw.length === 0) continue;
     const barGateTicks = gateTicksForBar(b);
     const vel = velForBar(b, 92);
     const subNote =
       snapshot.chords.doubleBass !== 'OFF' && raw[0] - 12 >= 24 ? raw[0] - 12 : null;
     const notes = subNote !== null && !raw.includes(subNote) ? [subNote, ...raw] : raw;
+    const onTick = b * barTicks;
+    const offTick = onTick + barGateTicks;
     for (let i = 0; i < notes.length; i++) {
-      fullEvents.push(...writeVarLen(i === 0 ? carryGap : 0), 0x90, notes[i] & 0x7f, vel);
+      fullRaw.push({ tick: onTick, type: 1, note: notes[i] & 0x7f, vel });
+      fullRaw.push({ tick: offTick, type: 0, note: notes[i] & 0x7f, vel: 0 });
     }
-    for (let i = 0; i < notes.length; i++) {
-      fullEvents.push(...writeVarLen(i === 0 ? barGateTicks : 0), 0x80, notes[i] & 0x7f, 0);
-    }
-    carryGap = barTicks - barGateTicks;
+  }
+  fullRaw.sort((a, b) => (a.tick !== b.tick ? a.tick - b.tick : a.type - b.type));
+  const fullEvents: number[] = [...encodeTrackName('Inessa Full Harmony')];
+  let lastFullTick = 0;
+  for (let i = 0; i < fullRaw.length; i++) {
+    const ev = fullRaw[i];
+    const delta = Math.max(0, ev.tick - lastFullTick);
+    lastFullTick = ev.tick;
+    fullEvents.push(...writeVarLen(delta), ev.type === 1 ? 0x90 : 0x80, ev.note, ev.vel);
   }
   fullEvents.push(0x00, 0xff, 0x2f, 0x00);
 
@@ -131,28 +146,32 @@ export function buildStandardMidiFile(snapshot: InessaSnapshot): Uint8Array {
     const totalBars = snapshot.chords.bars.length;
     for (let b = 0; b < totalBars; b++) {
       const cur = snapshot.chords.bars[b];
-      if (cur.voicingMidi.length === 0) continue;
+      if (cur.voicingMidi.length === 0 && cur.melodyEvents === undefined) continue;
       const prev = b > 0 ? snapshot.chords.bars[b - 1] : snapshot.chords.bars[totalBars - 1];
       const next = b + 1 < totalBars ? snapshot.chords.bars[b + 1] : snapshot.chords.bars[0];
-      const melNotes = projectMelodyBarEvents({
-        barIdx: b,
-        curVoicing: cur.voicingMidi,
-        prevVoicing: prev && prev.voicingMidi.length > 0 ? prev.voicingMidi : null,
-        nextVoicing: next && next.voicingMidi.length > 0 ? next.voicingMidi : null,
-        composer: snapshot.melody.composer,
-        motion: snapshot.melody.motion,
-        arcBars: snapshot.melody.arcBars,
-        glyphId: snapshot.chords.glyphId,
-        tonicPc: snapshot.key.tonicPc,
-        mode: snapshot.key.mode,
-        minorVariant: snapshot.key.minorVariant,
-        barDurRatio: cur.duration ?? snapshot.modMatrix.duration.effective,
-        dissonanceEff: cur.dissonance ?? snapshot.modMatrix.dissonance.effective,
-        dynamic: cur.dynamic ?? snapshot.voiceLeading.dynamic,
-      });
+      const melNotes =
+        cur.melodyEvents !== undefined
+          ? cur.melodyEvents
+          : projectMelodyBarEvents({
+              barIdx: b,
+              curVoicing: cur.voicingMidi,
+              prevVoicing: prev && prev.voicingMidi.length > 0 ? prev.voicingMidi : null,
+              nextVoicing: next && next.voicingMidi.length > 0 ? next.voicingMidi : null,
+              composer: snapshot.melody.composer,
+              motion: snapshot.melody.motion,
+              arcBars: snapshot.melody.arcBars,
+              glyphId: snapshot.chords.glyphId,
+              tonicPc: snapshot.key.tonicPc,
+              mode: snapshot.key.mode,
+              minorVariant: snapshot.key.minorVariant,
+              barDurRatio: cur.duration ?? snapshot.modMatrix.duration.effective,
+              dissonanceEff: cur.dissonance ?? snapshot.modMatrix.dissonance.effective,
+              dynamic: cur.dynamic ?? snapshot.voiceLeading.dynamic,
+            });
       for (let i = 0; i < melNotes.length; i++) {
         const mn = melNotes[i];
-        const onTick = b * barTicks + Math.round(mn.startSubdiv * sixteenthTicks);
+        const subOffset = mn.startSubdiv + ('subFrac' in mn ? mn.subFrac : 0);
+        const onTick = b * barTicks + Math.round(subOffset * sixteenthTicks);
         const offTick = onTick + Math.max(30, Math.round(mn.durSixteenths * sixteenthTicks));
         melRaw.push({ tick: onTick, type: 1, note: mn.midi & 0x7f, vel: mn.velocity & 0x7f });
         melRaw.push({ tick: offTick, type: 0, note: mn.midi & 0x7f, vel: 0 });

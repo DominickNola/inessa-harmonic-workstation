@@ -29,13 +29,38 @@ interface LeftModeStackProps {
   motion: MotionMode;
   motionDir: MotionDirection;
   dynamic: DynamicLevel;
+  stepArmed: boolean;
+  stepGrid: 1 | 2 | 4 | 16;
+  hasCapture: boolean;
+  captureLabel: string;
+  captureTooltip: string;
+  onStepCursor: (delta: -1 | 1) => void;
   dispatch: (cmd: InessaCommand) => void;
+}
+
+function formatStepGridLabel(grid: 1 | 2 | 4 | 16): string {
+  switch (grid) {
+    case 1:
+      return '1/16';
+    case 2:
+      return '1/8';
+    case 4:
+      return '1/4';
+    case 16:
+      return '1B';
+  }
 }
 
 export const LeftModeStack: React.FC<LeftModeStackProps> = ({
   motion,
   motionDir,
   dynamic,
+  stepArmed,
+  stepGrid,
+  hasCapture,
+  captureLabel,
+  captureTooltip,
+  onStepCursor,
   dispatch,
 }) => (
   <div className="hw-left-wing-stack">
@@ -82,6 +107,63 @@ export const LeftModeStack: React.FC<LeftModeStackProps> = ({
           {lvl}
         </button>
       ))}
+    </div>
+
+    {/* 2-Row Mouse-Free Hardware Step-Arm, Bracketed Capture & 1/16th Playhead/Caret Navigation */}
+    <div className="hw-step-deck" role="group" aria-label="Step-Write Arm, Retrospective Capture, and 1/16th Playhead Stepper">
+      <div className="hw-step-row is-arm-row">
+        <button
+          type="button"
+          className={`hw-step-btn ${stepArmed ? 'is-arm-on' : ''}`}
+          onClick={() => dispatch({ type: 'TOGGLE_STEP_ARM' })}
+          title={
+            stepArmed
+              ? 'STEP ARM ON (Synced with ● REC): Tapping chord pads writes directly at the glowing 1/16th caret (supports sub-bar chords!). Click to switch to Safe Playhead Navigate & Jam.'
+              : 'STEP ARM OFF (Safe Navigate & Jam): Move playhead freely with ◀/▶ and audition pads without overwriting bars — hit ✦ CAP to keep anything you love!'
+          }
+        >
+          <span>●</span>
+          <span>ARM</span>
+        </button>
+        <button
+          type="button"
+          className={`hw-step-btn ${hasCapture ? 'is-cap-ready' : 'is-cap-empty'}`}
+          disabled={!hasCapture}
+          onClick={() => dispatch({ type: 'CAPTURE_AUDITION' })}
+          title={captureTooltip}
+        >
+          <span>✦</span>
+          <span>{captureLabel}</span>
+        </button>
+      </div>
+      <div className="hw-step-row is-nav-row">
+        <button
+          type="button"
+          className={`hw-step-btn is-nav ${stepArmed ? 'is-armed-nav' : ''}`}
+          onClick={() => onStepCursor(-1)}
+          title={`Step ${stepArmed ? 'write caret' : 'playhead'} back by ${formatStepGridLabel(stepGrid)} (Keyboard: ← • Shift+← = 1 Bar)`}
+          aria-label="Step Back"
+        >
+          ◀
+        </button>
+        <button
+          type="button"
+          className="hw-step-btn is-grid"
+          onClick={() => dispatch({ type: 'CYCLE_STEP_GRID' })}
+          title={`Step Grid Resolution: ${formatStepGridLabel(stepGrid)} — Click to cycle 1/16 → 1/8 → 1/4 → 1B`}
+        >
+          {formatStepGridLabel(stepGrid)}
+        </button>
+        <button
+          type="button"
+          className={`hw-step-btn is-nav ${stepArmed ? 'is-armed-nav' : ''}`}
+          onClick={() => onStepCursor(1)}
+          title={`Step ${stepArmed ? 'write caret' : 'playhead'} forward by ${formatStepGridLabel(stepGrid)} (Keyboard: → • Shift+→ = 1 Bar)`}
+          aria-label="Step Forward"
+        >
+          ▶
+        </button>
+      </div>
     </div>
   </div>
 );

@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { cdjInterceptor } from '../audio/cdjIntercept';
 import { downloadMidiExport } from '../audio/midiExport';
 import { parseMidiFileToPhrase } from '../audio/midiImport';
 import { pianoSynth } from '../audio/pianoSynth';
@@ -124,9 +125,13 @@ export const ChassisShell: React.FC = () => {
 
     const handleKeyDown = (e: KeyboardEvent) => {
       handleFirstGesture();
+      const targetTag = (e.target as HTMLElement | null)?.tagName;
+      const isFormTarget =
+        targetTag === 'INPUT' || targetTag === 'TEXTAREA' || targetTag === 'SELECT';
+
       if (e.key === 'Escape') {
         inessaStore.dispatch({ type: 'ARM_MOD_DEST', dest: null });
-      } else if (e.key === ' ' && (e.target as HTMLElement)?.tagName !== 'BUTTON') {
+      } else if (e.key === ' ' && targetTag !== 'BUTTON' && !isFormTarget) {
         e.preventDefault();
         if (inessaStore.getSnapshot().transport.playing) {
           unifiedScheduler.stop();
@@ -136,6 +141,20 @@ export const ChassisShell: React.FC = () => {
       } else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') {
         e.preventDefault();
         inessaStore.dispatch({ type: 'UNDO' });
+      } else if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && !isFormTarget) {
+        e.preventDefault();
+        const delta = e.key === 'ArrowRight' ? 1 : -1;
+        const nextSnap = inessaStore.dispatch({
+          type: 'STEP_CURSOR',
+          delta,
+          fullBar: e.shiftKey,
+        });
+        if (nextSnap.transport.playing) {
+          unifiedScheduler.jumpToBar(
+            nextSnap.interaction.writeCursorBar,
+            nextSnap.interaction.writeCursorSubdiv
+          );
+        }
       }
     };
 
@@ -248,12 +267,62 @@ export const ChassisShell: React.FC = () => {
         {/* TOP HALF: Left Voice-Leading Modes | Central OLED + Locked Transport | Right Engine Overrides */}
         <section className="chassis-top-row">
           <div className="chassis-wing-left">
-            <LeftModeStack
-              motion={snapshot.voiceLeading.motion}
-              motionDir={snapshot.voiceLeading.motionDir}
-              dynamic={snapshot.voiceLeading.dynamic}
-              dispatch={dispatch}
-            />
+            {(() => {
+              const buf = interaction.captureBuffer;
+              const hasCapture = buf.length > 0;
+              const liveTakes = buf.filter((t) => t.fromLiveJam);
+              const totalBars = snapshot.chords.bars.length;
+              const { loopEnabled, loopStart, loopEnd } = snapshot.transport;
+              const isBracketed = loopEnabled && (loopStart > 0 || loopEnd < totalBars);
+
+              let captureLabel = 'CAP';
+              let captureTooltip =
+                'Retrospective Capture: Audition pads with ● ARM OFF, then click ✦ CAP to commit your favorite chord or bracketed live jam (Undoable)';
+              if (hasCapture) {
+                if (liveTakes.length > 0 && isBracketed) {
+                  const inBracket = liveTakes.filter(
+                    (t) => t.barIdx >= loopStart && t.barIdx < loopEnd
+                  );
+                  captureLabel = `${loopStart + 1}-${loopEnd}`;
+                  captureTooltip =
+                    inBracket.length > 0
+                      ? `Bracketed Capture: Punch-in ${inBracket.length} jammed chord(s) strictly inside golden bracket Bars ${loopStart + 1}–${loopEnd} (leaves outside bars untouched • Undoable)`
+                      : `Capture last auditioned chord (${buf[buf.length - 1].roman}) onto Bar ${interaction.writeCursorBar + 1}`;
+                } else if (liveTakes.length > 0) {
+                  captureLabel = 'TAKE';
+                  captureTooltip = `Capture Take: Commit ${liveTakes.length} live-jammed chord(s) across played bars (or drag top golden loop bracket first to punch-in a specific slice • Undoable)`;
+                } else {
+                  const last = buf[buf.length - 1];
+                  captureLabel = last.roman.length <= 4 ? last.roman : 'CAP';
+                  const beatNum = (interaction.writeCursorSubdiv >> 2) + 1;
+                  const subNum = (interaction.writeCursorSubdiv & 3) * 25;
+                  captureTooltip = `Capture Last Auditioned Chord (${last.roman}) straight onto Bar ${interaction.writeCursorBar + 1}.${beatNum}.${String(subNum).padStart(2, '0')} (Undoable)`;
+                }
+              }
+
+              return (
+                <LeftModeStack
+                  motion={snapshot.voiceLeading.motion}
+                  motionDir={snapshot.voiceLeading.motionDir}
+                  dynamic={snapshot.voiceLeading.dynamic}
+                  stepArmed={interaction.stepArmed}
+                  stepGrid={interaction.stepGrid}
+                  hasCapture={hasCapture}
+                  captureLabel={captureLabel}
+                  captureTooltip={captureTooltip}
+                  onStepCursor={(delta) => {
+                    const nextSnap = inessaStore.dispatch({ type: 'STEP_CURSOR', delta });
+                    if (nextSnap.transport.playing) {
+                      unifiedScheduler.jumpToBar(
+                        nextSnap.interaction.writeCursorBar,
+                        nextSnap.interaction.writeCursorSubdiv
+                      );
+                    }
+                  }}
+                  dispatch={dispatch}
+                />
+              );
+            })()}
           </div>
 
           <div className="chassis-center-oled">
@@ -389,6 +458,26 @@ export const ChassisShell: React.FC = () => {
             <TempoRail
               bpm={snapshot.transport.bpm}
               ppmFine={snapshot.transport.ppmFine}
+              phaseOffsetMs={snapshot.transport.phaseOffsetMs}
+              nudgeBend={snapshot.transport.nudgeBend}
+              cdjIntercept={snapshot.transport.cdjIntercept}
+              onToggleCdjIntercept={() => {
+                const cur = inessaStore.getSnapshot().transport.cdjIntercept;
+                if (!cur.enabled) {
+                  dispatch({ type: 'SET_CDJ_INTERCEPT', enabled: true });
+                  void cdjInterceptor.attachWebMidiInputs();
+                } else if (!cur.connected) {
+                  // Scan/attach WebMIDI inputs first; if already scanning, toggle off
+                  void cdjInterceptor.attachWebMidiInputs().then((res) => {
+                    if (!res.connected) {
+                      dispatch({ type: 'SET_CDJ_INTERCEPT', enabled: false });
+                    }
+                  });
+                } else {
+                  cdjInterceptor.detachInputs();
+                  dispatch({ type: 'SET_CDJ_INTERCEPT', enabled: false, connected: false });
+                }
+              }}
               dispatch={dispatch}
             />
           </div>
