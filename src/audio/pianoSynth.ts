@@ -756,7 +756,11 @@ export class PianoSynth {
 
     const env = ctx.createGain();
     const isFelt = this.tone === 'felt';
-    const damperRelease = isFelt ? 0.58 : 0.44;
+    // Scale damper release smoothly with note length so short chords/arps cut crisply into rests while full-bar sustains bloom!
+    const minRel = isFelt ? 0.16 : 0.11;
+    const maxRel = isFelt ? 0.54 : 0.40;
+    const durScale = Math.max(0, Math.min(1, (durationSec - 0.12) / 1.1));
+    const damperRelease = minRel + (maxRel - minRel) * durScale;
     const stopTime = startTime + durationSec + damperRelease;
 
     // Because buffer is already zero-crossing-trimmed to exact sample 0, start at full unity immediately (zero lag!)

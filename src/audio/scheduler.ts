@@ -331,8 +331,28 @@ export class UnifiedScheduler {
         }
       }
 
-      // 4. Zero-Allocation O(1) Independent ARP Clock (1/8, 1/16, 1/32)
+      // 4. Zero-Allocation O(1) Chord-Gated ARP Clock (1/8, 1/16, 1/32)
+      // Like a real hardware arpeggiator, ARP only sounds while chord notes are held inside the bar!
       if (slot.codesU8[CodeU8.ARP_ACTIVE] === 1) {
+        let arpGateOpen = false;
+        if (slot.barHasNoteEvents[barIdx] === 1 && slot.importedGrid) {
+          const barBase = barIdx * 16;
+          for (let s = 0; s <= subdivInBar; s++) {
+            const evs = slot.importedGrid[barBase + s];
+            if (!evs) continue;
+            for (let k = 0; k < evs.length; k++) {
+              if (s + evs[k].durSixteenths > subdivInBar + 0.05) {
+                arpGateOpen = true;
+                break;
+              }
+            }
+            if (arpGateOpen) break;
+          }
+        } else if (voicingCount > 0) {
+          const barHold16 = durationRatioToSixteenths(barDurRatio);
+          arpGateOpen = subdivInBar < barHold16;
+        }
+
         const arpRateCode = slot.codesU8[CodeU8.ARP_RATE];
         const shouldFireArp = arpRateCode === 0 ? (subdivInBar & 1) === 0 : true;
 
@@ -343,34 +363,42 @@ export class UnifiedScheduler {
           const stepDurSec = baseStepSec * slot.paramsF32[ParamF32.ARP_GATE];
 
           for (let sub = 0; sub < stepsToFire; sub++) {
-            const subOffsetSec = sub * (sixteenthSec * 0.5);
-            const arpAudioT = eventAudioTime + subOffsetSec;
-            const arpMidiT = eventMidiTimeMs + subOffsetSec * 1000;
-
             const stepIdx = this.arpCounter & 15;
-            const proj = evaluateArpStepZeroAlloc(
-              voicingView,
-              voicingCount,
-              slot.codesU8[CodeU8.ARP_COMPOSER],
-              slot.codesU8[CodeU8.ARP_GLYPH],
-              stepIdx,
-              slot.paramsF32[ParamF32.SPREAD_EFF],
-              slot.paramsF32[ParamF32.DISSONANCE_EFF],
-              this.arpScratch
-            );
+            if (arpGateOpen) {
+              const subOffsetSec = sub * (sixteenthSec * 0.5);
+              const arpAudioT = eventAudioTime + subOffsetSec;
+              const arpMidiT = eventMidiTimeMs + subOffsetSec * 1000;
 
-            if (proj.midi >= 0) {
-              const effDur = stepDurSec * proj.gateMul;
-              const scaledArpVel = scaleVelocityByDynamic(proj.velocity, dynCode);
-              pianoSynth.scheduleNote(proj.midi, arpAudioT, effDur, scaledArpVel);
-              webMidiBus.scheduleArpNote(proj.midi, arpMidiT, effDur * 1000, scaledArpVel);
+              const proj = evaluateArpStepZeroAlloc(
+                voicingView,
+                voicingCount,
+                slot.codesU8[CodeU8.ARP_COMPOSER],
+                slot.codesU8[CodeU8.ARP_GLYPH],
+                stepIdx,
+                slot.paramsF32[ParamF32.SPREAD_EFF],
+                slot.paramsF32[ParamF32.DISSONANCE_EFF],
+                this.arpScratch
+              );
+
+              if (proj.midi >= 0) {
+                const effDur = stepDurSec * proj.gateMul;
+                const scaledArpVel = scaleVelocityByDynamic(proj.velocity, dynCode);
+                pianoSynth.scheduleNote(proj.midi, arpAudioT, effDur, scaledArpVel);
+                webMidiBus.scheduleArpNote(proj.midi, arpMidiT, effDur * 1000, scaledArpVel);
+              }
+
+              inessaStore.dispatch({
+                type: 'STEP_ARP_TICK',
+                stepIdx,
+                noteMidi: proj.midi >= 0 ? proj.midi : null,
+              });
+            } else {
+              inessaStore.dispatch({
+                type: 'STEP_ARP_TICK',
+                stepIdx,
+                noteMidi: null,
+              });
             }
-
-            inessaStore.dispatch({
-              type: 'STEP_ARP_TICK',
-              stepIdx,
-              noteMidi: proj.midi >= 0 ? proj.midi : null,
-            });
             this.arpCounter = (this.arpCounter + 1) & 15;
           }
         }
