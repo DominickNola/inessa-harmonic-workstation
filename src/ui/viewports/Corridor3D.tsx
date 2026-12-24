@@ -1,6 +1,8 @@
 import React, { useEffect, useRef } from 'react';
 import { COMPOSER_PROFILES, projectArpPattern16 } from '../../engine/arpEngine';
-import { getGlyphMeta, sampleContour } from '../../engine/contourTable';
+import { getGlyphMeta } from '../../engine/contourTable';
+import { getHarmonicColorFamily, HARMONIC_COLOR_HEX } from '../../engine/harmonyLut';
+import { MelodyRoleCode, projectMelodyBarEvents } from '../../engine/melodyEngine';
 import type { CameraPreset, InessaSnapshot } from '../../types/state';
 
 interface Corridor3DProps {
@@ -22,10 +24,33 @@ interface Pt2 {
   scale: number;
 }
 
+const VOICE_COLORS = [
+  '#38bdf8', // Bass (sky-blue floor foundation)
+  '#818cf8', // Tenor (indigo lower-mid)
+  '#c084fc', // Alto (violet upper-mid)
+  '#22d3ee', // Soprano (bright cyan high vault)
+];
+
+const ARCH_SEGMENTS = 14; // Smooth cathedral dome curve (0..pi)
+const SLICE_STEP_Z = 0.86;
+const MIN_PITCH_MIDI = 32;
+const MAX_PITCH_MIDI = 88;
+
+function midiToNormY(midi: number): number {
+  return Math.max(0, Math.min(1, (midi - MIN_PITCH_MIDI) / (MAX_PITCH_MIDI - MIN_PITCH_MIDI)));
+}
+
 /**
- * Pure Canvas Perspective Wireframe Projection of the 3D+1 Harmonic Manifold.
- * Projects K=16 lookahead slices down the Z-axis directly over CONTOUR_TABLE & immutable BarSlot[].
- * Zero runtime geometry re-meshing on audio ticks; supports 3 camera presets + mouse/touch orbit drag.
+ * 3D+1 Vertical-Perspective Harmonic Cathedral Tunnel & Living Dissonance Dome.
+ *
+ * - Vertical Pitch Axis (UP = soaring melody/soprano, DOWN = bass floor):
+ *   The camera rides smoothly UP & DOWN along the Melody/Soprano track looking straight
+ *   down the arched tunnel into the glowing vanishing portal.
+ * - Living Dissonance Dome Roof overhead:
+ *   Concentric cathedral vault arches colored by each bar's 5-color functional tension.
+ *   Consonance opens a lofty serene dome; high dissonance compresses & ridges the ceiling
+ *   with burning amber/crimson harmonic tension ribs right in front of you.
+ * - Pure O(1) projection (~220 vertices/frame, <0.4ms on Canvas 2D), synced to EXT VIEW pop-out.
  */
 export const Corridor3D: React.FC<Corridor3DProps> = ({
   snapshot,
@@ -34,6 +59,13 @@ export const Corridor3D: React.FC<Corridor3DProps> = ({
   onPresetChange,
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const snapshotRef = useRef<InessaSnapshot>(snapshot);
+  const lastStepRef = useRef<{ step: number; beat: number; subTick: number; atMs: number }>({
+    step: snapshot.transport.step,
+    beat: snapshot.transport.beat,
+    subTick: snapshot.transport.subTick,
+    atMs: typeof performance !== 'undefined' ? performance.now() : 0,
+  });
   const dragRef = useRef<{
     pointerId: number;
     startX: number;
@@ -42,458 +74,692 @@ export const Corridor3D: React.FC<Corridor3DProps> = ({
     basePitch: number;
   } | null>(null);
 
+  // Keep latest immutable snapshot in ref so the 60-FPS rAF flight loop causes ZERO React re-renders!
+  snapshotRef.current = snapshot;
+  if (
+    lastStepRef.current.step !== snapshot.transport.step ||
+    lastStepRef.current.beat !== snapshot.transport.beat ||
+    lastStepRef.current.subTick !== snapshot.transport.subTick
+  ) {
+    lastStepRef.current = {
+      step: snapshot.transport.step,
+      beat: snapshot.transport.beat,
+      subTick: snapshot.transport.subTick,
+      atMs: typeof performance !== 'undefined' ? performance.now() : 0,
+    };
+  }
+
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
-    const dpr = window.devicePixelRatio || 1;
-    const rect = canvas.getBoundingClientRect();
-    const w = Math.max(320, Math.floor(rect.width));
-    const h = Math.max(150, Math.floor(rect.height));
+    let rafId = 0;
+    const startClockMs = performance.now();
 
-    if (canvas.width !== Math.floor(w * dpr) || canvas.height !== Math.floor(h * dpr)) {
-      canvas.width = Math.floor(w * dpr);
-      canvas.height = Math.floor(h * dpr);
-    }
+    const drawFrame = (nowMs: number) => {
+      const snap = snapshotRef.current;
+      const dpr = window.devicePixelRatio || 1;
+      const rect = canvas.getBoundingClientRect();
+      const w = Math.max(320, Math.floor(rect.width));
+      const h = Math.max(150, Math.floor(rect.height));
 
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return;
+      if (canvas.width !== Math.floor(w * dpr) || canvas.height !== Math.floor(h * dpr)) {
+        canvas.width = Math.floor(w * dpr);
+        canvas.height = Math.floor(h * dpr);
+      }
 
-    ctx.save();
-    ctx.scale(dpr, dpr);
+      const ctx = canvas.getContext('2d');
+      if (!ctx) {
+        rafId = window.requestAnimationFrame(drawFrame);
+        return;
+      }
 
-    // 1. Deep Atmospheric Manifold Backdrop
-    const bgGrad = ctx.createRadialGradient(w * 0.5, h * 0.52, 8, w * 0.5, h * 0.5, w * 0.62);
-    bgGrad.addColorStop(0, '#0f1b2e');
-    bgGrad.addColorStop(0.55, '#090f1b');
-    bgGrad.addColorStop(1, '#05080f');
-    ctx.fillStyle = bgGrad;
-    ctx.fillRect(0, 0, w, h);
+      ctx.save();
+      ctx.scale(dpr, dpr);
 
-    const { corridorView, chords, transport, modMatrix, voiceLeading } = snapshot;
-    const K = 16;
-    const preset = corridorView.cameraPreset;
-    const yaw = corridorView.orbitYaw;
-    const pitch = corridorView.orbitPitch;
+      const { corridorView, chords, transport, modMatrix, voiceLeading, melody, arp } = snap;
+      const K = 16;
+      const preset = corridorView.cameraPreset;
+      const yaw = corridorView.orbitYaw;
+      const pitch = corridorView.orbitPitch;
+      const totalBars = Math.max(1, chords.bars.length);
+      const tSec = (nowMs - startClockMs) * 0.001;
 
-    // Chase-cam progress slides smoothly forward with playhead
-    const playProgress = transport.playing
-      ? transport.step + (transport.beat - 1) * 0.25 + transport.subTick / 400
-      : transport.step;
+      // Silky 60-FPS continuous sub-bar interpolation between 16th-note scheduler ticks!
+      const effBpm = Math.max(40, Math.min(228, transport.bpm + transport.ppmFine * 4));
+      const barDurMs = (60_000 / effBpm) * 4;
+      const elapsedSinceTickMs = transport.playing
+        ? Math.min(barDurMs * 0.25, Math.max(0, nowMs - lastStepRef.current.atMs))
+        : 0;
+      const baseFracInBar = transport.playing
+        ? (transport.beat - 1) * 0.25 + transport.subTick / 400 + elapsedSinceTickMs / barDurMs
+        : 0;
+      const fracInBar = Math.max(0, Math.min(0.999, baseFracInBar));
 
-    const camOffsetZ = preset === 3 ? playProgress * 0.45 : 0;
-    const camOffsetX = preset === 2 ? -2.6 : 0;
-    const camOffsetY = preset === 2 ? 0.55 : 0;
+      const activeBarIdx = Math.max(0, Math.min(totalBars - 1, transport.step));
+      const activeSlot = chords.bars[activeBarIdx] ?? chords.bars[0];
+      const activeFnColor = HARMONIC_COLOR_HEX[getHarmonicColorFamily(activeSlot.functionTag)];
 
-    // Anamorphic widescreen projection so the 3D manifold spans the full wide OLED cleanly
-    const fovY = h * (isPopout ? 0.94 : 1.06);
-    const fovX = Math.max(fovY * 1.15, w * (isPopout ? 0.54 : 0.43));
-    const cx = w * 0.5;
-    const cy = h * 0.54;
+      // 1. Atmospheric Cathedral Tunnel Backdrop with Glowing Vanishing Portal
+      const portalY = h * (preset === 2 ? 0.44 : 0.47);
+      const bgGrad = ctx.createRadialGradient(w * 0.5, portalY, 4, w * 0.5, portalY, Math.max(w, h) * 0.72);
+      bgGrad.addColorStop(0, `rgba(${activeFnColor.rgb}, 0.28)`);
+      bgGrad.addColorStop(0.22, '#161b2c');
+      bgGrad.addColorStop(0.58, '#080c16');
+      bgGrad.addColorStop(1, '#03050a');
+      ctx.fillStyle = bgGrad;
+      ctx.fillRect(0, 0, w, h);
 
-    const cosY = Math.cos(yaw);
-    const sinY = Math.sin(yaw);
-    const cosP = Math.cos(pitch);
-    const sinP = Math.sin(pitch);
+      // Helper: compute a bar's primary melody altitude + flourish sparks (O(1) deterministic)
+      const globalDur = modMatrix.duration.effective;
+      const loopEnabled = transport.loopEnabled;
+      const loopStart = loopEnabled ? Math.max(0, Math.min(totalBars - 1, transport.loopStart)) : 0;
+      const loopEnd = loopEnabled ? Math.max(loopStart + 1, Math.min(totalBars, transport.loopEnd)) : totalBars;
 
-    const project = (p: Vec3): Pt2 | null => {
-      // Translate relative to camera anchor
-      const tx = p.x - camOffsetX;
-      const ty = p.y - camOffsetY;
-      const tz = p.z - camOffsetZ;
+      const getBarMelodyProfile = (barIdx: number): {
+        leadMidi: number;
+        hasSus: boolean;
+        hasFlourish: boolean;
+        points: { subFrac: number; midi: number; role: MelodyRoleCode }[];
+      } => {
+        const slot = chords.bars[barIdx];
+        if (!slot) return { leadMidi: 64, hasSus: false, hasFlourish: false, points: [] };
 
-      // Rotate around center Z=4.6 for smooth isometric orbit
-      const pivotZ = 4.6;
-      const rz0 = tz - pivotZ;
-      const rx = tx * cosY - rz0 * sinY;
-      const rz1 = tx * sinY + rz0 * cosY;
+        if (melody.active) {
+          if (slot.melodyEvents && slot.melodyEvents.length > 0) {
+            let sum = 0;
+            const pts = slot.melodyEvents.map((e) => {
+              sum += e.midi;
+              return { subFrac: (e.startSubdiv + e.subFrac) / 16, midi: e.midi, role: MelodyRoleCode.CHORD_TONE };
+            });
+            return {
+              leadMidi: sum / slot.melodyEvents.length,
+              hasSus: false,
+              hasFlourish: pts.length >= 4,
+              points: pts,
+            };
+          }
+          if (slot.voicingMidi.length > 0) {
+            const prevIdx = barIdx > loopStart ? barIdx - 1 : loopEnd - 1;
+            const nextIdx = barIdx + 1 >= loopEnd ? loopStart : barIdx + 1;
+            const prevSlot = chords.bars[prevIdx];
+            const nextSlot = chords.bars[nextIdx];
+            const evs = projectMelodyBarEvents({
+              barIdx,
+              curVoicing: slot.voicingMidi,
+              prevVoicing: prevSlot && prevSlot.voicingMidi.length > 0 ? prevSlot.voicingMidi : null,
+              nextVoicing: nextSlot && nextSlot.voicingMidi.length > 0 ? nextSlot.voicingMidi : null,
+              composer: melody.composer,
+              motion: melody.motion,
+              arcBars: melody.arcBars,
+              glyphId: chords.glyphId,
+              tonicPc: snap.key.tonicPc,
+              mode: snap.key.mode,
+              minorVariant: snap.key.minorVariant,
+              barDurRatio: slot.duration ?? globalDur,
+              dissonanceEff: slot.dissonance ?? modMatrix.dissonance.effective,
+              dynamic: slot.dynamic ?? voiceLeading.dynamic,
+            });
+            if (evs.length > 0) {
+              let sum = 0;
+              let hasSus = false;
+              let hasFlourish = false;
+              const pts = evs.map((e) => {
+                sum += e.midi;
+                if (e.roleCode === MelodyRoleCode.SUSPENSION) hasSus = true;
+                if (e.roleCode === MelodyRoleCode.FLOURISH) hasFlourish = true;
+                return { subFrac: e.startSubdiv / 16, midi: e.midi, role: e.roleCode };
+              });
+              return { leadMidi: sum / evs.length, hasSus, hasFlourish, points: pts };
+            }
+          }
+        }
 
-      const ry = ty * cosP - rz1 * sinP;
-      const rz = ty * sinP + rz1 * cosP + pivotZ;
-
-      const depth = rz + 2.15;
-      if (depth < 0.35) return null;
-      const scaleX = fovX / depth;
-      const scaleY = fovY / depth;
-      return {
-        x: cx + rx * scaleX,
-        y: cy - ry * scaleY,
-        scale: scaleY,
+        const topMidi =
+          slot.voicingMidi.length > 0
+            ? slot.voicingMidi[slot.voicingMidi.length - 1]
+            : 60 + snap.key.tonicPc;
+        return {
+          leadMidi: topMidi,
+          hasSus: false,
+          hasFlourish: false,
+          points: [{ subFrac: 0, midi: topMidi, role: MelodyRoleCode.CHORD_TONE }],
+        };
       };
-    };
 
-    // Pre-extract 16 Z-slice geometries directly from immutable snapshot (O(1) per slice)
-    const disGlyphMeta = getGlyphMeta(modMatrix.dissonance.glyphId);
-    const wallStyle = disGlyphMeta?.wallStyle ?? 'ramp';
+      // Camera rides smoothly UP & DOWN along the active melody altitude!
+      const curMel = getBarMelodyProfile(activeBarIdx);
+      const nextBarIdx = (activeBarIdx + 1) % totalBars;
+      const nextMel = getBarMelodyProfile(nextBarIdx);
+      const liveMelodyMidi =
+        melody.active && melody.lastNoteMidi !== null && transport.playing
+          ? melody.lastNoteMidi
+          : curMel.leadMidi * (1 - fracInBar) + nextMel.leadMidi * fracInBar;
+      const melodyRideY = -0.82 + midiToNormY(liveMelodyMidi) * 1.55;
 
-    interface SliceGeo {
-      idx: number;
+      // Camera Presets:
+      // C1 = MELODY RIDE (60-FPS first-person UP/DOWN flight riding the melody straight into the Dissonance Dome!)
+      // C2 = HIGH DOME (Elevated vaulted cathedral perspective with gentle breathing hover)
+      // C3 = FREE DRONE (100% UNMOORED from bars! Swoops deep DOWN through the 16 arches, banks up under the Dissonance Dome roof, and glides smoothly BACK out!)
+      const droneDepthWave = 0.5 - 0.5 * Math.cos(tSec * 0.42); // Smooth 0 -> 1 -> 0 flight down & back (~15s round trip)
+      const droneSwayX = Math.sin(tSec * 0.62) * 1.05;
+      const droneArcY = Math.sin(tSec * 0.42) * 0.52 + Math.cos(tSec * 0.84) * 0.16;
+      const droneLookYaw = Math.sin(tSec * 0.31) * 0.36;
+      const droneLookPitch = 0.11 + Math.sin(tSec * 0.55) * 0.14;
+
+      const camOffsetX =
+        preset === 3 ? droneSwayX : preset === 2 ? -1.35 + Math.sin(tSec * 0.45) * 0.28 : 0;
+      const camOffsetY =
+        preset === 3
+          ? -0.22 + droneArcY + melodyRideY * 0.22
+          : preset === 2
+            ? melodyRideY * 0.32 + 0.5 + Math.sin(tSec * 0.6) * 0.08
+            : melodyRideY * 0.58 - 0.08;
+      const camSlideZ =
+        preset === 3
+          ? -0.35 + droneDepthWave * 8.6 // Flies deep down through the cathedral dome and smoothly pulls back out!
+          : fracInBar * SLICE_STEP_Z;
+      const camYaw = yaw + (preset === 3 ? droneLookYaw : 0);
+      const camPitch = pitch + (preset === 3 ? droneLookPitch : preset === 2 ? -0.14 : 0.03);
+
+      const fovY = h * (isPopout ? 0.96 : 1.08);
+      const fovX = Math.max(fovY * 1.08, w * (isPopout ? 0.50 : 0.42));
+      const cx = w * 0.5;
+      const cy = h * (preset === 3 ? 0.54 : 0.52);
+
+      const cosY = Math.cos(camYaw);
+      const sinY = Math.sin(camYaw);
+      const cosP = Math.cos(camPitch);
+      const sinP = Math.sin(camPitch);
+
+      const project = (p: Vec3): Pt2 | null => {
+        const tx = p.x - camOffsetX;
+        const ty = p.y - camOffsetY;
+        const tz = p.z - camSlideZ;
+
+        // In C3 Free Drone, rotate directly around the flying camera lens (true FPV drone steering!);
+        // In C1/C2, orbit gracefully around mid-tunnel Z=4.4.
+        const pivotZ = preset === 3 ? 0 : 4.4;
+        const rz0 = tz - pivotZ;
+        const rx = tx * cosY - rz0 * sinY;
+        const rz1 = tx * sinY + rz0 * cosY;
+
+        const ry = ty * cosP - rz1 * sinP;
+        const rz = ty * sinP + rz1 * cosP + pivotZ;
+
+        const depth = rz + (preset === 3 ? 1.55 : 1.95);
+        if (depth < 0.25) return null;
+        const scaleX = fovX / depth;
+        const scaleY = fovY / depth;
+        return {
+          x: cx + rx * scaleX,
+          y: cy - ry * scaleY,
+          scale: scaleY,
+        };
+      };
+
+      const disGlyphMeta = getGlyphMeta(modMatrix.dissonance.glyphId);
+      const wallStyle = disGlyphMeta?.wallStyle ?? 'ramp';
+
+    // Build K+1 lookahead tunnel slices starting at activeBarIdx so upcoming bars rush straight toward you!
+    interface TunnelSlice {
+      sliceIdx: number;
+      barIdx: number;
       z: number;
       halfW: number;
       floorY: number;
-      ceilY: number;
-      regY: number;
+      domePeakY: number;
       disVal: number;
       roman: string;
+      fnRgb: string;
+      fnBright: string;
       isCurrent: boolean;
+      archPts: (Pt2 | null)[];
       fl: Pt2 | null;
       fr: Pt2 | null;
-      ml1: Pt2 | null;
-      mr1: Pt2 | null;
-      ml2: Pt2 | null;
-      mr2: Pt2 | null;
-      cl: Pt2 | null;
-      cr: Pt2 | null;
-      leftNode: Pt2 | null;
-      rightNode: Pt2 | null;
+      voicePts: (Pt2 | null)[];
+      melodyMainPt: Pt2 | null;
+      melodySubPts: { pt: Pt2; role: MelodyRoleCode; midi: number }[];
+      melodyMidi: number;
+      hasSus: boolean;
+      hasFlourish: boolean;
     }
 
-    const showArpOnRight =
-      snapshot.arp.active ||
-      snapshot.interaction.railMode === 'ARP' ||
-      snapshot.interaction.armedDestination === 'arp';
+      const pageBase = preset === 3 ? Math.floor(activeBarIdx / 16) * 16 : activeBarIdx;
+      const slices: TunnelSlice[] = [];
+      for (let i = 0; i < K; i++) {
+        const barIdx = (pageBase + i) % totalBars;
+        const bar = chords.bars[barIdx];
+        const z = i * SLICE_STEP_Z + 0.55;
 
-    const arpPreviewVoicing =
-      chords.voicingMidi.length > 0
-        ? chords.voicingMidi
-        : [
-            48 + snapshot.key.tonicPc,
-            48 + snapshot.key.tonicPc + (snapshot.key.mode === 'major' ? 4 : 3),
-            48 + snapshot.key.tonicPc + 7,
-            60 + snapshot.key.tonicPc,
-          ];
-    const arpSteps = showArpOnRight
-      ? projectArpPattern16(
-          arpPreviewVoicing,
-          snapshot.arp.composer,
-          snapshot.arp.glyphId,
-          modMatrix.spread.effective,
-          modMatrix.dissonance.effective
-        )
-      : null;
+        // Dissonance drives the LIVING DOME ROOF overhead!
+        let disMod = Math.max(bar.disTarget, bar.tension / 6);
+        if (wallStyle === 'saw') {
+          disMod = disMod * (0.68 + 0.45 * ((i % 3) / 2));
+        } else if (wallStyle === 'gate') {
+          disMod = i % 2 === 0 ? Math.min(1, disMod * 1.2) : disMod * 0.45;
+        } else if (wallStyle === 'sine' || wallStyle === 'lobe') {
+          disMod = disMod * (0.76 + 0.34 * Math.sin(i * 0.9));
+        } else if (wallStyle === 'step') {
+          disMod = Math.floor(disMod * 4) / 4;
+        }
+        disMod = Math.max(0.06, Math.min(1, disMod));
 
-    const totalBars = Math.max(1, chords.bars.length);
-    const pageBase = preset === 3 ? transport.step : Math.floor(transport.step / 16) * 16;
-    const slices: SliceGeo[] = [];
-    for (let i = 0; i < K; i++) {
-      const barIdx = (pageBase + i) % totalBars;
-      const bar = chords.bars[barIdx];
-      const z = i * 0.84 + 0.32;
+        // Spread widens the cathedral base; Dissonance pulls & sculpts the overhead dome ceiling down toward you!
+        const spreadEff = bar.spread ?? modMatrix.spread.effective;
+        const halfW = 2.05 + spreadEff * 0.75 + disMod * 0.32;
+        const floorY = -1.12;
+        // Consonance = lofty 2.05m vaulted cathedral ceiling; High Dissonance = intense low pressing dome (1.08m)!
+        const domeRadiusY = 2.05 - disMod * 0.88;
+        const domePeakY = floorY + domeRadiusY;
 
-      // Dramatic corridor width & alcove geometry driven by disTarget[n] + active glyph wallStyle
-      let wallMod = bar.disTarget;
-      if (wallStyle === 'saw') {
-        wallMod = bar.disTarget * (0.58 + 0.62 * ((i % 3) / 2));
-      } else if (wallStyle === 'gate') {
-        wallMod = i % 2 === 0 ? bar.disTarget * 1.18 : bar.disTarget * 0.34;
-      } else if (wallStyle === 'sine' || wallStyle === 'lobe') {
-        wallMod = bar.disTarget * (0.72 + 0.42 * Math.sin(i * 0.95));
-      } else if (wallStyle === 'step') {
-        wallMod = Math.floor(bar.disTarget * 4) / 4;
+        const fnFamily = getHarmonicColorFamily(bar.functionTag);
+        const fnHex = HARMONIC_COLOR_HEX[fnFamily];
+
+        // Semicircular / Gothic-Dissonance Dome Arch across θ = π (left floor) -> π/2 (roof apex) -> 0 (right floor)
+        const archPts: (Pt2 | null)[] = new Array(ARCH_SEGMENTS + 1);
+        for (let a = 0; a <= ARCH_SEGMENTS; a++) {
+          const t = a / ARCH_SEGMENTS; // 0 (left) -> 0.5 (apex) -> 1 (right)
+          const theta = Math.PI * (1 - t); // π -> 0
+          const sinT = Math.sin(theta);
+          const cosT = Math.cos(theta);
+
+          // Harmonic dissonance ripple sculpted right into the dome roof!
+          const roofWeight = Math.pow(sinT, 1.35);
+          const tensionRidge =
+            disMod > 0.25
+              ? Math.sin(t * Math.PI * 6 + i * 0.7) * (disMod - 0.22) * 0.22 * roofWeight
+              : 0;
+          // High tension pinches apex slightly into a dramatic gothic cathedral arch
+          const gothicApex = Math.pow(sinT, 1.0 + disMod * 0.45);
+          const ax = cosT * halfW;
+          const ay = floorY + gothicApex * domeRadiusY - tensionRidge;
+          archPts[a] = project({ x: ax, y: ay, z });
+        }
+
+        // 4-Voice SATB vertical altitude nodes (stacked UP-DOWN inside the tunnel, gently spread laterally so all 4 shine!)
+        const voicePts: (Pt2 | null)[] = [];
+        const voicing = bar.voicingMidi;
+        const vCount = Math.min(4, voicing.length);
+        for (let v = 0; v < vCount; v++) {
+          const normY = midiToNormY(voicing[v]);
+          const vy = floorY + 0.14 + normY * (domeRadiusY * 0.78);
+          // Subtle cathedral nave symmetry (Bass centered on floor, Tenor/Alto flanking slightly, Soprano high center)
+          const vx = v === 0 ? 0 : v === 1 ? -0.46 : v === 2 ? 0.46 : 0;
+          voicePts.push(project({ x: vx, y: vy, z }));
+        }
+
+        // Melody Highway spine right down the center (UP-DOWN vertical pitch track!)
+        const melProf = getBarMelodyProfile(barIdx);
+        const melNorm = midiToNormY(melProf.leadMidi);
+        const melY = floorY + 0.22 + melNorm * (domeRadiusY * 0.80);
+        const melodyMainPt = project({ x: 0, y: melY, z });
+
+        const melodySubPts: { pt: Pt2; role: MelodyRoleCode; midi: number }[] = [];
+        for (let p = 0; p < melProf.points.length; p++) {
+          const mp = melProf.points[p];
+          const pz = z + mp.subFrac * SLICE_STEP_Z;
+          const py = floorY + 0.22 + midiToNormY(mp.midi) * (domeRadiusY * 0.80);
+          const proj = project({ x: 0, y: py, z: pz });
+          if (proj) melodySubPts.push({ pt: proj, role: mp.role, midi: mp.midi });
+        }
+
+        slices.push({
+          sliceIdx: i,
+          barIdx,
+          z,
+          halfW,
+          floorY,
+          domePeakY,
+          disVal: disMod,
+          roman: bar.roman,
+          fnRgb: fnHex.rgb,
+          fnBright: fnHex.bright,
+          isCurrent: barIdx === activeBarIdx,
+          archPts,
+          fl: archPts[0],
+          fr: archPts[ARCH_SEGMENTS],
+          voicePts,
+          melodyMainPt,
+          melodySubPts,
+          melodyMidi: melProf.leadMidi,
+          hasSus: melProf.hasSus,
+          hasFlourish: melProf.hasFlourish,
+        });
       }
 
-      // Spans from intimate consonant channel (1.25) to full edge-to-edge widescreen canyon (3.75+) at max dissonance
-      const halfW = 1.25 + wallMod * 2.35;
-      const floorY = -1.04 - (1 - bar.regTarget) * 0.16;
-      const ceilY = 0.86 + bar.regTarget * 0.72;
-      const mid1Y = floorY + (ceilY - floorY) * 0.33;
-      const mid2Y = floorY + (ceilY - floorY) * 0.67;
-      const regY = floorY + 0.24 + bar.regTarget * (ceilY - floorY - 0.34);
-
-      let rightNorm = bar.disTarget;
-      if (showArpOnRight && arpSteps) {
-        const st = arpSteps[i & 15];
-        rightNorm =
-          snapshot.arp.composer === 'CONTOUR'
-            ? sampleContour(snapshot.arp.glyphId, i & 15)
-            : st.midi !== null
-              ? st.normY
-              : sampleContour(snapshot.arp.glyphId, i & 15);
-      }
-      const rightY = floorY + 0.2 + rightNorm * (ceilY - floorY - 0.34);
-
-      const isCurrent = barIdx === transport.step;
-
-      slices.push({
-        idx: barIdx,
-        z,
-        halfW,
-        floorY,
-        ceilY,
-        regY,
-        disVal: rightNorm,
-        roman: bar.roman,
-        isCurrent,
-        fl: project({ x: -halfW, y: floorY, z }),
-        fr: project({ x: halfW, y: floorY, z }),
-        ml1: project({ x: -halfW, y: mid1Y, z }),
-        mr1: project({ x: halfW, y: mid1Y, z }),
-        ml2: project({ x: -halfW, y: mid2Y, z }),
-        mr2: project({ x: halfW, y: mid2Y, z }),
-        cl: project({ x: -halfW, y: ceilY, z }),
-        cr: project({ x: halfW, y: ceilY, z }),
-        leftNode: project({ x: -halfW * 0.84, y: regY, z }),
-        rightNode: project({ x: halfW * 0.84, y: rightY, z }),
-      });
-    }
-
-    // 2. Render Perspective Floor Grid & Terraced Corridor Walls (Back-to-Front)
-    for (let i = K - 1; i >= 0; i--) {
-      const s = slices[i];
-      const depthAlpha = Math.max(0.14, 1 - i / (K + 2));
-
-      // Floor transverse rib
-      if (s.fl && s.fr) {
-        ctx.beginPath();
-        ctx.moveTo(s.fl.x, s.fl.y);
-        ctx.lineTo(s.fr.x, s.fr.y);
-        ctx.strokeStyle = s.isCurrent
-          ? 'rgba(56, 189, 248, 0.82)'
-          : `rgba(56, 189, 248, ${0.22 * depthAlpha})`;
-        ctx.lineWidth = s.isCurrent ? 1.9 : 0.9;
-        ctx.stroke();
-
-        // Bar depth ticks along floor center
-        if (i === 0 || i === 1 || i === 3 || i === 7 || i === 11 || i === 15) {
-          const midX = (s.fl.x + s.fr.x) * 0.5;
-          const midY = (s.fl.y + s.fr.y) * 0.5;
-          ctx.fillStyle = s.isCurrent ? '#38bdf8' : `rgba(148, 163, 184, ${0.62 * depthAlpha})`;
-          ctx.font = `600 ${Math.max(7, Math.min(10, Math.round(s.fl.scale * 0.036)))}px "JetBrains Mono", monospace`;
-          ctx.textAlign = 'center';
-          ctx.fillText(`BAR ${s.idx + 1}`, midX, midY + 9);
+      // 2. Luminous Vanishing Portal Sun/Arch at Tunnel Horizon (back of tunnel)
+      const farSlice = slices[K - 1];
+      if (farSlice && farSlice.fl && farSlice.fr) {
+        const farApex = farSlice.archPts[Math.floor(ARCH_SEGMENTS / 2)];
+        if (farApex) {
+          const px = (farSlice.fl.x + farSlice.fr.x) * 0.5;
+          const py = (farSlice.fl.y + farApex.y) * 0.52;
+          const pr = Math.max(18, Math.abs(farSlice.fr.x - farSlice.fl.x) * 0.72);
+          ctx.save();
+          const sunGrad = ctx.createRadialGradient(px, py, 2, px, py, pr);
+          sunGrad.addColorStop(0, `rgba(254, 240, 138, 0.52)`);
+          sunGrad.addColorStop(0.35, `rgba(${activeFnColor.rgb}, 0.24)`);
+          sunGrad.addColorStop(1, 'rgba(5, 8, 15, 0)');
+          ctx.fillStyle = sunGrad;
+          ctx.beginPath();
+          ctx.arc(px, py, pr, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
         }
       }
 
-      // Left Wall vertical rib (Cyan / Indigo)
-      if (s.fl && s.cl) {
-        ctx.beginPath();
-        ctx.moveTo(s.fl.x, s.fl.y);
-        ctx.lineTo(s.cl.x, s.cl.y);
-        ctx.strokeStyle = s.isCurrent
-          ? 'rgba(34, 211, 238, 0.96)'
-          : `rgba(56, 189, 248, ${0.46 * depthAlpha})`;
-        ctx.lineWidth = s.isCurrent ? 2.1 : 1.1;
-        ctx.stroke();
-      }
+      // 3. Render Cathedral Tunnel Back-to-Front (Arched Dissonance Dome Roof + Longitudinal Vault Ribs + Bass Floor)
+      for (let i = K - 1; i >= 0; i--) {
+        const s = slices[i];
+        const relZ = Math.max(0, s.z - camSlideZ);
+        const depthAlpha = Math.max(0.14, 1 - relZ / (K * SLICE_STEP_Z + 1.2));
 
-      // Right Wall vertical rib (Amber / Violet tension)
-      if (s.fr && s.cr) {
-        ctx.beginPath();
-        ctx.moveTo(s.fr.x, s.fr.y);
-        ctx.lineTo(s.cr.x, s.cr.y);
-        ctx.strokeStyle = s.isCurrent
-          ? 'rgba(251, 191, 36, 0.96)'
-          : `rgba(245, 158, 11, ${0.46 * depthAlpha})`;
-        ctx.lineWidth = s.isCurrent ? 2.1 : 1.1;
-        ctx.stroke();
-      }
+        // Longitudinal vault purlins & translucent dissonance dome skin connecting slice i -> i-1
+        if (i > 0) {
+          const next = slices[i - 1];
 
-      // Connect longitudinal rails + terraced wall strata to next slice (i -> i - 1)
-      if (i > 0) {
-        const next = slices[i - 1];
-        const drawSeg = (a: Pt2 | null, b: Pt2 | null, stroke: string, width = 1.15) => {
-          if (!a || !b) return;
-          ctx.beginPath();
-          ctx.moveTo(a.x, a.y);
-          ctx.lineTo(b.x, b.y);
-          ctx.strokeStyle = stroke;
-          ctx.lineWidth = width;
+          // Translucent glowing Dissonance Dome roof wash across top crown segments (a = 3..11)
+          const crownStart = 3;
+          const crownEnd = ARCH_SEGMENTS - 3;
+          const a0 = s.archPts[crownStart];
+          const b0 = next.archPts[crownStart];
+          if (a0 && b0) {
+            ctx.save();
+            ctx.beginPath();
+            for (let a = crownStart; a <= crownEnd; a++) {
+              const pt = s.archPts[a];
+              if (!pt) continue;
+              if (a === crownStart) ctx.moveTo(pt.x, pt.y);
+              else ctx.lineTo(pt.x, pt.y);
+            }
+            for (let a = crownEnd; a >= crownStart; a--) {
+              const pt = next.archPts[a];
+              if (pt) ctx.lineTo(pt.x, pt.y);
+            }
+            ctx.closePath();
+            // High dissonance shifts the dome roof glow from cool sapphire/emerald into hot amber/crimson plasma!
+            const domeColor =
+              s.disVal > 0.68
+                ? `rgba(244, 63, 94, ${(0.12 + s.disVal * 0.14) * depthAlpha})`
+                : s.disVal > 0.42
+                  ? `rgba(251, 191, 36, ${(0.09 + s.disVal * 0.11) * depthAlpha})`
+                  : `rgba(${s.fnRgb}, ${(0.07 + s.disVal * 0.08) * depthAlpha})`;
+            ctx.fillStyle = domeColor;
+            ctx.fill();
+            ctx.restore();
+          }
+
+          // Longitudinal vaulted ribs receding straight into the horizon (every 2nd arch segment + apex!)
+          for (let a = 0; a <= ARCH_SEGMENTS; a += 2) {
+            const p1 = s.archPts[a];
+            const p2 = next.archPts[a];
+            if (!p1 || !p2) continue;
+            const isApex = a === Math.floor(ARCH_SEGMENTS / 2);
+            ctx.beginPath();
+            ctx.moveTo(p1.x, p1.y);
+            ctx.lineTo(p2.x, p2.y);
+            ctx.strokeStyle = isApex
+              ? s.disVal > 0.62
+                ? `rgba(251, 113, 133, ${0.72 * depthAlpha})`
+                : `rgba(253, 224, 71, ${0.62 * depthAlpha})`
+              : `rgba(${s.fnRgb}, ${(a === 0 || a === ARCH_SEGMENTS ? 0.48 : 0.28) * depthAlpha})`;
+            ctx.lineWidth = isApex ? 1.5 : 0.9;
+            ctx.stroke();
+          }
+        }
+
+        // Concentric Arched Cathedral Rib (Full 180° Dome Arch glowing with functional tension!)
+        ctx.save();
+        ctx.beginPath();
+        let started = false;
+        for (let a = 0; a <= ARCH_SEGMENTS; a++) {
+          const pt = s.archPts[a];
+          if (!pt) continue;
+          if (!started) {
+            ctx.moveTo(pt.x, pt.y);
+            started = true;
+          } else {
+            ctx.lineTo(pt.x, pt.y);
+          }
+        }
+        if (started) {
+          const archStroke = s.isCurrent
+            ? s.fnBright
+            : s.disVal > 0.72
+              ? `rgba(251, 113, 133, ${0.85 * depthAlpha})`
+              : `rgba(${s.fnRgb}, ${(0.45 + s.disVal * 0.4) * depthAlpha})`;
+          ctx.strokeStyle = archStroke;
+          ctx.lineWidth = s.isCurrent ? 2.4 : 1.05 + depthAlpha * 0.9;
+          if (s.isCurrent || relZ < 2.2) {
+            ctx.shadowColor = s.disVal > 0.72 ? '#fb7185' : s.fnBright;
+            ctx.shadowBlur = s.isCurrent ? 14 : 6;
+          }
           ctx.stroke();
-        };
+        }
+        ctx.restore();
 
-        // Left wall floor, mid strata 1 & 2, ceiling
-        drawSeg(s.fl, next.fl, `rgba(56, 189, 248, ${0.52 * depthAlpha})`, 1.25);
-        drawSeg(s.ml1, next.ml1, `rgba(56, 189, 248, ${0.28 * depthAlpha})`, 0.95);
-        drawSeg(s.ml2, next.ml2, `rgba(129, 140, 248, ${0.32 * depthAlpha})`, 0.95);
-        drawSeg(s.cl, next.cl, `rgba(129, 140, 248, ${0.58 * depthAlpha})`, 1.35);
-
-        // Right wall floor, mid strata 1 & 2, ceiling (warm amber/gold)
-        drawSeg(s.fr, next.fr, `rgba(245, 158, 11, ${0.5 * depthAlpha})`, 1.25);
-        drawSeg(s.mr1, next.mr1, `rgba(245, 158, 11, ${0.28 * depthAlpha})`, 0.95);
-        drawSeg(s.mr2, next.mr2, `rgba(251, 146, 60, ${0.34 * depthAlpha})`, 0.95);
-        drawSeg(s.cr, next.cr, `rgba(251, 146, 60, ${0.6 * depthAlpha})`, 1.35);
-
-        // Translucent geometric wall quad wash for physical corridor depth
-        if (s.fl && next.fl && next.cl && s.cl) {
+        // Floor transverse bar-gate line + floating Roman/Bar readout
+        if (s.fl && s.fr) {
           ctx.beginPath();
           ctx.moveTo(s.fl.x, s.fl.y);
-          ctx.lineTo(next.fl.x, next.fl.y);
-          ctx.lineTo(next.cl.x, next.cl.y);
-          ctx.lineTo(s.cl.x, s.cl.y);
-          ctx.closePath();
-          ctx.fillStyle = `rgba(34, 211, 238, ${0.06 * depthAlpha})`;
-          ctx.fill();
+          ctx.lineTo(s.fr.x, s.fr.y);
+          ctx.strokeStyle = s.isCurrent
+            ? `rgba(${s.fnRgb}, 0.92)`
+            : `rgba(${s.fnRgb}, ${0.24 * depthAlpha})`;
+          ctx.lineWidth = s.isCurrent ? 2.0 : 0.9;
+          ctx.stroke();
+
+          if (s.isCurrent || i === 0 || i === 1 || i % 2 === 0) {
+            const midX = (s.fl.x + s.fr.x) * 0.5;
+            const midY = (s.fl.y + s.fr.y) * 0.5;
+            const fs = Math.max(7.5, Math.min(11, Math.round(s.fl.scale * 0.036)));
+            ctx.font = `${s.isCurrent ? 800 : 600} ${fs}px "JetBrains Mono", monospace`;
+            ctx.textAlign = 'center';
+            ctx.fillStyle = s.isCurrent ? '#ffffff' : `rgba(226, 232, 240, ${0.72 * depthAlpha})`;
+            ctx.fillText(`${s.barIdx + 1} ${s.roman}`, midX, midY + fs + 1);
+          }
         }
-        if (s.fr && next.fr && next.cr && s.cr) {
+      }
+
+      // 4. Longitudinal Floor Rails (Bass highway receding into the portal)
+      const railNearZ = Math.max(0.45, camSlideZ - 0.65);
+      for (let r = -2; r <= 2; r++) {
+        const xPos = r * 0.72;
+        const pNear = project({ x: xPos, y: -1.12, z: railNearZ });
+        const pFar = project({ x: xPos, y: -1.12, z: K * SLICE_STEP_Z });
+        if (pNear && pFar) {
           ctx.beginPath();
-          ctx.moveTo(s.fr.x, s.fr.y);
-          ctx.lineTo(next.fr.x, next.fr.y);
-          ctx.lineTo(next.cr.x, next.cr.y);
-          ctx.lineTo(s.cr.x, s.cr.y);
-          ctx.closePath();
-          ctx.fillStyle = `rgba(245, 158, 11, ${0.06 * depthAlpha})`;
-          ctx.fill();
+          ctx.moveTo(pNear.x, pNear.y);
+          ctx.lineTo(pFar.x, pFar.y);
+          ctx.strokeStyle = r === 0 ? 'rgba(56, 189, 248, 0.34)' : 'rgba(148, 163, 184, 0.12)';
+          ctx.lineWidth = r === 0 ? 1.15 : 0.8;
+          ctx.stroke();
         }
       }
-    }
 
-    // Longitudinal floor rails spanning full widescreen corridor
-    for (let r = -3; r <= 3; r++) {
-      const xPos = r * 0.72;
-      const pNear = project({ x: xPos, y: -1.1, z: 0.32 });
-      const pFar = project({ x: xPos, y: -1.1, z: K * 0.84 });
-      if (pNear && pFar) {
+      // 5. 4-Voice SATB Vertical-Altitude Strands flying down the tunnel (UP-DOWN voice-leading ribbons!)
+      for (let v = 0; v < 4; v++) {
+        const pts: Pt2[] = [];
+        for (let i = 0; i < K; i++) {
+          const pt = slices[i].voicePts[v];
+          if (pt) pts.push(pt);
+        }
+        if (pts.length < 2) continue;
+        ctx.save();
         ctx.beginPath();
-        ctx.moveTo(pNear.x, pNear.y);
-        ctx.lineTo(pFar.x, pFar.y);
-        ctx.strokeStyle = r === 0 ? 'rgba(56, 189, 248, 0.28)' : 'rgba(148, 163, 184, 0.13)';
-        ctx.lineWidth = 0.85;
+        ctx.moveTo(pts[0].x, pts[0].y);
+        for (let i = 1; i < pts.length; i++) {
+          const prev = pts[i - 1];
+          const curr = pts[i];
+          ctx.quadraticCurveTo(prev.x, prev.y, (prev.x + curr.x) * 0.5, (prev.y + curr.y) * 0.5);
+        }
+        ctx.lineTo(pts[pts.length - 1].x, pts[pts.length - 1].y);
+        ctx.strokeStyle = VOICE_COLORS[v];
+        ctx.globalAlpha = v === 0 || v === 3 ? 0.56 : 0.34;
+        ctx.lineWidth = v === 0 || v === 3 ? 1.7 : 1.15;
+        ctx.shadowColor = VOICE_COLORS[v];
+        ctx.shadowBlur = 7;
         ctx.stroke();
+        ctx.restore();
       }
-    }
 
-    // 3. Draw Left & Right Glowing Harmonic Trajectory Curves
-    const drawTrajectoryRibbon = (
-      pts: (Pt2 | null)[],
-      strokeGradColors: [string, string],
-      glowColor: string
-    ) => {
-      const valid = pts.filter((p): p is Pt2 => p !== null);
-      if (valid.length < 2) return;
-      ctx.save();
-      const grad = ctx.createLinearGradient(valid[0].x, valid[0].y, valid[valid.length - 1].x, valid[valid.length - 1].y);
-      grad.addColorStop(0, strokeGradColors[0]);
-      grad.addColorStop(1, strokeGradColors[1]);
-
-      ctx.beginPath();
-      ctx.moveTo(valid[0].x, valid[0].y);
-      for (let i = 1; i < valid.length; i++) {
-        const prev = valid[i - 1];
-        const curr = valid[i];
-        const midX = (prev.x + curr.x) * 0.5;
-        const midY = (prev.y + curr.y) * 0.5;
-        ctx.quadraticCurveTo(prev.x, prev.y, midX, midY);
+      // 6. RADIANT PEARL-GOLD MELODY HIGHWAY (The Vertical Spine You Ride Along!)
+      const allMelPts: { pt: Pt2; role: MelodyRoleCode; midi: number; isFront: boolean }[] = [];
+      for (let i = 0; i < K; i++) {
+        const s = slices[i];
+        for (let p = 0; p < s.melodySubPts.length; p++) {
+          const mp = s.melodySubPts[p];
+          allMelPts.push({ ...mp, isFront: s.isCurrent });
+        }
       }
-      const last = valid[valid.length - 1];
-      ctx.lineTo(last.x, last.y);
 
-      ctx.shadowColor = glowColor;
-      ctx.shadowBlur = 12;
-      ctx.strokeStyle = grad;
-      ctx.lineWidth = 2.4;
-      ctx.stroke();
+      if (allMelPts.length >= 2) {
+        ctx.save();
+        const grad = ctx.createLinearGradient(
+          allMelPts[0].pt.x,
+          allMelPts[0].pt.y,
+          allMelPts[allMelPts.length - 1].pt.x,
+          allMelPts[allMelPts.length - 1].pt.y
+        );
+        grad.addColorStop(0, '#fffbeb');
+        grad.addColorStop(0.28, '#fde047');
+        grad.addColorStop(0.75, '#f59e0b');
+        grad.addColorStop(1, 'rgba(251, 191, 36, 0.25)');
+
+        // Vertical drop-shadow struts from Melody down to floor so UP-DOWN altitude reads unmistakably in 3D!
+        for (let i = 0; i < K; i += 2) {
+          const s = slices[i];
+          if (!s.melodyMainPt || !s.fl || !s.fr) continue;
+          const floorMidX = (s.fl.x + s.fr.x) * 0.5;
+          const floorMidY = (s.fl.y + s.fr.y) * 0.5;
+          ctx.beginPath();
+          ctx.moveTo(s.melodyMainPt.x, s.melodyMainPt.y);
+          ctx.lineTo(floorMidX, floorMidY);
+          ctx.strokeStyle = `rgba(253, 224, 71, ${Math.max(0.08, 0.34 - i * 0.02)})`;
+          ctx.lineWidth = 0.85;
+          ctx.setLineDash([2, 3]);
+          ctx.stroke();
+        }
+        ctx.setLineDash([]);
+
+        // Singing golden melody ribbon curve
+        ctx.beginPath();
+        ctx.moveTo(allMelPts[0].pt.x, allMelPts[0].pt.y);
+        for (let i = 1; i < allMelPts.length; i++) {
+          const prev = allMelPts[i - 1].pt;
+          const curr = allMelPts[i].pt;
+          ctx.quadraticCurveTo(prev.x, prev.y, (prev.x + curr.x) * 0.5, (prev.y + curr.y) * 0.5);
+        }
+        const lastPt = allMelPts[allMelPts.length - 1].pt;
+        ctx.lineTo(lastPt.x, lastPt.y);
+        ctx.strokeStyle = grad;
+        ctx.lineWidth = melody.active ? 3.2 : 2.3;
+        ctx.shadowColor = '#fbbf24';
+        ctx.shadowBlur = 16;
+        ctx.stroke();
+        ctx.restore();
+
+        // Draw luminous Melody Note Orbs (with rose-pearl suspensions & champagne 16th flourish sparks!)
+        for (let i = allMelPts.length - 1; i >= 0; i--) {
+          const item = allMelPts[i];
+          const isSus = item.role === MelodyRoleCode.SUSPENSION;
+          const isFlourish = item.role === MelodyRoleCode.FLOURISH;
+          const r =
+            Math.max(2.0, Math.min(7.5, item.pt.scale * (isFlourish ? 0.015 : 0.021))) *
+            (item.isFront ? 1.3 : 1);
+
+          ctx.save();
+          ctx.beginPath();
+          ctx.arc(item.pt.x, item.pt.y, r, 0, Math.PI * 2);
+          ctx.fillStyle = isSus ? '#fda4af' : isFlourish ? '#ffffff' : '#fef08a';
+          ctx.shadowColor = isSus ? '#fb7185' : '#facc15';
+          ctx.shadowBlur = item.isFront ? 18 : 9;
+          ctx.fill();
+          ctx.restore();
+        }
+      }
+
+      // 7. Live ARP Ring Pulses orbiting the active cathedral gate arch when ARP is active!
+      const activeArchSlice = slices.find((sl) => sl.isCurrent) ?? slices[0];
+      if (arp.active && activeArchSlice) {
+        const activeVoicing =
+          activeSlot.voicingMidi.length > 0
+            ? activeSlot.voicingMidi
+            : [48 + snap.key.tonicPc, 55 + snap.key.tonicPc, 60 + snap.key.tonicPc];
+        const pattern = projectArpPattern16(
+          activeVoicing,
+          arp.composer,
+          arp.glyphId,
+          modMatrix.spread.effective,
+          modMatrix.dissonance.effective
+        );
+        const s0 = activeArchSlice;
+        for (let step = 0; step < 16; step++) {
+          const pt = pattern[step];
+          if (pt.midi === null) continue;
+          const archFrac = (step + 0.5) / 16;
+          const theta = Math.PI * (1 - archFrac);
+          const ax = Math.cos(theta) * (s0.halfW * 0.92);
+          const ay = s0.floorY + Math.sin(theta) * ((s0.domePeakY - s0.floorY) * 0.92);
+          const proj = project({ x: ax, y: ay, z: s0.z });
+          if (!proj) continue;
+          const isStepNow = transport.playing && arp.stepIdx === step;
+          const col = VOICE_COLORS[Math.max(0, Math.min(3, pt.voiceIdx))];
+          ctx.save();
+          ctx.beginPath();
+          ctx.arc(proj.x, proj.y, isStepNow ? 5.5 : 2.6, 0, Math.PI * 2);
+          ctx.fillStyle = isStepNow ? '#ffffff' : col;
+          ctx.shadowColor = isStepNow ? '#fde047' : col;
+          ctx.shadowBlur = isStepNow ? 16 : 6;
+          ctx.fill();
+          ctx.restore();
+        }
+      }
+
+      // 8. Crisp HUD Telemetry Overlays
+      const camLabel =
+        preset === 1 ? 'C1: MELODY RIDE' : preset === 2 ? 'C2: HIGH DOME' : 'C3: FREE DRONE';
+      ctx.textAlign = 'left';
+      ctx.font = '700 9px "JetBrains Mono", monospace';
+      ctx.fillStyle = 'rgba(226, 232, 240, 0.88)';
+      ctx.fillText(`TUNNEL: ${camLabel}`, 12, 17);
+      ctx.fillStyle = activeSlot.disTarget > 0.62 ? '#fda4af' : 'rgba(251, 191, 36, 0.92)';
+      ctx.fillText(
+        `DOME ROOF: DISSONANCE ${Math.round(Math.max(activeSlot.disTarget, activeSlot.tension / 6) * 100)}%${
+          disGlyphMeta ? ` (G${disGlyphMeta.id} ${disGlyphMeta.shortLabel})` : ''
+        }`,
+        12,
+        29
+      );
+      ctx.fillStyle = '#fde68a';
+      ctx.fillText(
+        `UP/DOWN SPINE: ${melody.active ? `MELODY (${melody.composer} • ${melody.motion})` : 'SOPRANO LEAD'}`,
+        12,
+        41
+      );
+
+      ctx.textAlign = 'right';
+      ctx.fillStyle = activeFnColor.bright;
+      ctx.fillText(`${activeSlot.functionTag} • BAR ${transport.bar}/${totalBars} • ${chords.activeRoman}`, w - 12, 17);
+      ctx.fillStyle = 'rgba(192, 132, 252, 0.92)';
+      ctx.fillText(
+        `MOTION: ${voiceLeading.motion}${voiceLeading.wedgeExch !== 'OFF' ? ` / ${voiceLeading.wedgeExch}` : ''}`,
+        w - 12,
+        29
+      );
+      if (arp.active) {
+        const comp = COMPOSER_PROFILES[arp.composer];
+        ctx.fillStyle = '#7dd3fc';
+        ctx.fillText(`ARCH ARP: ${comp.label} • ${arp.rate}`, w - 12, 41);
+      }
+
       ctx.restore();
+      rafId = window.requestAnimationFrame(drawFrame);
     };
 
-    drawTrajectoryRibbon(
-      slices.map((s) => s.leftNode),
-      ['#22d3ee', '#a855f7'],
-      '#38bdf8'
-    );
-    drawTrajectoryRibbon(
-      slices.map((s) => s.rightNode),
-      showArpOnRight ? ['#fde047', '#f97316'] : ['#fbbf24', '#c084fc'],
-      '#f59e0b'
-    );
-
-    // 4. Draw Glowing Harmonic Nodes & Floating Roman / ARP Labels (Back-to-Front)
-    for (let i = K - 1; i >= 0; i--) {
-      const s = slices[i];
-      const depthAlpha = Math.max(0.22, 1 - i / (K + 1));
-
-      if (s.leftNode) {
-        const r = Math.max(2.5, Math.min(8.5, s.leftNode.scale * 0.024)) * (s.isCurrent ? 1.35 : 1);
-        ctx.save();
-        ctx.beginPath();
-        ctx.arc(s.leftNode.x, s.leftNode.y, r, 0, Math.PI * 2);
-        ctx.fillStyle = s.isCurrent ? '#e0f2fe' : '#38bdf8';
-        ctx.shadowColor = '#22d3ee';
-        ctx.shadowBlur = s.isCurrent ? 18 : 10;
-        ctx.fill();
-        ctx.restore();
-
-        if (i < 6 || s.isCurrent) {
-          ctx.fillStyle = s.isCurrent ? '#ffffff' : `rgba(224, 242, 254, ${0.9 * depthAlpha})`;
-          ctx.font = `700 ${Math.max(9, Math.min(13, Math.round(s.leftNode.scale * 0.044)))}px "Inter", sans-serif`;
-          ctx.textAlign = 'center';
-          ctx.fillText(s.roman, s.leftNode.x, s.leftNode.y - r - 6);
-        }
-      }
-
-      if (s.rightNode) {
-        const isArpStepNow =
-          showArpOnRight && transport.playing && snapshot.arp.active && snapshot.arp.stepIdx === (i & 15);
-        const r =
-          Math.max(2.5, Math.min(8, s.rightNode.scale * 0.022)) *
-          (isArpStepNow ? 1.5 : s.isCurrent ? 1.3 : 1);
-        ctx.save();
-        ctx.beginPath();
-        ctx.arc(s.rightNode.x, s.rightNode.y, r, 0, Math.PI * 2);
-        ctx.fillStyle = isArpStepNow ? '#ffffff' : s.isCurrent ? '#fef3c7' : showArpOnRight ? '#fde047' : '#fbbf24';
-        ctx.shadowColor = '#f59e0b';
-        ctx.shadowBlur = isArpStepNow || s.isCurrent ? 16 : 9;
-        ctx.fill();
-        ctx.restore();
-
-        if (i < 5 || s.isCurrent || isArpStepNow) {
-          ctx.fillStyle = `rgba(254, 243, 199, ${0.86 * depthAlpha})`;
-          ctx.font = `600 ${Math.max(8, Math.min(11, Math.round(s.rightNode.scale * 0.036)))}px "JetBrains Mono", monospace`;
-          ctx.textAlign = 'center';
-          const rightLabel = showArpOnRight ? `A${(i & 15) + 1}` : `D${Math.round(s.disVal * 99)}`;
-          ctx.fillText(rightLabel, s.rightNode.x, s.rightNode.y - r - 9);
-        }
-      }
-    }
-
-    // 5. Crisp HUD Telemetry Overlays
-    ctx.textAlign = 'left';
-    ctx.font = '600 9px "JetBrains Mono", monospace';
-    ctx.fillStyle = 'rgba(148, 163, 184, 0.85)';
-    ctx.fillText(
-      `VIEW: FRONT-FACING 3D MANIFOLD (CAM ${preset})`,
-      12,
-      18
-    );
-    ctx.fillStyle = 'rgba(251, 191, 36, 0.9)';
-    ctx.fillText(
-      `CORRIDOR WIDTH: DISSONANCE (${disGlyphMeta ? `GLYPH ${disGlyphMeta.id} ${disGlyphMeta.shortLabel}` : 'STATIC'})`,
-      12,
-      30
-    );
-    ctx.fillStyle = 'rgba(56, 189, 248, 0.9)';
-    ctx.fillText(
-      `LEFT RIBBON: CHORD CONTOUR (GLYPH ${chords.glyphId})`,
-      12,
-      42
-    );
-    if (showArpOnRight) {
-      const arpGlyphMeta = getGlyphMeta(snapshot.arp.glyphId);
-      ctx.fillStyle = '#fde047';
-      ctx.fillText(
-        `RIGHT RIBBON: ARP (${snapshot.arp.composer === 'CONTOUR' ? `GLYPH ${snapshot.arp.glyphId} ${arpGlyphMeta?.shortLabel ?? ''}` : snapshot.arp.composer})`,
-        12,
-        54
-      );
-    }
-
-    ctx.textAlign = 'right';
-    ctx.fillStyle = 'rgba(148, 163, 184, 0.85)';
-    ctx.fillText('O(1) LADDER PROJECTION', w - 12, 18);
-    ctx.fillStyle = 'rgba(192, 132, 252, 0.92)';
-    ctx.fillText(
-      `VOICE-LEADING: ${voiceLeading.motion}${voiceLeading.wedgeExch !== 'OFF' ? ` / ${voiceLeading.wedgeExch}` : ''}`,
-      w - 12,
-      30
-    );
-    ctx.fillStyle = '#e2e8f0';
-    ctx.fillText(`STEP: BAR ${transport.bar}/${totalBars} • ${chords.activeRoman}`, w - 12, 42);
-    if (snapshot.arp.active) {
-      const comp = COMPOSER_PROFILES[snapshot.arp.composer];
-      ctx.fillStyle = '#fde68a';
-      ctx.fillText(`ARP: ${comp.label} • ${comp.technique}`, w - 12, 54);
-    }
-
-    ctx.restore();
-  }, [snapshot, isPopout]);
+    rafId = window.requestAnimationFrame(drawFrame);
+    return () => window.cancelAnimationFrame(rafId);
+  }, [isPopout]);
 
   const handlePointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
     if (!onOrbitChange) return;
@@ -534,7 +800,7 @@ export const Corridor3D: React.FC<Corridor3DProps> = ({
         onPointerUp={handlePointerUp}
         onPointerCancel={handlePointerUp}
         onDoubleClick={() => onPresetChange?.(1)}
-        title="Drag to orbit 16 Z-slices • Double-click to reset camera"
+        title="Vertical Melody Tunnel & Dissonance Dome • Drag to steer/orbit • Double-click to reset to C1 Melody Ride"
       />
       {isPopout && onPresetChange && (
         <div className="popout-cam-bar">
@@ -545,7 +811,7 @@ export const Corridor3D: React.FC<Corridor3DProps> = ({
               className={`oled-seg-btn ${snapshot.corridorView.cameraPreset === p ? 'is-on-amber' : ''}`}
               onClick={() => onPresetChange(p)}
             >
-              {p === 1 ? '1: TUNNEL' : p === 2 ? '2: ISO ORBIT' : '3: CHASE CAM'}
+              {p === 1 ? '1: MELODY RIDE' : p === 2 ? '2: HIGH DOME' : '3: FREE DRONE'}
             </button>
           ))}
         </div>

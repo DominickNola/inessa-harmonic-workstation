@@ -131,7 +131,7 @@ export const OledHeader: React.FC<OledHeaderProps> = ({
 
         {/* 3 Lightweight Camera Presets when in 3D Corridor */}
         {corridorView.viewportMode === 'corridor' && (
-          <div className="oled-seg" title="3D Corridor Camera Presets (1: Tunnel, 2: Iso Orbit, 3: Chase)">
+          <div className="oled-seg" title="3D Tunnel Camera Presets (1: Melody Ride, 2: High Dome, 3: Free Drone)">
             {([1, 2, 3] as CameraPreset[]).map((p) => (
               <button
                 key={p}
