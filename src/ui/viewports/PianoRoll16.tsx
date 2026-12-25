@@ -737,7 +737,11 @@ export const PianoRoll16: React.FC<PianoRoll16Props> = ({ snapshot, dispatch }) 
 
       const hasNotes = barSlot.voicingMidi.length > 0 || (barSlot.noteEvents?.length ?? 0) > 0;
       const customDot = isCustomMelBar ? '✎ ' : '';
-      const label = hasNotes ? `${customDot}${barNum + 1} ${barSlot.roman}` : `${customDot}${barNum + 1}`;
+      const romanText =
+        barSlot.leadInRoman && pxPerBar >= 52
+          ? `${barSlot.leadInRoman}→${barSlot.roman}`
+          : barSlot.roman;
+      const label = hasNotes ? `${customDot}${barNum + 1} ${romanText}` : `${customDot}${barNum + 1}`;
       const fontSize = pxPerBar < 34 ? 7.5 : label.length >= 7 ? 7.5 : 8.5;
       const barColor = hasNotes
         ? HARMONIC_COLOR_HEX[getHarmonicColorFamily(barSlot.functionTag)].bright

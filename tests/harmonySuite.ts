@@ -1726,16 +1726,30 @@ const CASES: SuiteCase[] = [
         `DUR step ◀ from 4.2 should snap back to 3.4 (bar=2, sub=12), got bar=${backSnap.interaction.writeCursorBar}, sub=${backSnap.interaction.writeCursorSubdiv}`
       );
 
-      // Drop i at 4.2 and verify lossless .inessa round-trip of cross-bar durSixteenths=8!
+      // Drop i at 4.2 and verify lossless .inessa round-trip of cross-bar durSixteenths!
+      // Moving tones sustain full 8.00 sixteenths (3.4->4.2); any shared MIDI pitch with 4.2's i (common tone G)
+      // is trimmed by reconcileCrossBarOverlaps's 0.08-sixteenth re-attack breath to 7.92 so Note-Off precedes Note-On!
       snap = inessaStore.dispatch({ type: 'TRIGGER_PAD', degreeIdx: 0, registerRow: 'C3' });
+      const bar4_2Pitches = new Set(
+        (snap.chords.bars[3].noteEvents ?? []).filter((e) => e.startSubdiv === 4).map((e) => e.midi)
+      );
+      const preSave3_4 = (snap.chords.bars[2].noteEvents ?? []).filter((e) => e.startSubdiv === 12);
+      for (const e of preSave3_4) {
+        const expectedDur = bar4_2Pitches.has(e.midi) ? 7.92 : 8;
+        assert(
+          Math.abs(e.durSixteenths - expectedDur) < 1e-6,
+          `Expected 3.4 note ${e.midi} durSixteenths=${expectedDur} (common-tone breath=${bar4_2Pitches.has(e.midi)}), got ${e.durSixteenths}`
+        );
+      }
       const json = serializeProjectToJson(snap, 'CrossBar 3.4->4.2');
       const parsed = deserializeProject(json);
       assert(parsed.ok, 'Failed to deserialize cross-bar .inessa project');
       const reloaded = inessaStore.dispatch({ type: 'LOAD_PROJECT_STATE', project: parsed.project });
       const reloaded3_4 = (reloaded.chords.bars[2].noteEvents ?? []).filter((e) => e.startSubdiv === 12);
       assert(
-        reloaded3_4.length >= 4 && reloaded3_4.every((e) => e.durSixteenths >= 7.9 && e.durSixteenths <= 8.01),
-        'Cross-bar 3.4->4.2 durSixteenths=8 was truncated during .inessa serialization round-trip!'
+        reloaded3_4.length === preSave3_4.length &&
+          reloaded3_4.every((e, idx) => Math.abs(e.durSixteenths - preSave3_4[idx].durSixteenths) < 1e-6),
+        'Cross-bar 3.4->4.2 durSixteenths was altered during .inessa serialization round-trip!'
       );
 
       // 2. Ableton Same-Pitch Overlap Trimming (3.4 -> 4.2 trims ONLY colliding pitches at 4.1)
@@ -1784,18 +1798,31 @@ const CASES: SuiteCase[] = [
       );
 
       // 3b. Cross-bar 3.4 -> 4.2 + Smart AUTO (T6): fills 3.1–3.3 lead-in chord (startSubdiv=0, dur=12),
-      // preserves 3.4 V7 (startSubdiv=12, dur=8), and enters Bar 4 cleanly at 4.2 (startSubdiv=4, dur=12) with 0 silence/overlap!
+      // preserves user Bar 3 roman ('V7') and 3.4 V7 events (startSubdiv=12, dur=8), stores leadInRoman / leadInEvents
+      // separately, and enters Bar 4 cleanly at 4.2 (startSubdiv=4, dur=12) with 0 silence/overlap!
       let cbAuto = cleanFresh();
       cbAuto = inessaStore.dispatch({ type: 'SET_WRITE_CURSOR', barIdx: 2, subdiv: 12 });
       cbAuto = inessaStore.dispatch({ type: 'SET_MOD_BASE', dest: 'duration', value: 0.5 });
       cbAuto = inessaStore.dispatch({ type: 'TRIGGER_PAD', degreeIdx: 4, registerRow: 'C3' }); // V7 at 3.4 -> 4.2
+      const preservedBar3Roman = cbAuto.chords.bars[2].roman;
       cbAuto = inessaStore.dispatch({ type: 'COMPOSE_AUTO' });
-      const cbBar3Evs = cbAuto.chords.bars[2].noteEvents ?? [];
+      const cbBar3 = cbAuto.chords.bars[2];
+      assert(
+        cbBar3.roman === preservedBar3Roman,
+        `T6: Smart AUTO mutated preserved user bar roman from '${preservedBar3Roman}' to '${cbBar3.roman}'!`
+      );
+      assert(
+        typeof cbBar3.leadInRoman === 'string' && cbBar3.leadInRoman.length > 0 && cbBar3.leadInRoman !== cbBar3.roman,
+        `T6: Expected separate leadInRoman on Bar 3, got '${cbBar3.leadInRoman}'`
+      );
+      const cbBar3Evs = cbBar3.noteEvents ?? [];
       const cbBar3Lead = cbBar3Evs.filter((e) => e.startSubdiv === 0);
       const cbBar3V7 = cbBar3Evs.filter((e) => e.startSubdiv === 12);
       assert(
-        cbBar3Lead.length >= 4 && cbBar3Lead.every((e) => Math.abs(e.durSixteenths - 12) < 0.01),
-        `T6: Smart AUTO should fill 3.1–3.3 before 3.4 V7 (startSubdiv=0, dur=12), got ${JSON.stringify(cbBar3Lead)}`
+        cbBar3Lead.length >= 4 &&
+          cbBar3Lead.every((e) => Math.abs(e.durSixteenths - 12) < 0.01) &&
+          cbBar3.leadInEvents?.length === cbBar3Lead.length,
+        `T6: Smart AUTO should fill 3.1–3.3 before 3.4 V7 and track leadInEvents separately, got ${JSON.stringify(cbBar3Lead)}`
       );
       assert(
         cbBar3V7.length >= 4 && cbBar3V7.every((e) => Math.abs(e.durSixteenths - 8) < 0.01),
@@ -1841,7 +1868,7 @@ const CASES: SuiteCase[] = [
       inessaStore.dispatch({ type: 'STOP' });
       inessaStore.dispatch({ type: 'TOGGLE_STEP_ARM', armed: true });
 
-      return `3.4→4.2 cross-bar sustain (dur=8/16), Future Chord Map trigger at 4.2, overlap trim, Smart AUTO (partial + 5–8 bracket) & Perform Lock verified`;
+      return `3.4→4.2 cross-bar sustain (8.0/7.92 breath lossless), Future Chord Map at 4.2, overlap trim, Smart AUTO (preserved roman + leadInRoman) & Perform Lock verified`;
     },
   },
   {
@@ -1959,10 +1986,11 @@ const CASES: SuiteCase[] = [
   },
   {
     id: 't4-resolutions-and-doubling',
-    title: 'T4: Resolutions & Doubling (0 Doubled Chordal 7ths, vii° Bass ^7↑^1, All 24 Keys)',
+    title: 'T4: Resolutions & Doubling (0 Doubled Chordal 7ths, vii° Bass ^7↑^1 ≤ 58, All 24 Keys)',
     tags: ['voice-leading', 'all', '16-bar'],
     run: () => {
       const modes: Array<'major' | 'minor'> = ['major', 'minor'];
+      const regs: RegisterRow[] = ['C2', 'C3', 'C4'];
       let seventhChords = 0;
       let viiBassResolutions = 0;
 
@@ -1972,15 +2000,20 @@ const CASES: SuiteCase[] = [
             { type: 'TOGGLE_STEP_ARM', armed: true },
             { type: 'SET_KEY', tonicPc, mode },
             { type: 'SET_AUTO_FREE', mode: 'AUTO' },
+            { type: 'COMPOSE_FRESH' },
           ]);
           const isMajor = mode === 'major';
           const isNat = snap.chords.minorVariant === 'natural';
           const ltPc = (tonicPc + 11) % 12;
 
           for (let take = 0; take < 3; take++) {
-            snap = runSeq([{ type: take === 0 ? 'COMPOSE_FRESH' : 'COMPOSE_AUTO' }], snap);
+            snap = runSeq([{ type: 'COMPOSE_AUTO' }], snap);
             for (let b = 0; b < snap.chords.bars.length; b++) {
               const cur = snap.chords.bars[b];
+              assert(
+                cur.voicingMidi[0] >= 36 && cur.voicingMidi[0] <= 58,
+                `Key ${tonicPc}/${mode} take ${take + 1} bar ${b + 1}: bass ${cur.voicingMidi[0]} outside 36..58`
+              );
               const is7th = cur.extensions.includes('7th') || cur.degreeIdx === 4 || (cur.degreeIdx === 6 && (isMajor || !isNat));
               if (is7th) {
                 const scratch = fillChordPitchClassesO1(tonicPc, isMajor, isNat, cur.degreeIdx, 1);
@@ -2003,18 +2036,89 @@ const CASES: SuiteCase[] = [
                   ((prev.voicingMidi[0] % 12) + 12) % 12 === ltPc
                 ) {
                   assert(
-                    cur.voicingMidi[0] === prev.voicingMidi[0] + 1,
-                    `Key ${tonicPc}/${mode} bar ${b + 1}: vii° bass ^7 (${prev.voicingMidi[0]}) did not resolve +1 to ^1 (${cur.voicingMidi[0]})`
+                    cur.voicingMidi[0] === prev.voicingMidi[0] + 1 && cur.voicingMidi[0] <= 58,
+                    `Key ${tonicPc}/${mode} bar ${b + 1}: vii° bass ^7 (${prev.voicingMidi[0]}) did not resolve +1 <= 58 to ^1 (${cur.voicingMidi[0]})`
                   );
                   viiBassResolutions++;
                 }
               }
             }
           }
+
+          // Explicitly verify IV/iv -> vii°7 -> I/i across all 3 registers (C2, C3, C4) in all 24 keys (72 cadences)
+          for (const reg of regs) {
+            const regT = reg === 'C4' ? 0.78 : reg === 'C2' ? 0.22 : 0.5;
+            const ivBar = buildBarSlot({
+              barIdx: 0,
+              prevBar: null,
+              tonicPc,
+              mode,
+              minorVariant: 'harmonic',
+              degreeIdx: 3,
+              registerRow: reg,
+              inversion: 'R',
+              extensions: [],
+              regTarget: regT,
+              disTarget: 0.3,
+              spread: 0.5,
+              motion: 'AUTO',
+              wedgeExch: 'OFF',
+              overrideUsed: false,
+            });
+            const viiBar = buildBarSlot({
+              barIdx: 1,
+              prevBar: ivBar,
+              tonicPc,
+              mode,
+              minorVariant: 'harmonic',
+              degreeIdx: 6,
+              registerRow: reg,
+              inversion: 'R',
+              extensions: ['7th'],
+              regTarget: regT,
+              disTarget: 0.55,
+              spread: 0.5,
+              motion: 'AUTO',
+              wedgeExch: 'OFF',
+              overrideUsed: false,
+            });
+            const iBar = buildBarSlot({
+              barIdx: 2,
+              prevBar: viiBar,
+              tonicPc,
+              mode,
+              minorVariant: 'harmonic',
+              degreeIdx: 0,
+              registerRow: reg,
+              inversion: 'R',
+              extensions: [],
+              regTarget: regT,
+              disTarget: 0.2,
+              spread: 0.5,
+              motion: 'AUTO',
+              wedgeExch: 'OFF',
+              overrideUsed: false,
+            });
+            assert(
+              ((viiBar.voicingMidi[0] % 12) + 12) % 12 === ltPc &&
+                viiBar.voicingMidi[0] >= 36 &&
+                viiBar.voicingMidi[0] <= 57,
+              `Key ${tonicPc}/${mode}/${reg}: vii°7 bass ${viiBar.voicingMidi[0]} not leading-tone in 36..57`
+            );
+            assert(
+              iBar.voicingMidi[0] === viiBar.voicingMidi[0] + 1 && iBar.voicingMidi[0] <= 58,
+              `Key ${tonicPc}/${mode}/${reg}: vii°7->I bass ${viiBar.voicingMidi[0]}->${iBar.voicingMidi[0]} failed +1 <= 58 resolution`
+            );
+            viiBassResolutions++;
+          }
         }
       }
 
-      return `0 doubled 7ths across ${seventhChords} 7th chords; ${viiBassResolutions} vii°→I bass ^7↑^1 resolutions verified`;
+      assert(
+        viiBassResolutions > 0,
+        'Suite 20 vacuous: verified 0 vii°→I bass ^7↑^1 resolutions!'
+      );
+      return `0 doubled 7ths across ${seventhChords} 7th chords; ${viiBassResolutions} vii°→I bass ^7↑^1 (≤58) resolutions verified`;
     },
   },
   {

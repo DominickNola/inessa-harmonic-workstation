@@ -258,6 +258,12 @@ function sanitizeBarSlot(raw: unknown, idx: number, warnings: string[]): BarSlot
 
   const noteEvents =
     o.noteEvents !== undefined ? sanitizeMidiEventList(o.noteEvents) : undefined;
+  const leadInRoman =
+    typeof o.leadInRoman === 'string' && o.leadInRoman.length > 0
+      ? o.leadInRoman.slice(0, 16)
+      : undefined;
+  const leadInEvents =
+    o.leadInEvents !== undefined ? sanitizeMidiEventList(o.leadInEvents) : undefined;
   const melodyEvents =
     o.melodyEvents !== undefined ? sanitizeMidiEventList(o.melodyEvents) : undefined;
 
@@ -296,6 +302,8 @@ function sanitizeBarSlot(raw: unknown, idx: number, warnings: string[]): BarSlot
     extensions: Object.freeze(extsClean),
     voicingMidi: Object.freeze(voicingClean),
     ...(noteEvents !== undefined ? { noteEvents } : {}),
+    ...(leadInRoman !== undefined ? { leadInRoman } : {}),
+    ...(leadInEvents !== undefined ? { leadInEvents } : {}),
     ...(melodyEvents !== undefined ? { melodyEvents } : {}),
     regTarget: clamp(Number(o.regTarget), 0, 1, 0.5),
     disTarget: clamp(Number(o.disTarget), 0, 1, 0.2),

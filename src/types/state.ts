@@ -133,6 +133,8 @@ export interface BarSlot {
   readonly extensions: readonly ExtensionModifier[];
   readonly voicingMidi: readonly number[]; // Sorted low->high MIDI notes (B, T, A, S [+ ext])
   readonly noteEvents?: readonly MidiNoteEvent[]; // Exact imported MIDI notes for full-song playback & roll
+  readonly leadInRoman?: string;         // Optional Smart AUTO pre-chord label before mid-bar user chord
+  readonly leadInEvents?: readonly MidiNoteEvent[]; // Optional Smart AUTO pre-chord notes (distinguishable from user notes)
   readonly melodyEvents?: readonly MidiNoteEvent[]; // Per-bar Copy-on-Edit custom melody notes (undefined = live generative)
   readonly regTarget: number;            // 0.0 - 1.0 elevation for 3D corridor slice
   readonly disTarget: number;            // 0.0 - 1.0 corridor wall width/roughness

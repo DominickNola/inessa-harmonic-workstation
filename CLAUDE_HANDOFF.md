@@ -312,3 +312,17 @@ Severity: **V** = violation, **W** = warning, **I** = info. Intervals are in sem
     - `INFO:export-mismatch`: `2 → 0` (**target met!**)
   - **Files touched:** `src/audio/midiExport.ts`, `tests/harmonySuite.ts`, `CLAUDE_HANDOFF.md` (+ regenerated `checker/corpus/scenario_crossbar.mid` and `checker/reports/theory_report.{md,json}`). Zero edits to checker code or fixtures.
   - **Checks:** `npm run build` OK • `npm run test:harmony` **23/23 PASS** • `npm run check:theory:fixtures` **12/12 PASS** • `npm run check:theory` OK.
+- **Pre-Push Review Polish (T4 / T5 / T6 / Suites 17 & 20 — DONE):**
+  - **Changes made:**
+    1. **T6 preserved bar integrity:** `COMPOSE_AUTO` partial fill no longer overwrites the user's preserved `bar.roman` when prepending a Beat-1 lead-in chord; lead-in metadata and notes are now stored separately on `BarSlot` (`leadInRoman`, `leadInEvents`, persisted in `.inessa` serialization and rendered optionally as `leadInRoman→roman` in wide `PianoRoll16` headers).
+    2. **T4 strict `36..58` bass cap & non-vacuous Suite #20:** Leading-tone bass placement is capped at `≤ 57` and `^7 → ^1` resolution strictly at `≤ 58` (eliminating the `≤ 60` excursion). Suite #20 now asserts `viiBassResolutions > 0` and explicitly verifies all `72` `IV/iv → vii°7 → I/i` cadences across 24 keys × 3 registers (`C2`, `C3`, `C4`), plus 3 full AUTO takes per key.
+    3. **T5 bass-overlap as a solver cost:** Replaced the unconditional `bass -= 12` post-pass in `solveVoicingNumericO1` with a zero-allocation 2-octave candidate bass evaluation inside the SATB solver (`R4` `bass > prevTenor`: `+95`, `R10:V` `> 12st` bass leap: `+140`).
+    4. **Suite #17 exact `0.08` re-attack breath verification:** Confirmed `durSixteenths = 7.92` (`8.00 - 0.08`) is `reconcileCrossBarOverlaps`'s intentional common-tone re-attack breath when `i` at `4.2` re-strikes `V7`'s shared pitch (`G`), and replaced the loose `[7.9, 8.01]` range with exact per-note `8.00` (moving) vs `7.92` (common-tone) assertions plus exact `1e-6` serialization equality.
+    5. **Preset parallel note (`BEETHOVEN`):** The 14 remaining `R1` counts in `preset_beethoven` are intentional pianistic left-hand octave-doubled bass lines (`Op. 13` grave/adagio texture), retained deliberately alongside Debussy (`ARABESQUE`) and Wagner (`TRISTAN`).
+  - **Before → After (`npm run check:theory`, 80 pieces, 1,201 transitions):**
+    - `R10:V` (voice leap > octave): **`7 → 3`** (**`0`** in all 72 AUTO pieces; remaining 3 are presets `TRISTAN` 2, `VOILES` 1)
+    - `R6` (unresolved LT): **`4 → 2`** (**`0`** in all 72 AUTO pieces)
+    - `R3`: `22 → 20` • `R7`: `97 → 94` • `R4` in AUTO: **`0`**
+    - Total non-gap `V`: **`212 → 201`** (down from `665` baseline, **`−69.8%`**).
+  - **Checks:** `npm run build` OK • `npm run test:harmony` **23/23 PASS** • `npm run check:theory:fixtures` **12/12 PASS** • `npm run check:theory` OK.
+

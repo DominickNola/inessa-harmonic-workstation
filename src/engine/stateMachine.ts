@@ -2929,6 +2929,18 @@ export function reduceSnapshot(state: InessaSnapshot, cmd: InessaCommand): Iness
         }
         const nextNoteEvents =
           edit.noteEvents !== undefined ? sanitizeEvents(edit.noteEvents) : existing.noteEvents;
+        const nextLeadInEvents =
+          edit.noteEvents !== undefined && existing.leadInEvents
+            ? Object.freeze(
+                existing.leadInEvents.filter((le) =>
+                  nextNoteEvents?.some(
+                    (ne) => ne.midi === le.midi && ne.startSubdiv === le.startSubdiv
+                  )
+                )
+              )
+            : existing.leadInEvents;
+        const nextLeadInRoman =
+          nextLeadInEvents && nextLeadInEvents.length > 0 ? existing.leadInRoman : undefined;
         const nextMelodyEvents =
           edit.melodyEvents === null
             ? undefined
@@ -2939,6 +2951,8 @@ export function reduceSnapshot(state: InessaSnapshot, cmd: InessaCommand): Iness
           ...existing,
           voicingMidi: nextVoicing,
           noteEvents: nextNoteEvents,
+          leadInEvents: nextLeadInEvents && nextLeadInEvents.length > 0 ? nextLeadInEvents : undefined,
+          leadInRoman: nextLeadInRoman,
           melodyEvents: nextMelodyEvents,
         });
         mutated = true;
@@ -3258,14 +3272,27 @@ export function reduceSnapshot(state: InessaSnapshot, cmd: InessaCommand): Iness
           // T6: If a user-written bar starts mid-bar (e.g. V7 at 3.4), fill the empty beats before it (3.1–3.3)
           // with a functional lead-in chord instead of leaving structural silence!
           if (isPartialFill && !isSubBracket && preserved.noteEvents && preserved.noteEvents.length > 0) {
+            const priorLeadKeys =
+              preserved.leadInEvents && preserved.leadInEvents.length > 0
+                ? new Set(
+                    preserved.leadInEvents.map(
+                      (e) => `${e.midi}:${e.startSubdiv}:${e.subFrac}:${e.durSixteenths}`
+                    )
+                  )
+                : null;
+            const userNoteEvents = priorLeadKeys
+              ? preserved.noteEvents.filter(
+                  (e) => !priorLeadKeys.has(`${e.midi}:${e.startSubdiv}:${e.subFrac}:${e.durSixteenths}`)
+                )
+              : preserved.noteEvents;
             let earliestStart = 16;
-            for (let k = 0; k < preserved.noteEvents.length; k++) {
-              const st = preserved.noteEvents[k].startSubdiv + preserved.noteEvents[k].subFrac;
+            for (let k = 0; k < userNoteEvents.length; k++) {
+              const st = userNoteEvents[k].startSubdiv + userNoteEvents[k].subFrac;
               if (st < earliestStart) earliestStart = st;
             }
             const leadStart = Math.ceil(spillIntoI);
             const gapLen = Math.floor(earliestStart) - leadStart;
-            if (gapLen >= 2) {
+            if (userNoteEvents.length > 0 && gapLen >= 2) {
               let prevW: BarSlot | null = null;
               for (let p = i - 1; p >= 0; p--) {
                 if (isWritten(bars[p])) {
@@ -3316,7 +3343,7 @@ export function reduceSnapshot(state: InessaSnapshot, cmd: InessaCommand): Iness
                 }
               }
               if (bestLead && bestLead.voicingMidi.length > 0) {
-                const leadVel = preserved.noteEvents[0]?.velocity ?? 96;
+                const leadVel = userNoteEvents[0]?.velocity ?? 96;
                 const leadEvents: MidiNoteEvent[] = bestLead.voicingMidi.map((midi) =>
                   Object.freeze({
                     midi,
@@ -3326,11 +3353,14 @@ export function reduceSnapshot(state: InessaSnapshot, cmd: InessaCommand): Iness
                     velocity: leadVel,
                   })
                 );
+                const frozenLead = Object.freeze(leadEvents);
                 bars.push(
                   Object.freeze({
                     ...preserved,
-                    roman: leadStart === 0 ? bestLead.roman : preserved.roman,
-                    noteEvents: Object.freeze([...leadEvents, ...preserved.noteEvents]),
+                    roman: preserved.roman,
+                    leadInRoman: bestLead.roman,
+                    leadInEvents: frozenLead,
+                    noteEvents: Object.freeze([...frozenLead, ...userNoteEvents]),
                   })
                 );
                 continue;

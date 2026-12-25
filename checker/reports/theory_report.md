@@ -9,27 +9,27 @@
 | **R1** | `V` | Parallel perfect 5ths / 8ves | 39 | 3.25 | `preset_arabesque` (23), `preset_beethoven` (14), `preset_tristan` (2) |
 | **R1b** | `W` | Unequal 5ths (d5 -> P5 w/ Bass) | 10 | 0.83 | `auto_00_C_minor_1` (1), `auto_01_Db_minor_1` (1), `auto_02_D_minor_1` (1), `auto_03_Eb_minor_1` (1), `auto_09_A_minor_1` (1) |
 | **R2** | `V` | Contrary perfect 5ths / 8ves | 0 | 0.00 | — |
-| **R3** | `V` | Hidden (direct) outer-voice 5th / 8ve | 22 | 1.83 | `preset_tristan` (3), `preset_arabesque` (2), `scenario_crossbar` (2), `auto_00_C_major_1` (1), `auto_00_C_minor_1` (1) |
+| **R3** | `V` | Hidden (direct) outer-voice 5th / 8ve | 20 | 1.67 | `preset_tristan` (3), `preset_arabesque` (2), `scenario_crossbar` (2), `auto_00_C_major_1` (1), `auto_00_C_minor_1` (1) |
 | **R4** | `V` | Adjacent voice overlap | 36 | 3.00 | `preset_arabesque` (12), `preset_voiles` (7), `preset_tristan` (5), `preset_inessa` (4), `preset_bach` (3) |
 | **R5** | `V` | Upper-voice spacing > octave (S-A / A-T) | 0 | 0.00 | — |
-| **R5b** | `W` | SATB vocal range excursion | 432 | 35.97 | `preset_inessa` (29), `preset_bach` (28), `preset_arabesque` (26), `scenario_partial` (22), `preset_beethoven` (21) |
-| **R6** | `V` | Unresolved leading tone (^7 -> ^1) | 4 | 0.33 | `auto_10_Bb_major_3` (1), `auto_11_B_major_3` (1), `preset_bach` (1), `scenario_crossbar` (1) |
-| **R7** | `V` | Unresolved chordal 7th (step down) | 97 | 8.08 | `preset_voiles` (11), `preset_tristan` (9), `preset_arabesque` (4), `scenario_crossbar` (4), `auto_00_C_minor_3` (2) |
+| **R5b** | `W` | SATB vocal range excursion | 451 | 37.55 | `preset_inessa` (29), `preset_bach` (28), `preset_arabesque` (26), `scenario_partial` (22), `preset_beethoven` (21) |
+| **R6** | `V` | Unresolved leading tone (^7 -> ^1) | 2 | 0.17 | `preset_bach` (1), `scenario_crossbar` (1) |
+| **R7** | `V` | Unresolved chordal 7th (step down) | 94 | 7.83 | `preset_voiles` (11), `preset_tristan` (9), `preset_arabesque` (4), `scenario_crossbar` (4), `auto_00_C_minor_3` (2) |
 | **R8** | `V` | Doubled leading tone on Dominant | 4 | 0.33 | `preset_tristan` (2), `preset_bach` (1), `preset_beethoven` (1) |
 | **R9** | `V` | Melodic augmented 2nd (minor) | 0 | 0.00 | — |
-| **R9b** | `W` | Melodic tritone (6 semitones) | 120 | 9.99 | `preset_tristan` (13), `scenario_crossbar` (6), `preset_voiles` (5), `scenario_partial` (5), `auto_05_F_minor_3` (4) |
-| **R10:V** | `V` | Voice leap > octave (> 12 st) | 7 | 0.58 | `preset_tristan` (2), `auto_10_Bb_major_3` (1), `auto_10_Bb_minor_3` (1), `auto_11_B_major_3` (1), `auto_11_B_minor_3` (1) |
+| **R9b** | `W` | Melodic tritone (6 semitones) | 124 | 10.32 | `preset_tristan` (13), `scenario_crossbar` (6), `preset_voiles` (5), `scenario_partial` (5), `auto_05_F_minor_3` (4) |
+| **R10:V** | `V` | Voice leap > octave (> 12 st) | 3 | 0.25 | `preset_tristan` (2), `preset_voiles` (1) |
 | **R10:W** | `W` | Inner-voice leap > P5 (> 7 st) | 30 | 2.50 | `preset_arabesque` (5), `preset_voiles` (4), `auto_05_F_major_3` (2), `auto_06_Gb_major_3` (2), `auto_07_G_major_3` (2) |
 | **R11:V** | `V` | Missing 3rd or doubled chordal 7th | 3 | 0.25 | `preset_beethoven` (1), `preset_tristan` (1), `preset_voiles` (1) |
-| **R11:I** | `I` | Root-position triad doubling non-root | 169 | 14.07 | `preset_inessa` (7), `auto_07_G_major_2` (5), `auto_07_G_minor_2` (5), `auto_08_Ab_major_2` (5), `auto_08_Ab_minor_2` (5) |
+| **R11:I** | `I` | Root-position triad doubling non-root | 176 | 14.65 | `preset_inessa` (7), `auto_07_G_major_2` (5), `auto_07_G_minor_2` (5), `auto_08_Ab_major_2` (5), `auto_08_Ab_minor_2` (5) |
 | **R13** | `V` | Structural Ch 1 silence gap | 0 | 0.00 | — |
 | **R13a** | `I` | Gate breath (< half bar, ends on barline) | 1198 | 99.75 | `auto_00_C_major_1` (15), `auto_00_C_major_2` (15), `auto_00_C_major_3` (15), `auto_00_C_minor_1` (15), `auto_00_C_minor_2` (15) |
-| **R14m** | `W` | Engine label ≠ sounding chord | 70 | 5.83 | `preset_voiles` (16), `preset_tristan` (11), `preset_beethoven` (5), `preset_arabesque` (3), `scenario_crossbar` (3) |
+| **R14m** | `W` | Engine label ≠ sounding chord | 71 | 5.91 | `preset_voiles` (16), `preset_tristan` (11), `preset_beethoven` (5), `scenario_crossbar` (4), `preset_arabesque` (3) |
 | **R14u** | `W` | Unidentified pitch-class set | 8 | 0.67 | `preset_arabesque` (3), `preset_voiles` (3), `scenario_crossbar` (1), `scenario_partial` (1) |
 | **R14v** | `W` | Non-standard vocabulary (e.g. dim7 + 9) | 0 | 0.00 | — |
 | **R14s** | `I` | Label spelling only (maj7 / ø7 / 79) | 2 | 0.17 | `preset_bach` (2) |
 | **R15** | `V` | Same-pitch Ch 1 note overlap | 0 | 0.00 | — |
-| **INFO:frustrated-LT** | `I` | Frustrated inner-voice LT (^7 -> ^5) | 80 | 6.66 | `auto_04_E_major_2` (3), `auto_05_F_major_2` (3), `auto_05_F_minor_2` (3), `auto_06_Gb_major_2` (3), `auto_06_Gb_minor_2` (3) |
+| **INFO:frustrated-LT** | `I` | Frustrated inner-voice LT (^7 -> ^5) | 83 | 6.91 | `auto_04_E_major_2` (3), `auto_05_F_major_2` (3), `auto_05_F_minor_2` (3), `auto_06_Gb_major_2` (3), `auto_06_Gb_minor_2` (3) |
 | **INFO:texture-change** | `I` | Voice-count texture change (4 <-> 5/6) | 254 | 21.15 | `preset_tristan` (5), `auto_00_C_major_3` (4), `auto_00_C_minor_1` (4), `auto_00_C_minor_2` (4), `auto_00_C_minor_3` (4) |
 | **INFO:export-mismatch** | `I` | SMF Track 1 vs Tracks 2–5 SATB stem mismatch | 0 | 0.00 | — |
 
@@ -57,10 +57,10 @@
 | **Ab minor** | 3 | 45 | **3** | 0 | 0 | 0 | 0 | 0 | 0 | 3 | 0 | 0 | 0 | 0 | 0 |
 | **A major** | 3 | 45 | **3** | 0 | 0 | 1 | 0 | 0 | 0 | 2 | 0 | 0 | 0 | 0 | 0 |
 | **A minor** | 3 | 45 | **4** | 0 | 0 | 0 | 0 | 0 | 0 | 4 | 0 | 0 | 0 | 0 | 0 |
-| **Bb major** | 3 | 45 | **5** | 0 | 0 | 1 | 0 | 0 | 1 | 2 | 0 | 0 | 1 | 0 | 0 |
-| **Bb minor** | 3 | 45 | **5** | 0 | 0 | 0 | 0 | 0 | 0 | 4 | 0 | 0 | 1 | 0 | 0 |
-| **B major** | 3 | 45 | **5** | 0 | 0 | 1 | 0 | 0 | 1 | 2 | 0 | 0 | 1 | 0 | 0 |
-| **B minor** | 3 | 45 | **3** | 0 | 0 | 0 | 0 | 0 | 0 | 2 | 0 | 0 | 1 | 0 | 0 |
+| **Bb major** | 3 | 45 | **1** | 0 | 0 | 0 | 0 | 0 | 0 | 1 | 0 | 0 | 0 | 0 | 0 |
+| **Bb minor** | 3 | 45 | **3** | 0 | 0 | 0 | 0 | 0 | 0 | 3 | 0 | 0 | 0 | 0 | 0 |
+| **B major** | 3 | 45 | **1** | 0 | 0 | 0 | 0 | 0 | 0 | 1 | 0 | 0 | 0 | 0 | 0 |
+| **B minor** | 3 | 45 | **2** | 0 | 0 | 0 | 0 | 0 | 0 | 2 | 0 | 0 | 0 | 0 | 0 |
 
 ## 3. First 50 Part-Writing & Spacing Violations (Excl. R13 Gate Gaps — See Section 4)
 
@@ -117,7 +117,7 @@
 | 49 | `auto_06_Gb_major_3` | `8.1.1` | **R7** | `A` | `F#3 Bb3 C#4 F#4` | `V7 -> I` | `I` | Unresolved chordal 7th in A on V7 -> I: B3 -> C#4 (delta +2) |
 | 50 | `auto_06_Gb_minor_1` | `11.1.1` | **R7** | `S` | `F2 D4 B4 Ab5` | `ii7 -> vii°7` | `vii°7` | Unresolved chordal 7th in S on ii7 -> vii°7: F#5 -> Ab5 (delta +2) |
 
-*(Showing 50 of 212 non-gap V-level violations; full list in `theory_report.json`.)*
+*(Showing 50 of 201 non-gap V-level violations; full list in `theory_report.json`.)*
 
 ## 4. R13 Interior Silence Gaps
 
@@ -223,7 +223,7 @@
 
 ## 6. R14 Label & Vocabulary Findings
 
-- `R14m` label ≠ chord: **70** • `R14u` unidentified: **8** • `R14v` non-standard: **0** • `R14s` spelling only (not listed): 2
+- `R14m` label ≠ chord: **71** • `R14u` unidentified: **8** • `R14v` non-standard: **0** • `R14s` spelling only (not listed): 2
 
 | # | Class | Piece | Pos | Detail |
 | ---: | :--- | :--- | :--- | :--- |
@@ -299,19 +299,20 @@
 | 70 | `R14m` | `preset_voiles` | `15.1.1` | Bar 15 downbeat label mismatch: checker="V11/IV" vs engine="WT0(M3)" ([Bb1, D3, Ab3, C4, E4]) |
 | 71 | `R14m` | `preset_voiles` | `16.1.1` | Bar 16 downbeat label mismatch: checker="V4/2/V" vs engine="WT0(C-E)" ([Bb1, C3, E3, C4, E4]) |
 | 72 | `R14u` | `scenario_crossbar` | `13.1.1` | Unidentified pitch-class set [0, 3, 8, 10]: ?{0,3,8,10} ([Ab2, C3, Eb3, C4, Bb4]) |
-| 73 | `R14m` | `scenario_crossbar` | `4.1.1` | Bar 4 downbeat label mismatch: checker="V7" vs engine="VI" ([G2, F3, B3, D4]) |
-| 74 | `R14m` | `scenario_crossbar` | `10.1.1` | Bar 10 downbeat label mismatch: checker="ii7" vs engine="iiø7" ([D2, C3, F3, D4]) |
-| 75 | `R14m` | `scenario_crossbar` | `13.1.1` | Bar 13 downbeat label mismatch: checker="?{0,3,8,10}" vs engine="VI9" ([Ab2, C3, Eb3, C4, Bb4]) |
-| 76 | `R14u` | `scenario_partial` | `13.1.1` | Unidentified pitch-class set [0, 3, 8, 10]: ?{0,3,8,10} ([Ab2, C3, Eb3, C4, Bb4]) |
-| 77 | `R14m` | `scenario_partial` | `10.1.1` | Bar 10 downbeat label mismatch: checker="ii7" vs engine="iiø7" ([D2, F2, D3, C4]) |
-| 78 | `R14m` | `scenario_partial` | `13.1.1` | Bar 13 downbeat label mismatch: checker="?{0,3,8,10}" vs engine="VI9" ([Ab2, C3, Eb3, C4, Bb4]) |
+| 73 | `R14m` | `scenario_crossbar` | `3.1.1` | Bar 3 downbeat label mismatch: checker="ii°" vs engine="V7" ([D3, Ab3, F4, Ab4]) |
+| 74 | `R14m` | `scenario_crossbar` | `4.1.1` | Bar 4 downbeat label mismatch: checker="V7" vs engine="VI" ([G2, F3, B3, D4]) |
+| 75 | `R14m` | `scenario_crossbar` | `10.1.1` | Bar 10 downbeat label mismatch: checker="ii7" vs engine="iiø7" ([D2, C3, F3, D4]) |
+| 76 | `R14m` | `scenario_crossbar` | `13.1.1` | Bar 13 downbeat label mismatch: checker="?{0,3,8,10}" vs engine="VI9" ([Ab2, C3, Eb3, C4, Bb4]) |
+| 77 | `R14u` | `scenario_partial` | `13.1.1` | Unidentified pitch-class set [0, 3, 8, 10]: ?{0,3,8,10} ([Ab2, C3, Eb3, C4, Bb4]) |
+| 78 | `R14m` | `scenario_partial` | `10.1.1` | Bar 10 downbeat label mismatch: checker="ii7" vs engine="iiø7" ([D2, F2, D3, C4]) |
+| 79 | `R14m` | `scenario_partial` | `13.1.1` | Bar 13 downbeat label mismatch: checker="?{0,3,8,10}" vs engine="VI9" ([Ab2, C3, Eb3, C4, Bb4]) |
 
 ## 7. Engine Bugs & Conservatory Findings (Plain-Language Summary)
 
 1. **Unaudited Extension-Voice Parallels (`R1` = `39` total; `0` in `COMPOSE_AUTO`, `39` in planing/romantic presets):** The voicing solver sorts first, then audits parallels on `notes[0..3]` only — extension voices 5/6 are never checked, and the fallback extension placement can land inside the SATB span so voice indices shift after sorting (e.g. `auto_04_E_minor_2` `[T, V5]: C4/G5 -> B3/F#5`, `auto_08_Ab_major_2` `[A, S]: Bb4/F5 -> C5/G5`). The repo test helper also checks only 4 voices, and `parallelClean` is reported but not enforced.
-2. **Unlabeled Altered/Cluster Pitch Sets & Displaced 7ths (`R14m` = `70`, `R14u` = `8`):** High dissonance modulation injects chromatic alteration/extension tones into non-dominant chords without updating the Roman numeral — producing split-3rd clusters like `[C3, Eb3, E3, E4]` labeled plain `"I"` (`auto_00_C_major_3` Bar 5) and `[F3, G3, A3, F4]` (no 5th) labeled `"IV"` (Bar 6), or dropping the chordal 7th `F` for `A` on `[G3, A3, D4, B4]` while still labeling the bar `"V7"` (`auto_00_C_major_1` Bar 3).
-3. **Doubled Chordal 7ths (`R11:V` = `3`) & Non-Dominant 7th / `vii°` Resolution Leaks (`R7` = `97`, `R6` = `4`, `R9` = `0` in `AUTO`):** Non-dominant 7ths (`IVmaj7`, `iv7`, `Imaj7`) occasionally omit the 5th and double the 7th (`[Bb2, D4, A4, A5]` in `auto_05_F_major_1`), and do not enforce downward-step 7th resolution (`R7`). On `vii° -> V` (`auto_01_Db_minor_1` Bar 15), Soprano leaps an augmented 2nd `A5 -> C6` (`R9`) because the aug-2nd guard only checked `V7` exits, and Bass `^7` on `vii°7 -> I7` drops an octave `B2 -> C2` instead of `+1` (`R6`).
-4. **Unchecked Counterpoint Rules in Voicing Solver (`R2` = `0`, `R3` = `22`, `R4` = `36`, `R5` = `0`):** The solver has no cost terms for adjacent-voice overlap (`R4`), contrary 5ths/8ves (`R2`, e.g. `G2/D4 -> C2/G4`), outer-voice hidden 5ths/8ves (`R3`), or upper-voice `<= 12 st` chorale spacing (`R5`, triggered when default `spread = 0.60` targets wide ~22-semitone piano voicings).
+2. **Unlabeled Altered/Cluster Pitch Sets & Displaced 7ths (`R14m` = `71`, `R14u` = `8`):** High dissonance modulation injects chromatic alteration/extension tones into non-dominant chords without updating the Roman numeral — producing split-3rd clusters like `[C3, Eb3, E3, E4]` labeled plain `"I"` (`auto_00_C_major_3` Bar 5) and `[F3, G3, A3, F4]` (no 5th) labeled `"IV"` (Bar 6), or dropping the chordal 7th `F` for `A` on `[G3, A3, D4, B4]` while still labeling the bar `"V7"` (`auto_00_C_major_1` Bar 3).
+3. **Doubled Chordal 7ths (`R11:V` = `3`) & Non-Dominant 7th / `vii°` Resolution Leaks (`R7` = `94`, `R6` = `2`, `R9` = `0` in `AUTO`):** Non-dominant 7ths (`IVmaj7`, `iv7`, `Imaj7`) occasionally omit the 5th and double the 7th (`[Bb2, D4, A4, A5]` in `auto_05_F_major_1`), and do not enforce downward-step 7th resolution (`R7`). On `vii° -> V` (`auto_01_Db_minor_1` Bar 15), Soprano leaps an augmented 2nd `A5 -> C6` (`R9`) because the aug-2nd guard only checked `V7` exits, and Bass `^7` on `vii°7 -> I7` drops an octave `B2 -> C2` instead of `+1` (`R6`).
+4. **Unchecked Counterpoint Rules in Voicing Solver (`R2` = `0`, `R3` = `20`, `R4` = `36`, `R5` = `0`):** The solver has no cost terms for adjacent-voice overlap (`R4`), contrary 5ths/8ves (`R2`, e.g. `G2/D4 -> C2/G4`), outer-voice hidden 5ths/8ves (`R3`), or upper-voice `<= 12 st` chorale spacing (`R5`, triggered when default `spread = 0.60` targets wide ~22-semitone piano voicings).
 5. **Roman Numeral Spelling & `vii°79` Vocabulary (`R14s` = `2`, `R14v` = `0`):** Engine labels major-7th chords as `I7`/`IV7` instead of `Imaj7`/`IVmaj7`, minor half-diminished `iiø7` as `ii°7`, ninth chords as `V79`/`I79` instead of `V9`/`Imaj9`, and generates non-standard `vii°79` (`vii°7`/`viiø7` + added 9th).
 6. **Mid-Bar Pre-Chord Silence Gap (`R13`) & Tonic Camping (`R12`):** In `scenario_crossbar`, placing `V7` at `3.4` marks Bar 3 as written so `COMPOSE_AUTO` leaves `3.1–3.3` completely silent (`[27, 44)` = `17` sixteenths after Bar 2's `11/16` gate). Across `72` `AUTO` runs, tonic appears on `39.8%` of downbeats (up to `62.5%`, `5/8` bars) with `35` consecutive identical downbeats.
 7. **SMF Track 2–5 SATB Stem Desync (`INFO:export-mismatch` = `0`):** Tracks 2–5 write one bar-aligned chord from `voicingMidi` and ignore sub-bar/cross-bar `noteEvents`, playing `V7` on `3.1` (while Track 1 is silent until `3.4`) and `i` on `4.1` (while Track 1 is still sustaining `V7` until `4.2`).
