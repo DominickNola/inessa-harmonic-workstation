@@ -48,6 +48,7 @@ export class UnifiedScheduler {
   private readonly satbScratch = createSatbScratchBlock();
   private readonly arpScratch: ArpStepOut = { stepIdx: 0, midi: -1, voiceIdx: -1, velocity: 0, gateMul: 1, normY: 0 };
   private readonly melodyScratch = createMelodyStepOut();
+  private readonly melodySubVoiceBuf = new Uint8Array(6);
 
   // Zero-alloc Audio-Crystal Playhead Ring (read at 60 FPS by Corridor3D & PianoRoll16 playhead overlay!)
   private readonly anchorBarSub = new Int32Array(ANCHOR_RING_SIZE);
@@ -662,44 +663,83 @@ export class UnifiedScheduler {
               }
             }
           }
-        } else if (voicingCount > 0) {
-          const scaleMask =
-            slot.codesU8[CodeU8.SCALE_MASK_LO] | (slot.codesU8[CodeU8.SCALE_MASK_HI] << 8);
-          const packedMel = slot.codesU8[CodeU8.MELODY_MOTION];
-          const melMotionCode = packedMel & 0x0f;
-          const melArcCode = (packedMel >>> 4) & 0x03;
-          const melArcBars = melArcCode === 3 ? 1 : melArcCode === 2 ? 16 : melArcCode === 1 ? 8 : 4;
-          const prevCount = slot.barCounts[prevBarIdx];
-          const nextCount = slot.barCounts[nextBarIdx];
-          const mel = evaluateMelodySubdivZeroAlloc(
-            barIdx,
-            subdivInBar,
-            voicingView,
-            voicingCount,
-            prevCount > 0 ? slot.barViews[prevBarIdx] : null,
-            prevCount,
-            nextCount > 0 ? slot.barViews[nextBarIdx] : null,
-            nextCount,
-            slot.codesU8[CodeU8.MELODY_COMPOSER],
-            melMotionCode,
-            melArcBars,
-            slot.codesU8[CodeU8.CHORDS_GLYPH],
-            scaleMask,
-            barDurRatio,
-            slot.paramsF32[ParamF32.DISSONANCE_EFF],
-            dynCode,
-            this.melodyScratch
-          );
+        } else if (voicingCount > 0 || (slot.barHasNoteEvents[barIdx] === 1 && slot.importedGrid)) {
+          let activeMelVoicing: ArrayLike<number> = voicingView;
+          let activeMelCount = voicingCount;
+          if (slot.barHasNoteEvents[barIdx] === 1 && slot.importedGrid) {
+            const barBase = barIdx * 16;
+            for (let s = subdivInBar; s >= 0; s--) {
+              const evs = slot.importedGrid[barBase + s];
+              if (evs && evs.length > 0) {
+                let c = 0;
+                for (let k = 0; k < evs.length && c < 6; k++) {
+                  const m = evs[k].midi & 0x7f;
+                  let dup = false;
+                  for (let j = 0; j < c; j++) {
+                    if (this.melodySubVoiceBuf[j] === m) {
+                      dup = true;
+                      break;
+                    }
+                  }
+                  if (!dup) this.melodySubVoiceBuf[c++] = m;
+                }
+                for (let i = 1; i < c; i++) {
+                  const key = this.melodySubVoiceBuf[i];
+                  let j = i - 1;
+                  while (j >= 0 && this.melodySubVoiceBuf[j] > key) {
+                    this.melodySubVoiceBuf[j + 1] = this.melodySubVoiceBuf[j];
+                    j--;
+                  }
+                  this.melodySubVoiceBuf[j + 1] = key;
+                }
+                if (c > 0) {
+                  activeMelVoicing = this.melodySubVoiceBuf;
+                  activeMelCount = c;
+                }
+                break;
+              }
+            }
+          }
+          if (activeMelCount > 0) {
+            const scaleMask =
+              slot.codesU8[CodeU8.SCALE_MASK_LO] | (slot.codesU8[CodeU8.SCALE_MASK_HI] << 8);
+            const packedMel = slot.codesU8[CodeU8.MELODY_MOTION];
+            const melMotionCode = packedMel & 0x0f;
+            const melArcCode = (packedMel >>> 4) & 0x03;
+            const melArcBars = melArcCode === 3 ? 1 : melArcCode === 2 ? 16 : melArcCode === 1 ? 8 : 4;
+            const prevCount = slot.barCounts[prevBarIdx];
+            const nextCount = slot.barCounts[nextBarIdx];
+            const mel = evaluateMelodySubdivZeroAlloc(
+              barIdx,
+              subdivInBar,
+              activeMelVoicing,
+              activeMelCount,
+              prevCount > 0 ? slot.barViews[prevBarIdx] : null,
+              prevCount,
+              nextCount > 0 ? slot.barViews[nextBarIdx] : null,
+              nextCount,
+              slot.codesU8[CodeU8.MELODY_COMPOSER],
+              melMotionCode,
+              melArcBars,
+              slot.codesU8[CodeU8.CHORDS_GLYPH],
+              scaleMask,
+              barDurRatio,
+              slot.paramsF32[ParamF32.DISSONANCE_EFF],
+              dynCode,
+              this.melodyScratch,
+              slot.codesU8[CodeU8.KEY_INFO]
+            );
 
-          if (mel.midi >= 0) {
-            const melDurSec = Math.max(0.08, mel.durSixteenths * sixteenthSec);
-            // Slight 2ms lyrical humanization ahead of chord block so lead sings clearly
-            const melAudioT = eventAudioTime + 0.002;
-            const melMidiT = eventMidiTimeMs + 2;
-            pianoSynth.scheduleNote(mel.midi, melAudioT, melDurSec, mel.velocity);
-            webMidiBus.scheduleMelodyNote(mel.midi, melMidiT, melDurSec * 1000, mel.velocity);
-            tickHasMelody = true;
-            tickMelMidi = mel.midi;
+            if (mel.midi >= 0) {
+              const melDurSec = Math.max(0.08, mel.durSixteenths * sixteenthSec);
+              // Slight 2ms lyrical humanization ahead of chord block so lead sings clearly
+              const melAudioT = eventAudioTime + 0.002;
+              const melMidiT = eventMidiTimeMs + 2;
+              pianoSynth.scheduleNote(mel.midi, melAudioT, melDurSec, mel.velocity);
+              webMidiBus.scheduleMelodyNote(mel.midi, melMidiT, melDurSec * 1000, mel.velocity);
+              tickHasMelody = true;
+              tickMelMidi = mel.midi;
+            }
           }
         }
       }

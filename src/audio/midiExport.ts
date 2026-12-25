@@ -167,6 +167,7 @@ export function buildStandardMidiFile(snapshot: InessaSnapshot): Uint8Array {
               barDurRatio: cur.duration ?? snapshot.modMatrix.duration.effective,
               dissonanceEff: cur.dissonance ?? snapshot.modMatrix.dissonance.effective,
               dynamic: cur.dynamic ?? snapshot.voiceLeading.dynamic,
+              noteEvents: cur.noteEvents,
             });
       for (let i = 0; i < melNotes.length; i++) {
         const mn = melNotes[i];

@@ -212,6 +212,7 @@ function getEffectiveBarMelody(
     barDurRatio: curSlot.duration ?? globalDur,
     dissonanceEff: curSlot.dissonance ?? snapshot.modMatrix.dissonance.effective,
     dynamic: curSlot.dynamic ?? snapshot.voiceLeading.dynamic,
+    noteEvents: curSlot.noteEvents,
   });
 
   return {

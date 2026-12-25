@@ -5,6 +5,7 @@ import {
   encodeDynamicLevel,
   encodeMelodyArc,
   encodeMelodyMotion,
+  packKeyInfoCode,
 } from './melodyEngine';
 import {
   encodeAltoPattern,
@@ -61,6 +62,7 @@ export const enum CodeU8 {
   SCALE_MASK_HI = 15,  // high 4 bits of 12-bit key scale bitmask
   MELODY_COMPOSER = 16, // Independent Melody composer DNA (0..15)
   NUDGE_BEND = 17,     // 0=retard (-1), 1=neutral (0), 2=advance (+1)
+  KEY_INFO = 18,       // bits 0-3: tonicPc (0..11), bit 4: isMajor, bit 5: isNaturalMinor
 }
 
 export interface BinaryScheduleSlot {
@@ -319,6 +321,11 @@ export class AtomicDoubleBufferSchedule {
     dst.codesU8[CodeU8.SCALE_MASK_HI] = (scaleMask >>> 8) & 0x0f;
     dst.codesU8[CodeU8.MELODY_COMPOSER] = composerToCode(snap.melody.composer);
     dst.codesU8[CodeU8.NUDGE_BEND] = snap.transport.nudgeBend + 1;
+    dst.codesU8[CodeU8.KEY_INFO] = packKeyInfoCode(
+      snap.key.tonicPc,
+      snap.key.mode === 'major',
+      snap.key.minorVariant === 'natural'
+    );
 
     dst.version = snap.version;
 

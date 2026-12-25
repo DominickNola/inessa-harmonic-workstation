@@ -8,7 +8,19 @@ import {
   getPrimaryNextEdges,
   NOTE_NAMES,
 } from '../src/engine/harmonyLut';
-import { projectMelodyBarEvents } from '../src/engine/melodyEngine';
+import { COMPOSER_ORDER } from '../src/engine/arpEngine';
+import {
+  buildKeyScaleMask,
+  computeMelodySwellNorm,
+  createMelodyStepOut,
+  encodeDynamicLevel,
+  encodeMelodyMotion,
+  evaluateMelodySubdivZeroAlloc,
+  MELODY_MOTION_ORDER,
+  MelodyRoleCode,
+  packKeyInfoCode,
+  projectMelodyBarEvents,
+} from '../src/engine/melodyEngine';
 import { REPERTOIRE_ORDER } from '../src/engine/repertoirePresets';
 import {
   createSatbScratchBlock,
@@ -824,6 +836,284 @@ const CASES: SuiteCase[] = [
       return `Sealed immutability, empty-slot carry-over, back-step recall & L1 barDurations/barDynamics parity verified`;
     },
   },
+
+  // --------------------------------------------------------------------------
+  // DEDICATED MELODY ENGINE CRAFT, FORM & ARCS SUITES (tag: melody)
+  // --------------------------------------------------------------------------
+  {
+    id: 'melody-craft',
+    tags: ['melody', 'college', 'producer', 'voice-leading', '16-bar'],
+    title: 'Melody Craft: 0 Ghost Suspensions, Melodic Minor Smoothness, 0 Overlaps, Sub-Bar Tracking & 16 Composers × 5 Motions',
+    run: () => {
+      const snap = createInitialSnapshot();
+      const bars = snap.chords.bars;
+      let totalNotesChecked = 0;
+      let verifiedSuspensions = 0;
+      let flourishRunsChecked = 0;
+
+      // 1. Audit ALL 16 composers × 5 motion modes across key C minor (dissonance 0.35 < 0.72 -> smooth Melodic Minor!)
+      for (let ci = 0; ci < COMPOSER_ORDER.length; ci++) {
+        const composer = COMPOSER_ORDER[ci];
+        for (let mi = 0; mi < MELODY_MOTION_ORDER.length; mi++) {
+          const motion = MELODY_MOTION_ORDER[mi];
+          // Sample 8 bars per composer×motion (full 16 for first 4 composers) to stay blazingly fast (<25ms)
+          const barLimit = ci < 4 ? 16 : 8;
+          for (let b = 0; b < barLimit; b++) {
+            const cur = bars[b];
+            const prev = bars[(b + 15) % 16];
+            const next = bars[(b + 1) % 16];
+            const evs = projectMelodyBarEvents({
+              barIdx: b,
+              curVoicing: cur.voicingMidi,
+              prevVoicing: prev.voicingMidi,
+              nextVoicing: next.voicingMidi,
+              composer,
+              motion,
+              arcBars: 8,
+              glyphId: snap.chords.glyphId,
+              tonicPc: 0,
+              mode: 'minor',
+              minorVariant: 'harmonic',
+              barDurRatio: 0.9,
+              dissonanceEff: 0.35,
+              dynamic: 'mf',
+            });
+
+            const curPcs = new Set(cur.voicingMidi.map((m) => m % 12));
+            for (let i = 0; i < evs.length; i++) {
+              const e = evs[i];
+              totalNotesChecked++;
+              assert(e.midi >= 55 && e.midi <= 93, `${composer}/${motion} Bar ${b + 1}: out-of-range MIDI ${e.midi}`);
+              assert(e.velocity >= 18 && e.velocity <= 127, `${composer}/${motion} Bar ${b + 1}: invalid vel ${e.velocity}`);
+
+              // Onset-safe clipping: ZERO self-overlapping notes (critical for monophonic synths like Sylenth!)
+              if (i + 1 < evs.length) {
+                const gap = evs[i + 1].startSubdiv - e.startSubdiv;
+                assert(
+                  e.durSixteenths <= gap + 0.001,
+                  `${composer}/${motion} Bar ${b + 1} sub ${e.startSubdiv}: overlap dur=${e.durSixteenths.toFixed(2)} > gap=${gap}`
+                );
+              }
+
+              // Suspension audit: every Beat 1 SUSPENSION must be a true non-chord tone resolving down onto a chord tone!
+              if (e.roleCode === MelodyRoleCode.SUSPENSION) {
+                verifiedSuspensions++;
+                assert(!curPcs.has(e.midi % 12), `${composer} Bar ${b + 1}: SUSPENSION ${e.midi} was already a chord tone!`);
+                if (i + 1 < evs.length && evs[i + 1].startSubdiv <= 6) {
+                  const res = evs[i + 1];
+                  const drop = e.midi - res.midi;
+                  assert(
+                    drop >= 1 && drop <= 2 && curPcs.has(res.midi % 12),
+                    `${composer} Bar ${b + 1}: SUSPENSION ${e.midi} failed stepwise chord-tone resolution -> ${res.midi}`
+                  );
+                }
+              }
+
+              // Melodic Minor ornament smoothness: no broken mid-ornament jumps (>4st) and 0 augmented-2nd (b6 <-> #7) gaps!
+              if (
+                i > 0 &&
+                e.roleCode === MelodyRoleCode.FLOURISH &&
+                evs[i - 1].roleCode === MelodyRoleCode.FLOURISH &&
+                e.startSubdiv === evs[i - 1].startSubdiv + 1
+              ) {
+                const prevM = evs[i - 1].midi;
+                const stepSize = Math.abs(e.midi - prevM);
+                const pcA = prevM % 12;
+                const pcB = e.midi % 12;
+                const isAug2nd = stepSize === 3 && ((pcA === 8 && pcB === 11) || (pcA === 11 && pcB === 8));
+                flourishRunsChecked++;
+                assert(
+                  stepSize <= 4 && !isAug2nd,
+                  `${composer}/${motion} Bar ${b + 1} sub ${e.startSubdiv}: broken flourish or aug-2nd (${prevM}->${e.midi})`
+                );
+              }
+            }
+          }
+        }
+      }
+
+      // 2. Sub-Bar Multi-Chord Tracking: Beat 1 = C minor (C-Eb-G), Beat 3 = G7 (G-B-D-F)
+      const subBarEvents = [
+        { midi: 48, startSubdiv: 0, subFrac: 0, durSixteenths: 7.9, velocity: 90 },
+        { midi: 55, startSubdiv: 0, subFrac: 0, durSixteenths: 7.9, velocity: 90 },
+        { midi: 60, startSubdiv: 0, subFrac: 0, durSixteenths: 7.9, velocity: 90 },
+        { midi: 63, startSubdiv: 0, subFrac: 0, durSixteenths: 7.9, velocity: 90 },
+        { midi: 43, startSubdiv: 8, subFrac: 0, durSixteenths: 7.9, velocity: 92 },
+        { midi: 53, startSubdiv: 8, subFrac: 0, durSixteenths: 7.9, velocity: 92 },
+        { midi: 59, startSubdiv: 8, subFrac: 0, durSixteenths: 7.9, velocity: 92 },
+        { midi: 62, startSubdiv: 8, subFrac: 0, durSixteenths: 7.9, velocity: 92 },
+      ];
+      const subMel = projectMelodyBarEvents({
+        barIdx: 0,
+        curVoicing: [48, 55, 60, 63],
+        prevVoicing: null,
+        nextVoicing: [48, 55, 60, 63],
+        composer: 'CONTOUR',
+        motion: 'ARCH',
+        arcBars: 4,
+        glyphId: 1,
+        tonicPc: 0,
+        mode: 'minor',
+        minorVariant: 'harmonic',
+        barDurRatio: 0.5,
+        dissonanceEff: 0.3,
+        dynamic: 'mf',
+        noteEvents: subBarEvents,
+      });
+      const beat1Note = subMel.find((n) => n.startSubdiv === 0);
+      const beat3Note = subMel.find((n) => n.startSubdiv === 8);
+      assert(beat1Note !== undefined && beat3Note !== undefined, 'Sub-bar melody missing Beat 1 or Beat 3 anchor');
+      assert([0, 3, 7].includes(beat1Note!.midi % 12), `Sub-bar Beat 1 melody ${beat1Note!.midi} not in C minor`);
+      assert([7, 11, 2, 5].includes(beat3Note!.midi % 12), `Sub-bar Beat 3 melody ${beat3Note!.midi} did not track G7 chord!`);
+
+      // 3. L1 CodeU8.KEY_INFO parity & O(1) melody speed budget
+      inessaStore.dispatch({ type: 'SET_KEY', tonicPc: 9, mode: 'minor' });
+      const slot = atomicSchedule.acquireReadSlot();
+      assert(
+        slot.codesU8[CodeU8.KEY_INFO] === packKeyInfoCode(9, false, false),
+        `L1 KEY_INFO byte mismatch: got ${slot.codesU8[CodeU8.KEY_INFO]}`
+      );
+      const scratch = createMelodyStepOut();
+      const mask = buildKeyScaleMask(9, false, false);
+      const ki = packKeyInfoCode(9, false, false);
+      const t0 = performance.now();
+      for (let i = 0; i < 1000; i++) {
+        evaluateMelodySubdivZeroAlloc(
+          i & 15, i & 15, bars[0].voicingMidi, 4, bars[15].voicingMidi, 4, bars[1].voicingMidi, 4,
+          i & 15, encodeMelodyMotion('ARCH'), 8, 1, mask, 0.85, 0.35, encodeDynamicLevel('mf'), scratch, ki
+        );
+      }
+      const melMs = performance.now() - t0;
+      assert(melMs < 50, `Melody O(1) budget exceeded: 1000 evals took ${melMs.toFixed(1)}ms`);
+
+      return `${totalNotesChecked} notes across 16×5 composer/motions, 0 overlaps, ${verifiedSuspensions} verified sus, ${flourishRunsChecked} smooth minor 16ths, sub-bar OK, ${((melMs * 1000) / 1000).toFixed(1)}µs/op`;
+    },
+  },
+  {
+    id: 'melody-form-and-arcs',
+    tags: ['melody', 'high-school', 'college', 'producer', '8-bar', '16-bar', 'cadences'],
+    title: 'Melody Form & Arcs: 4B/8B/16B Swell Peak, 1B pp–ff Fidelity, HC (^2/^5) vs PAC (^1), Motif Unity & Copy-on-Edit',
+    run: () => {
+      // 1. Verify 4B / 8B / 16B asymmetric swell peaks near ~72% and tapers on cadence release
+      for (const arc of [4, 8, 16] as const) {
+        const startSwell = computeMelodySwellNorm(0, 0, arc);
+        const peakBar = Math.floor(arc * 0.72);
+        const peakSub = Math.round((arc * 0.72 - peakBar) * 16) & 15;
+        const peakSwell = computeMelodySwellNorm(peakBar, peakSub, arc);
+        const endSwell = computeMelodySwellNorm(arc - 1, 14, arc);
+        assert(startSwell < 0.15, `${arc}B swell start too high: ${startSwell}`);
+        assert(peakSwell > 0.92, `${arc}B swell peak too low: ${peakSwell}`);
+        assert(endSwell < 0.25, `${arc}B swell cadence release did not taper: ${endSwell}`);
+      }
+
+      // 2. Build an 8-Bar A Minor Period (Bars 1-4 Antecedent HC on V7, Bars 5-8 Consequent PAC on i)
+      let snap = runSeq([
+        { type: 'COMPOSE_FRESH' },
+        { type: 'SET_KEY', tonicPc: 9, mode: 'minor' },
+        { type: 'SET_MOD_BASE', dest: 'duration', value: 1.0 },
+        { type: 'TOGGLE_MELODY_ACTIVE' },
+        { type: 'SET_MELODY_COMPOSER', composer: 'MOZART' },
+      ]);
+      const periodDegs = [0, 3, 1, 4, 0, 3, 4, 0]; // i iv ii° V7 | i iv V7 i
+      snap = composeAnchoredProgression(
+        snap,
+        periodDegs.map((d) => ({ degreeIdx: d, sculptDuration: 1.0 }))
+      );
+
+      // Verify HC (Bar 4, V7) lands on open ^2 (B=11) or ^5 (E=4), NOT Tonic A=9!
+      const bar4Mel = projectMelodyBarEvents({
+        barIdx: 3,
+        curVoicing: snap.chords.bars[3].voicingMidi,
+        prevVoicing: snap.chords.bars[2].voicingMidi,
+        nextVoicing: snap.chords.bars[4].voicingMidi,
+        composer: 'MOZART',
+        motion: 'ARCH',
+        arcBars: 8,
+        glyphId: 1,
+        tonicPc: 9,
+        mode: 'minor',
+        minorVariant: 'harmonic',
+        barDurRatio: 1.0,
+        dissonanceEff: 0.3,
+        dynamic: 'mf',
+      });
+      const hcDownbeat = bar4Mel.find((n) => n.startSubdiv === 0);
+      assert(hcDownbeat !== undefined, 'Bar 4 HC melody downbeat missing');
+      assert(
+        hcDownbeat!.midi % 12 === 11 || hcDownbeat!.midi % 12 === 4,
+        `Bar 4 HC expected open ^2 (B) or ^5 (E), got MIDI ${hcDownbeat!.midi} (pc ${hcDownbeat!.midi % 12})`
+      );
+
+      // Verify PAC (Bar 8, i) resolves squarely onto Tonic ^1 (A=9)!
+      const bar8Mel = projectMelodyBarEvents({
+        barIdx: 7,
+        curVoicing: snap.chords.bars[7].voicingMidi,
+        prevVoicing: snap.chords.bars[6].voicingMidi,
+        nextVoicing: snap.chords.bars[0].voicingMidi,
+        composer: 'MOZART',
+        motion: 'ARCH',
+        arcBars: 8,
+        glyphId: 1,
+        tonicPc: 9,
+        mode: 'minor',
+        minorVariant: 'harmonic',
+        barDurRatio: 1.0,
+        dissonanceEff: 0.3,
+        dynamic: 'mf',
+      });
+      const pacDownbeat = bar8Mel.find((n) => n.startSubdiv === 0);
+      assert(pacDownbeat !== undefined, 'Bar 8 PAC melody downbeat missing');
+      assert(
+        pacDownbeat!.midi % 12 === 9,
+        `Bar 8 PAC expected Tonic ^1 (A=9), got MIDI ${pacDownbeat!.midi} (pc ${pacDownbeat!.midi % 12})`
+      );
+
+      // Verify Motivic Unity: Bar 1 & Bar 5 share opening rhythm cell structure (A -> A')
+      const bar1Mel = projectMelodyBarEvents({
+        barIdx: 0, curVoicing: snap.chords.bars[0].voicingMidi, prevVoicing: null, nextVoicing: snap.chords.bars[1].voicingMidi,
+        composer: 'MOZART', motion: 'ARCH', arcBars: 8, glyphId: 1, tonicPc: 9, mode: 'minor', minorVariant: 'harmonic',
+        barDurRatio: 1.0, dissonanceEff: 0.3, dynamic: 'mf',
+      });
+      const bar5Mel = projectMelodyBarEvents({
+        barIdx: 4, curVoicing: snap.chords.bars[4].voicingMidi, prevVoicing: snap.chords.bars[3].voicingMidi, nextVoicing: snap.chords.bars[5].voicingMidi,
+        composer: 'MOZART', motion: 'ARCH', arcBars: 8, glyphId: 1, tonicPc: 9, mode: 'minor', minorVariant: 'harmonic',
+        barDurRatio: 1.0, dissonanceEff: 0.3, dynamic: 'mf',
+      });
+      assert(
+        bar1Mel.map((n) => n.startSubdiv).join(',') === bar5Mel.map((n) => n.startSubdiv).join(','),
+        `Motivic unity broken: Bar 1 rhythm [${bar1Mel.map((n) => n.startSubdiv)}] != Bar 5 [${bar5Mel.map((n) => n.startSubdiv)}]`
+      );
+
+      // 3. Verify 1B Manual pp -> ff monotonic velocity fidelity
+      const dynLevels: readonly DynamicLevel[] = ['pp', 'p', 'mp', 'mf', 'f', 'ff'];
+      const dynVels = dynLevels.map((dyn) => {
+        const evs = projectMelodyBarEvents({
+          barIdx: 0, curVoicing: snap.chords.bars[0].voicingMidi, prevVoicing: null, nextVoicing: snap.chords.bars[1].voicingMidi,
+          composer: 'CHOPIN', motion: 'ARCH', arcBars: 1, glyphId: 1, tonicPc: 9, mode: 'minor', minorVariant: 'harmonic',
+          barDurRatio: 1.0, dissonanceEff: 0.3, dynamic: dyn,
+        });
+        return evs[0].velocity;
+      });
+      for (let i = 1; i < dynVels.length; i++) {
+        assert(dynVels[i] > dynVels[i - 1], `1B dynamic velocity not strictly rising: ${dynVels.join(' < ')}`);
+      }
+
+      // 4. Verify Copy-on-Edit Custom Melody Preservation across composer/motion switches
+      const customNote = Object.freeze({ midi: 81, startSubdiv: 2, subFrac: 0, durSixteenths: 6, velocity: 110 });
+      snap = reduceSnapshot(snap, {
+        type: 'BATCH_EDIT_NOTES',
+        edits: [{ barIdx: 1, melodyEvents: [customNote] }],
+      });
+      snap = reduceSnapshot(snap, { type: 'SET_MELODY_COMPOSER', composer: 'DEBUSSY' });
+      snap = reduceSnapshot(snap, { type: 'SET_MELODY_MOTION', motion: 'WEAVE' });
+      assert(
+        snap.chords.bars[1].melodyEvents?.length === 1 && snap.chords.bars[1].melodyEvents[0].midi === 81,
+        'Copy-on-Edit custom melody on Bar 2 was overwritten by composer/motion switch!'
+      );
+
+      return `4B/8B/16B arcs OK, 1B pp–ff (${dynVels.join('→')}), HC ^2/^5 & PAC ^1 verified, A→A' motif & Copy-on-Edit intact`;
+    },
+  },
 ];
 
 // ============================================================================
@@ -839,7 +1129,7 @@ const activeCases =
 if (activeCases.length === 0) {
   console.error(`No matching test suites for: ${requested.join(', ')}`);
   console.error(
-    'Available tags: all, high-school, college, producer, 4-bar, 8-bar, 16-bar, action-order, durations, persistence, cadences, voice-leading'
+    'Available tags: all, high-school, college, producer, 4-bar, 8-bar, 16-bar, action-order, durations, persistence, melody, cadences, voice-leading'
   );
   process.exit(1);
 }

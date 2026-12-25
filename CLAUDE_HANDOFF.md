@@ -23,34 +23,36 @@
 | **`feb19fd`** | **Vertical Melody Tunnel & Living Dissonance Dome:** Vertical UP/DOWN pitch altitude, arched cathedral vault ribs whose overhead Dissonance Dome constricts on crimson tension and exhales open on emerald resolution, plus 60-FPS unmoored `C3: FREE DRONE`. |
 | **`5ee0d6a`** | Wave C (`ROLL \| SPLIT ◫/⊟ \| MEL \| ARP` + full DAW Piano Roll + Copy-on-Edit `MEL`), 1/16th Step-Arm & Bracketed `✦ CAP`, and Wave A (`cdjIntercept.ts` + `±20ms` OLED Phase Correlator). Ableton MIDI out verified live! |
 
-### Latest Pushed Upgrades (Built, Verified 11/11 PASS)
+### Latest Upgrades (Verified 13/13 PASS — Built & Bundled!)
 - **All-6-Pair `O(1)` Zero-Allocation SATB Counterpoint Solver (`src/engine/voiceLeading.ts`):**
-  - Caught by our new independent Western Harmony Auditor! Previously `solveVoicingNumericO1` only checked outer Bass–Soprano parallels (`B-S`) and assigned Tenor/Alto greedily.
-  - Upgraded to a bounded `O(1)` (~64 scalar evals, zero heap allocations, **`20.6 µs/op`**) all-6-pair SATB solver (`B-T`, `B-A`, `B-S`, `T-A`, `T-S`, `A-S`) that eliminates inner & outer parallel 5ths/8ves, forbids doubled leading tones (`^7`), enforces choral upper-voice spacing (`≤ 12st`), and reports an honest all-6-pair `parallelClean` audit!
-- **Unified "Playhead = Live Edit Anchor" + Exact `DUR` Smart-Step + Sub-Bar IRT Sculpting (`src/engine/stateMachine.ts`, `src/types/state.ts`, `src/ui/controls/ModeButtons.tsx`):**
-  - Eliminated the hidden cursor auto-jump in `TRIGGER_PAD` — dropping a chord now stays anchored on that chord so `MOTION` (+ 1-tap direction flip), `SPREAD`, `DISSONANCE`, `DURATION`, `pp–ff`, and `INV/EXT` reshape it in real time (`IRT`) on every bar 1–16 (fixing the iPad bug!).
-  - Added **`DUR`** (`stepGrid = 0`, default) smart-step mode on `[ ◀ ] [ DUR ] [ ▶ ]` so tapping `▶` jumps by the **exact** duration of the chord you just sculpted (`1/16→1`, `1/8→2`, `3/16→3`, `1/4→4`, `3/8→6`, `1/2→8`, **`3/4→12 (Beat 4!)`**, `1/1→16 next bar`).
-  - Enabled live IRT sculpting of **sub-bar `noteEvents` chords** in `rebuildSingleBar` + added a **Downstream Western Harmony Guard** re-auditing `Bar N → Bar N+1` whenever Bar `N` is re-voiced in `AUTO` mode!
-  - **Parameter Persistence & Zero-Drift Recall Fix (`rebuildSingleBar` & `TRIGGER_PAD`):** Caught by `param-persistence`! Persisting knob `.base` values onto `BarSlot` (while keeping glyph-modulated `disTarget` separate) eliminated cumulative glyph double-modulation drift when stepping back (`◀`) to a previously written bar.
-- **Callable 3-Persona 4 / 8 / 16-Bar Western Harmony, Durations & Persistence Suite (`tests/harmonySuite.ts`, `scripts/runHarmonyTests.mjs`, `npm run test:harmony`):**
-  - Callable as a whole (`npm run test:harmony`) or by tag: `high-school`, `college`, `producer`, `4-bar`, `8-bar`, `16-bar`, `action-order`, `cadences`, `voice-leading`, `durations`, `persistence`.
+  - Bounded `O(1)` (~64 scalar evals, zero heap allocations, **`~17–23 µs/op`**) all-6-pair SATB solver (`B-T`, `B-A`, `B-S`, `T-A`, `T-S`, `A-S`) with 0 parallels, no doubled leading tones (`^7`), choral spacing (`≤ 12st`), and upper 9th/11th extensions placed above `bestSop` so SATB slots never shift.
+- **Unified "Playhead = Live Edit Anchor" + Exact `DUR` Smart-Step + Zero-Drift Recall (`src/engine/stateMachine.ts`, `src/ui/controls/ModeButtons.tsx`):**
+  - Dropping a chord stays anchored for live `IRT` sculpting across Bars 1–16 (including sub-bar `noteEvents` chords), with exact `DUR` jumps (`1/16 → 1/1`, incl. `3/4 → Beat 4`), Downstream Western Harmony Guard, zero-drift `.base` knob recall, and true clean-slate `COMPOSE_FRESH`.
+- **Hardware Audio-Crystal 60-FPS Clock & iPad WebKit Optimization (`src/audio/scheduler.ts`, `src/audio/pianoSynth.ts`, `src/ui/viewports/Corridor3D.tsx`, `src/ui/viewports/PianoRoll16.tsx`, `src/ui/TransportStrip.tsx`):**
+  - `getLivePlayheadBarPos()` drives `Corridor3D`, `PianoRoll16`'s 60-FPS overlay canvas, and `TransportStrip` LCD directly from `AudioContext.currentTime`; eliminated `pianoSynth.prime()` per-note React re-render storm, `rAF` `getBoundingClientRect()` layout reflows, 24-pad CSS `filter:` passes, and CPU `ctx.shadowBlur`.
+- **Upgraded Melody Engine (`src/engine/melodyEngine.ts`, `src/engine/scheduleBuffer.ts`, `src/audio/scheduler.ts` — `0.9 µs/op`):**
+  - Fixed ghost unresolved suspensions, added directional Melodic Minor scales + single-mask ornament-locked Gruppetto/Trill/Tirata runs (0 `♭6↔♯7` aug-2nds, 0 mid-ornament breaks), onset-safe duration clipping (0 monophonic overlaps), 8 classical `A→A'→B→A''` head motifs, real `HC (^2/^5)` vs `PAC (^1)` cadential targets, gap-fill leap recovery, bass-parallel guard, and zero-alloc sub-bar chord tracking via free `CodeU8.KEY_INFO` byte (exact `6,148B` L1 footprint preserved).
+- **Callable 13-Suite Western Harmony, Durations, Persistence & Melody Rig (`tests/harmonySuite.ts`, `npm run test:harmony`):**
+  - Tags: `all`, `high-school`, `college`, `producer`, `4-bar`, `8-bar`, `16-bar`, `action-order`, `durations`, `persistence`, `melody`, `cadences`, `voice-leading`.
 
 ---
 
-## 3. Latest Verified Test Scorecard (`npm run test:harmony` — 11/11 PASS in 61.7ms)
+## 3. Latest Verified Test Scorecard (`npm run test:harmony` — 13/13 PASS in 97.3ms)
 | Suite | Persona / Scope | Result | Verified Proof |
 | :--- | :--- | :--- | :--- |
 | `hs-4bar` | High Schooler (4-Bar) | **PASS** | Color-coded `Green→Yellow→Red→Green` + `3/4` chords w/ `Shift+▶` bar-step (`0` parallels) |
-| `hs-8bar` | High Schooler (8-Bar) | **PASS** | Lit corridor walk + deceptive `VI` + `MEL` (44 notes) + `ARP` + `ARCO` (`0` parallels) |
-| `hs-16bar` | High Schooler (16-Bar) | **PASS** | `COMPOSE_AUTO` (`0` par) + Eb Major transpose (`0` par) + `UNDO` restore |
+| `hs-8bar` | High Schooler (8-Bar) | **PASS** | Lit corridor walk + deceptive `VI` + `MEL` (43 notes) + `ARP` + `ARCO` (`0` parallels) |
+| `hs-16bar` | High Schooler (16-Bar) | **PASS** | `COMPOSE_AUTO` (`0` par) + Eb Major transpose (`0` par, incl. `V79`) + `UNDO` restore |
 | `college-all-24-keys` | College Student (24 Keys × 4B) | **PASS** | All 12 Minor + 12 Major keys (`72` transitions, `0` parallels, exact `ii6` bass `^4`, single LT `^7`, live Screen C teaching brief) |
 | `college-8bar-period` | College Student (8-Bar Period) | **PASS** | Antecedent HC + Consequent PAC + mid-period Bar 4 live re-sculpt (`0` downstream parallels) |
 | `college-16bar-repertoire` | College Student (16-Bar Presets) | **PASS** | All 6 presets (`96` bars geometry/ICV audited; `INESSA` & `BACH` strict `0` par) + 5 bidirectional motions |
 | `producer-action-order-irt` | Studio Producer (16-Bar IRT) | **PASS** | Drop→Sculpt IRT across 16 bars (`0` parallels; Bars 5, 11, 15 live-sculpt confirmed) |
 | `producer-subbar-and-capture` | Studio Producer (Sub-Bar + CAP) | **PASS** | Beat 1 + Beat 3 sub-bar chords, `DUR→subdiv 8`, sub-bar IRT sculpt, pedal-lift trim, `✦ CAP` |
-| `producer-buffer-midi-perf` | Studio Producer (Buffer/MIDI/Perf) | **PASS** | `6,148B` L1 buffer 100% parity, CDJ `±25ms` clamp, `2,248B` MIDI export, **`O(1)` `20.6 µs/op`** |
+| `producer-buffer-midi-perf` | Studio Producer (Buffer/MIDI/Perf) | **PASS** | `6,148B` L1 buffer 100% parity, CDJ `±25ms` clamp, `2,240B` MIDI export, **`O(1)` `17–23 µs/op`** |
 | `durations-sweep` | All Durations (`1/16 → 1/1`) | **PASS** | All 8 duration tiers incl. exact `3/4 → Beat 4 (subdiv 12)`, zero overlap, 16× `1/16` rapid bar, L1 `importedGrid` parity |
-| `param-persistence` | Parameter Persistence (3 Contracts) | **PASS** | Sealed-bar immutability, empty-slot carry-over, zero-drift `◀` back-step recall (incl. glyph-patched `DISSONANCE`), L1 `barDurations`/`barDynamics` parity |
+| `param-persistence` | Parameter Persistence (3 Contracts) | **PASS** | Sealed-bar immutability, empty-slot carry-over, zero-drift `◀` back-step recall (incl. glyph-patched `DISSONANCE`), L1 parity |
+| `melody-craft` | Melody Craft (`16 × 5` Matrix) | **PASS** | `5,260` notes audited: `0` overlaps, `0` ghost suspensions, `1,610` smooth Melodic Minor 16ths (`0` aug-2nds), sub-bar tracking, **`0.9 µs/op`** |
+| `melody-form-and-arcs` | Melody Form & Arcs | **PASS** | `4B/8B/16B` ~72% swell peak, `1B pp–ff` (`41→127`), `HC ^2/^5` vs `PAC ^1`, `A→A'` motif unity & Copy-on-Edit preservation |
 
 ---
 

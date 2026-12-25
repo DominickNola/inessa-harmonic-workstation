@@ -264,6 +264,7 @@ export const Corridor3D: React.FC<Corridor3DProps> = ({
               barDurRatio: slot.duration ?? globalDur,
               dissonanceEff: slot.disTarget ?? slot.dissonance ?? modMatrix.dissonance.effective,
               dynamic: slot.dynamic ?? voiceLeading.dynamic,
+              noteEvents: slot.noteEvents,
             });
             if (evs.length > 0) {
               let sum = 0;
