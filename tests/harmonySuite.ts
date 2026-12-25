@@ -1380,7 +1380,15 @@ const CASES: SuiteCase[] = [
       assert(getRomanLabel(6, 'minor', 'natural', '1st', ['7th']) === 'VII6/5', 'Expected VII6/5 with 7th in Natural Minor');
       assert(getRomanLabel(6, 'minor', 'harmonic', '1st', ['7th']) === 'vii°6/5', 'Expected vii°6/5');
       assert(getRomanLabel(6, 'minor', 'harmonic', '2nd', ['7th']) === 'vii°4/3', 'Expected vii°4/3');
-      assert(getRomanLabel(4, 'minor', 'harmonic', 'R', ['7th', '9th']) === 'V79', 'Expected V79');
+      assert(getRomanLabel(4, 'minor', 'harmonic', 'R', ['7th', '9th']) === 'V9', 'Expected V9');
+      assert(getRomanLabel(0, 'major', 'harmonic', 'R', ['7th']) === 'Imaj7', 'Expected Imaj7');
+      assert(getRomanLabel(3, 'major', 'harmonic', 'R', ['7th']) === 'IVmaj7', 'Expected IVmaj7');
+      assert(getRomanLabel(0, 'major', 'harmonic', 'R', ['7th', '9th']) === 'Imaj9', 'Expected Imaj9');
+      assert(getRomanLabel(0, 'minor', 'harmonic', 'R', ['7th', '9th']) === 'i9', 'Expected i9');
+      assert(getRomanLabel(1, 'minor', 'harmonic', 'R', ['7th']) === 'iiø7', 'Expected iiø7');
+      assert(getRomanLabel(6, 'major', 'harmonic', 'R', ['7th']) === 'viiø7', 'Expected viiø7');
+      assert(getRomanLabel(6, 'major', 'harmonic', 'R', ['7th', '9th']) === 'viiø7', 'Expected viiø7 without 9th');
+      assert(getRomanLabel(6, 'minor', 'harmonic', 'R', ['7th', '9th']) === 'vii°7', 'Expected vii°7 without 9th');
 
       // 2. Natural Minor clean VII subtonic triad + 6-Voice stacked extensions (H4)
       const natVii = fillChordPitchClassesO1(0, false, true, 6, 0);

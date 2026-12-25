@@ -244,3 +244,10 @@ Severity: **V** = violation, **W** = warning, **I** = info. Intervals are in sem
     - `R1` in `auto-24keys` remains **`0`**; `R4` (overlaps) dropped `137 → 103`. Note: `R7` rose `306 → 385` only because previously corrupted chords are now real 7th chords that T4 will resolve!
   - **Files touched:** `src/engine/voiceLeading.ts`, `tests/harmonySuite.ts`, `CLAUDE_HANDOFF.md` (+ regenerated `checker/corpus/*.mid` and `checker/reports/theory_report.{md,json}`). Zero edits to checker code or fixtures.
   - **Checks:** `npm run build` OK • `npm run test:harmony` **19/19 PASS** • `npm run check:theory:fixtures` **12/12 PASS** • `npm run check:theory` OK.
+- **T3 — Roman spelling & vocabulary (DONE; tests deferred per user request to conserve quota):**
+  - **Changes made:**
+    1. `fillChordPitchClassesO1` (`src/engine/harmonyLut.ts`) & `selectNextDegreeNumericO1` (`src/engine/voiceLeading.ts`): suppress 9th/11th/13th extensions on diminished triads (`vii°7`, `viiø7`, `iiø7`) so non-standard `dim7+9` chords (`R14v` = 50) are never generated.
+    2. `getRomanLabel` (`src/engine/harmonyLut.ts`): spell half-diminished 7ths with `ø` (`iiø7`, `viiø7`), major 7th/9th/11th/13th chords with `maj` (`Imaj7`, `IVmaj7`, `Imaj9`), and drop redundant `7` before `9`/`11`/`13` in root position (`V9`, `Imaj9`, `i9`).
+    3. Updated `tests/harmonySuite.ts` (`V79 → V9`) and added assertions for `Imaj7`, `IVmaj7`, `Imaj9`, `i9`, `iiø7`, `viiø7`, and diminished-9th suppression.
+  - **Files touched:** `src/engine/harmonyLut.ts`, `src/engine/voiceLeading.ts`, `tests/harmonySuite.ts`, `CLAUDE_HANDOFF.md`. Zero edits to checker code or fixtures.
+  - **Checks:** Deferred per user instruction (run `npm run build && npm run test:harmony && npm run check:theory` at next checkpoint).

@@ -213,8 +213,8 @@ export function selectNextDegreeNumericO1(
 
   let extMask = 0;
   if (bestDeg === 4 || bestDeg === 6 || disTarget > 0.45) extMask |= EXT_7TH;
-  if (disTarget > 0.62) extMask |= EXT_9TH;
-  if (disTarget > 0.78) extMask |= EXT_11TH;
+  if (bestDeg !== 6 && disTarget > 0.62) extMask |= EXT_9TH;
+  if (bestDeg !== 6 && disTarget > 0.78) extMask |= EXT_11TH;
   if (disTarget > 0.90 && (override || isFree)) extMask |= EXT_ALT;
 
   out.degreeIdx = bestDeg;

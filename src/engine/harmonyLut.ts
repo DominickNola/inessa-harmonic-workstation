@@ -416,20 +416,21 @@ export function fillChordPitchClassesO1(
     (extMask & EXT_ALT) !== 0 ? (triad[2] === 7 ? 8 : 6) : triad[2]
   );
 
+  const isDiminishedTriad = triad[1] === 3 && triad[2] === 6;
   const implicit7 = degreeIdx === 4 || (degreeIdx === 6 && (isMajor || !isNaturalMinor));
   if ((extMask & EXT_7TH) !== 0 || implicit7) {
     pushIntervalToScratch(out, rootPc, seventhInt);
     tension += 0.12;
   }
-  if ((extMask & EXT_9TH) !== 0) {
+  if (!isDiminishedTriad && (extMask & EXT_9TH) !== 0) {
     pushIntervalToScratch(out, rootPc, !isMajor && degreeIdx === 4 ? 13 : 14);
     tension += 0.14;
   }
-  if ((extMask & EXT_11TH) !== 0) {
+  if (!isDiminishedTriad && (extMask & EXT_11TH) !== 0) {
     pushIntervalToScratch(out, rootPc, 17);
     tension += 0.16;
   }
-  if ((extMask & EXT_13TH) !== 0) {
+  if (!isDiminishedTriad && (extMask & EXT_13TH) !== 0) {
     pushIntervalToScratch(out, rootPc, !isMajor ? 20 : 21);
     tension += 0.18;
   }
@@ -516,22 +517,61 @@ export function getRomanLabel(
         ? tpl.romanMinorHarm
         : tpl.romanMinorNat;
 
+  const isMajor = mode === 'major';
+  const isNaturalMinor = minorVariant === 'natural';
+  const triad = isMajor
+    ? tpl.triadMajor
+    : isNaturalMinor
+      ? tpl.triadMinorNat
+      : tpl.triadMinorHarm;
+  const seventhInt = isMajor
+    ? tpl.seventhMajor
+    : isNaturalMinor
+      ? tpl.seventhMinorNat
+      : tpl.seventhMinorHarm;
+  const isDiminishedTriad = triad[1] === 3 && triad[2] === 6;
+
   const mask = encodeExtensionMask(extensions);
   const implicit7 =
     degreeIdx === 4 ||
     (degreeIdx === 6 && !(mode === 'minor' && minorVariant === 'natural'));
   const has7 = (mask & EXT_7TH) !== 0 || implicit7;
-  if ((!has7 || inversion !== 'R') && base.endsWith('7')) {
+  const has13 = !isDiminishedTriad && (mask & EXT_13TH) !== 0;
+  const has11 = !isDiminishedTriad && (mask & EXT_11TH) !== 0;
+  const has9 = !isDiminishedTriad && (mask & EXT_9TH) !== 0;
+
+  // Strip template trailing '7' so we format quality + figure cleanly
+  if (base.endsWith('7')) {
     base = base.slice(0, -1);
   }
-  let suffix = '';
-  if (inversion === '1st') suffix += has7 ? '6/5' : '6';
-  else if (inversion === '2nd') suffix += has7 ? '4/3' : '6/4';
-  else if (has7 && !base.endsWith('7')) suffix += '7';
 
-  if ((mask & EXT_13TH) !== 0) suffix += '13';
-  else if ((mask & EXT_11TH) !== 0) suffix += '11';
-  else if ((mask & EXT_9TH) !== 0) suffix += '9';
+  // Half-diminished 7th (diminished triad + minor 7th = 10 st): ° -> ø (e.g. iiø7, viiø7)
+  if (has7 && isDiminishedTriad && seventhInt === 10 && base.endsWith('°')) {
+    base = base.slice(0, -1) + 'ø';
+  }
+
+  // Major 7th / 9th / 11th / 13th (major triad + major 7th = 11 st): insert 'maj' (e.g. Imaj7, IVmaj7, Imaj9)
+  const isMaj7 = has7 && triad[1] === 4 && triad[2] === 7 && seventhInt === 11;
+  let suffix = isMaj7 ? 'maj' : '';
+
+  if (inversion === '1st') {
+    suffix += has7 ? '6/5' : '6';
+    if (has13) suffix += '(13)';
+    else if (has11) suffix += '(11)';
+    else if (has9) suffix += '(9)';
+  } else if (inversion === '2nd') {
+    suffix += has7 ? '4/3' : '6/4';
+    if (has13) suffix += '(13)';
+    else if (has11) suffix += '(11)';
+    else if (has9) suffix += '(9)';
+  } else {
+    // Root position: 9/11/13 implies the 7th (V9, Imaj9, i9 — never V79/I79/i79)
+    if (has13) suffix += '13';
+    else if (has11) suffix += '11';
+    else if (has9) suffix += '9';
+    else if (has7) suffix += '7';
+  }
+
   if ((mask & EXT_ALT) !== 0) suffix += 'alt';
   if ((mask & EXT_DISS) !== 0) suffix += '♯4';
 
