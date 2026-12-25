@@ -1235,7 +1235,7 @@ export const PianoRoll16: React.FC<PianoRoll16Props> = ({ snapshot, dispatch }) 
     snapshot.melody.motion,
     snapshot.melody.arcBars,
     snapshot.voiceLeading.dynamic,
-    snapshot.modMatrix.dissonance.effective,
+    snapshot.transport.playing ? 0 : snapshot.modMatrix.dissonance.effective,
     isArpOnly,
     isMelFocus,
     cam,

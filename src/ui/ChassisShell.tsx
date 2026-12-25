@@ -105,8 +105,19 @@ export const ChassisShell: React.FC = () => {
 
     let prevAudio = inessaStore.getSnapshot().audio;
     let prevMidi = inessaStore.getSnapshot().midi;
+    let prevBars = inessaStore.getSnapshot().chords.bars;
+    let prevPlaying = inessaStore.getSnapshot().transport.playing;
     const unsub = inessaStore.subscribe((snap) => {
-      setSnapshot(snap);
+      const isPlaybackTickOnly =
+        snap.transport.playing && prevPlaying && snap.chords.bars === prevBars;
+      prevBars = snap.chords.bars;
+      prevPlaying = snap.transport.playing;
+
+      if (isPlaybackTickOnly) {
+        React.startTransition(() => setSnapshot(snap));
+      } else {
+        setSnapshot(snap);
+      }
       if (snap.audio !== prevAudio) {
         prevAudio = snap.audio;
         pianoSynth.setConfig(snap.audio.muted, snap.audio.volume, snap.audio.tone);

@@ -225,17 +225,37 @@ export class UnifiedScheduler {
         this.visualCount--;
       }
 
-      if (latestBarIdx >= 0) {
-        inessaStore.dispatch({
-          type: 'STEP_PLAYHEAD_TICK',
-          barIdx: latestBarIdx,
-          beat: latestBeat,
-          subTick: latestSubTick,
-          isBarDownbeat: sawBarDownbeat,
-          arpStepIdx: hasArp ? latestArpStep : undefined,
-          arpNoteMidi: hasArp ? latestArpMidi : undefined,
-          melodyNoteMidi: hasMelody ? latestMelMidi : undefined,
-        });
+      if (latestBarIdx >= 0 && (sawBarDownbeat || hasArp || hasMelody)) {
+        // On a 100% empty FRESH deck with no mods/arp/melody/recording, skip React dispatches completely (0 renders!)
+        let shouldDispatch = hasArp || hasMelody;
+        if (!shouldDispatch && sawBarDownbeat) {
+          const curSnap = inessaStore.getSnapshot();
+          const hasAnyChord =
+            curSnap.chords.bars[latestBarIdx]?.voicingMidi.length > 0 ||
+            curSnap.chords.voicingMidi.length > 0;
+          const hasAnyModGlyph =
+            curSnap.modMatrix.dissonance.glyphId !== null ||
+            curSnap.modMatrix.spread.glyphId !== null ||
+            curSnap.modMatrix.cadence.glyphId !== null ||
+            curSnap.modMatrix.duration.glyphId !== null;
+          shouldDispatch =
+            hasAnyChord ||
+            hasAnyModGlyph ||
+            curSnap.transport.recording ||
+            curSnap.corridorView.extWindowOpen;
+        }
+        if (shouldDispatch) {
+          inessaStore.dispatch({
+            type: 'STEP_PLAYHEAD_TICK',
+            barIdx: latestBarIdx,
+            beat: latestBeat,
+            subTick: latestSubTick,
+            isBarDownbeat: sawBarDownbeat,
+            arpStepIdx: hasArp ? latestArpStep : undefined,
+            arpNoteMidi: hasArp ? latestArpMidi : undefined,
+            melodyNoteMidi: hasMelody ? latestMelMidi : undefined,
+          });
+        }
       }
 
       this.visualRafId = window.requestAnimationFrame(pump);

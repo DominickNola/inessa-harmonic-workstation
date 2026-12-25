@@ -729,6 +729,8 @@ const CASES: SuiteCase[] = [
       if (!snap.interaction.stepArmed) snap = inessaStore.dispatch({ type: 'TOGGLE_STEP_ARM' });
       snap = inessaStore.dispatch({ type: 'SET_KEY', tonicPc: 9, mode: 'minor' });
       snap = inessaStore.dispatch({ type: 'SET_MOD_BASE', dest: 'duration', value: 1.0 });
+      // Explicitly patch Glyph #9 onto DISSONANCE to verify zero double-modulation drift on back-step recall!
+      snap = inessaStore.dispatch({ type: 'ASSIGN_MOD_GLYPH', dest: 'dissonance', glyphId: 9 });
 
       // Bar 1: Drop i, then sculpt unique signature (CONTRARY -1, dur=1.0, spread=0.88, dis=0.68, dyn=ff)
       snap = inessaStore.dispatch({ type: 'TRIGGER_PAD', degreeIdx: 0, registerRow: 'C3' });

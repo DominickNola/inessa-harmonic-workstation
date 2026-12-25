@@ -2793,18 +2793,35 @@ export function reduceSnapshot(state: InessaSnapshot, cmd: InessaCommand): Iness
         );
       }
       const b0 = bars[0];
+      const cleanModMatrix = Object.freeze({
+        dissonance: makeModSlot(state.modMatrix.dissonance.base, null, 1, 0),
+        spread: makeModSlot(state.modMatrix.spread.base, null, 1, 0),
+        cadence: makeModSlot(state.modMatrix.cadence.base, null, 1, 0),
+        duration: makeModSlot(state.modMatrix.duration.base, null, 1, 0),
+      });
       return Object.freeze({
         ...state,
         version: nextVer,
         transport: Object.freeze({
           ...state.transport,
-          recording: true,
+          recording: false,
           bar: 1,
           beat: 1,
           subTick: 0,
           step: 0,
           loopStart: 0,
           loopEnd: 16,
+        }),
+        modMatrix: cleanModMatrix,
+        arp: Object.freeze({
+          ...state.arp,
+          active: false,
+          lastNoteMidi: null,
+        }),
+        melody: Object.freeze({
+          ...state.melody,
+          active: false,
+          lastNoteMidi: null,
         }),
         corridorView: Object.freeze({
           ...state.corridorView,
@@ -2833,6 +2850,7 @@ export function reduceSnapshot(state: InessaSnapshot, cmd: InessaCommand): Iness
         chords: Object.freeze({
           ...state.chords,
           active: true,
+          doubleBass: 'OFF',
           stepIdx: 0,
           activeDegreeIdx: 0,
           activeRegister: 'C3',

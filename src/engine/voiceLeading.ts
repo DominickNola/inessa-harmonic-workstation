@@ -419,12 +419,15 @@ export function solveVoicingNumericO1(
 
   let usedPcMask = (1 << solvedBassPc) | (1 << (bestTenor % 12)) | (1 << (bestAlto % 12)) | (1 << (bestSop % 12));
 
-  // Add 5th color extension voice if missing from SATB (strictly for 9th/11th/alt 5-note extensions)
+  // Add 5th color extension voice ABOVE bestSop (9th/11th/alt) so SATB voices [0..3] never shift & introduce parallels!
   if (pcCount >= 5 && vCount < 5) {
     for (let i = 4; i < pcCount && vCount < 5; i++) {
       const extPc = PCS_SCRATCH[i];
       if ((usedPcMask & (1 << extPc)) === 0) {
-        const extNote = nearestPitchForPc(extPc, Math.min(84, bestAlto + 5), bass + 6, 84);
+        const extNote =
+          bestSop + 1 <= 86
+            ? nearestPitchForPc(extPc, Math.min(86, bestSop + 3), bestSop + 1, 86)
+            : nearestPitchForPc(extPc, Math.min(84, bestAlto + 5), bass + 6, 84);
         vCount = pushUniqueUint8(notes, vCount, extNote);
         usedPcMask |= 1 << (extNote % 12);
       }

@@ -45,26 +45,30 @@ const HarmonicMatrixInner: React.FC<HarmonicMatrixProps> = ({
   const cursorBar = chords.bars[interaction.writeCursorBar];
   const liveStepIdx = Math.max(0, Math.min(chords.bars.length - 1, transport.step));
   const liveBar = chords.bars[liveStepIdx];
+  const isDeckEmpty = !chords.bars.some((b) => b.voicingMidi.length > 0 || (b.noteEvents?.length ?? 0) > 0);
   const useLiveBar =
+    !isDeckEmpty &&
     Boolean(liveBar && liveBar.voicingMidi.length > 0) &&
     (transport.playing || liveStepIdx !== interaction.writeCursorBar);
   const displaySelectionBar = useLiveBar ? liveBar : cursorBar;
   const displayHasNotes = Boolean(displaySelectionBar && displaySelectionBar.voicingMidi.length > 0);
   const prevBar = interaction.writeCursorBar > 0 ? chords.bars[interaction.writeCursorBar - 1] : null;
   const prevHasNotes = Boolean(prevBar && prevBar.voicingMidi.length > 0);
-  const fromDeg = transport.playing
-    ? chords.activeDegreeIdx
-    : prevHasNotes && prevBar
-      ? prevBar.degreeIdx
-      : chords.activeDegreeIdx;
-  const fromRow: RegisterRow = transport.playing
-    ? chords.activeRegister
-    : prevHasNotes && prevBar
-      ? prevBar.registerRow
-      : chords.activeRegister;
+  const fromDeg =
+    transport.playing && !isDeckEmpty
+      ? chords.activeDegreeIdx
+      : prevHasNotes && prevBar
+        ? prevBar.degreeIdx
+        : chords.activeDegreeIdx;
+  const fromRow: RegisterRow =
+    transport.playing && !isDeckEmpty
+      ? chords.activeRegister
+      : prevHasNotes && prevBar
+        ? prevBar.registerRow
+        : chords.activeRegister;
   const activeRowIdx = REGISTER_ROWS.findIndex((r) => r.row === fromRow);
   const strictLock = voiceLeading.autoFree === 'AUTO' && !voiceLeading.override;
-  const liveDiss = Math.max(0, Math.min(1, snapshot.modMatrix.dissonance.effective));
+  const liveDiss = isDeckEmpty ? 0.25 : Math.max(0, Math.min(1, snapshot.modMatrix.dissonance.effective));
 
   const colHeaders = DEGREE_TEMPLATES.map((tpl) => {
     if (key.mode === 'major') return tpl.romanMajor;

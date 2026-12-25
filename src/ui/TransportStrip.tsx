@@ -1,4 +1,5 @@
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
+import { unifiedScheduler } from '../audio/scheduler';
 import type { InessaCommand, InessaSnapshot, SatbVoiceKey } from '../types/state';
 
 interface TransportStripProps {
@@ -173,6 +174,54 @@ export const TransportStrip: React.FC<TransportStripProps> = ({
   dispatch,
 }) => {
   const { transport, satbPatterns, chords } = snapshot;
+  const barLcdRef = useRef<HTMLSpanElement | null>(null);
+  const beatLcdRef = useRef<HTMLSpanElement | null>(null);
+  const subLcdRef = useRef<HTMLSpanElement | null>(null);
+
+  // Direct hardware audio-crystal LCD clock during playback (0 React renders for 16th-note subtick updates!)
+  useEffect(() => {
+    if (!transport.playing) {
+      if (barLcdRef.current) barLcdRef.current.textContent = pad3(transport.bar);
+      if (beatLcdRef.current) beatLcdRef.current.textContent = String(transport.beat);
+      if (subLcdRef.current) subLcdRef.current.textContent = pad2(transport.subTick);
+      return;
+    }
+
+    let rafId = 0;
+    let lastBar = -1;
+    let lastBeat = -1;
+    let lastSub = -1;
+
+    const syncLcd = () => {
+      const pos = unifiedScheduler.getLivePlayheadBarPos();
+      if (pos !== null) {
+        const barIdx = Math.floor(pos);
+        const sub16 = Math.max(0, Math.min(15, Math.floor((pos - barIdx) * 16)));
+        const barNum = barIdx + 1;
+        const beatNum = (sub16 >> 2) + 1;
+        const subNum = (sub16 & 3) * 25;
+
+        if (barNum !== lastBar && barLcdRef.current) {
+          barLcdRef.current.textContent = pad3(barNum);
+          lastBar = barNum;
+        }
+        if (beatNum !== lastBeat && beatLcdRef.current) {
+          beatLcdRef.current.textContent = String(beatNum);
+          lastBeat = beatNum;
+        }
+        if (subNum !== lastSub && subLcdRef.current) {
+          subLcdRef.current.textContent = pad2(subNum);
+          lastSub = subNum;
+        }
+      }
+      rafId = window.requestAnimationFrame(syncLcd);
+    };
+
+    rafId = window.requestAnimationFrame(syncLcd);
+    return () => {
+      if (rafId) window.cancelAnimationFrame(rafId);
+    };
+  }, [transport.playing, transport.bar, transport.beat, transport.subTick]);
 
   const satbKeys: readonly {
     voice: SatbVoiceKey;
@@ -298,11 +347,11 @@ export const TransportStrip: React.FC<TransportStripProps> = ({
       {/* SECTION 2: RECESSED GLASS TIME/BAR LCD */}
       <div className="ssl-lcd-well">
         <div className="ssl-lcd-glass">
-          <span className="lcd-bar">{pad3(transport.bar)}</span>
+          <span ref={barLcdRef} className="lcd-bar">{pad3(transport.bar)}</span>
           <span className="lcd-sep">.</span>
-          <span className="lcd-beat">{transport.beat}</span>
+          <span ref={beatLcdRef} className="lcd-beat">{transport.beat}</span>
           <span className="lcd-sep">.</span>
-          <span className="lcd-sub">{pad2(transport.subTick)}</span>
+          <span ref={subLcdRef} className="lcd-sub">{pad2(transport.subTick)}</span>
         </div>
       </div>
 
