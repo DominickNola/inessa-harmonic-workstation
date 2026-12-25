@@ -10,7 +10,7 @@ interface GlyphRailProps {
   onJamBar: (barIdx: number) => void;
 }
 
-export const GlyphRail: React.FC<GlyphRailProps> = ({ snapshot, dispatch, onJamBar }) => {
+const GlyphRailInner: React.FC<GlyphRailProps> = ({ snapshot, dispatch, onJamBar }) => {
   const { interaction, chords, arp, modMatrix, transport } = snapshot;
   const armed = interaction.armedDestination;
   const railMode = interaction.railMode;
@@ -326,3 +326,21 @@ export const GlyphRail: React.FC<GlyphRailProps> = ({ snapshot, dispatch, onJamB
     </div>
   );
 };
+
+export const GlyphRail = React.memo(GlyphRailInner, (prev, next) => {
+  const a = prev.snapshot;
+  const b = next.snapshot;
+  return (
+    a.interaction === b.interaction &&
+    a.chords === b.chords &&
+    a.arp.active === b.arp.active &&
+    a.arp.composer === b.arp.composer &&
+    a.arp.glyphId === b.arp.glyphId &&
+    a.melody.active === b.melody.active &&
+    a.melody.composer === b.melody.composer &&
+    a.satbPatterns === b.satbPatterns &&
+    a.modMatrix === b.modMatrix &&
+    a.transport.playing === b.transport.playing &&
+    a.transport.step === b.transport.step
+  );
+});

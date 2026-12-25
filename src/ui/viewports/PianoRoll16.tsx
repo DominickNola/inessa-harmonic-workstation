@@ -691,8 +691,9 @@ export const PianoRoll16: React.FC<PianoRoll16Props> = ({ snapshot, dispatch }) 
       const barSlot = snapshot.chords.bars[barNum];
       const isCursorCol = snapshot.interaction.writeCursorBar === barNum;
       const isPlayCol =
+        !snapshot.transport.playing &&
         snapshot.transport.step === barNum &&
-        (snapshot.transport.playing || snapshot.transport.step !== snapshot.interaction.writeCursorBar);
+        snapshot.transport.step !== snapshot.interaction.writeCursorBar;
       const isOutsideLoop = loopEnabled && (barNum < loopStart || barNum >= loopEnd);
       const assistGlow = snapshot.interaction.composeAssistActive;
       const isCustomMelBar = barSlot.melodyEvents !== undefined;
@@ -839,7 +840,7 @@ export const PianoRoll16: React.FC<PianoRoll16Props> = ({ snapshot, dispatch }) 
     for (let barNum = firstVisBar; barNum <= lastVisBar; barNum++) {
       const slot = snapshot.chords.bars[barNum];
       const barX = barToX(barNum);
-      const isCurrentBar = snapshot.transport.step === barNum;
+      const isCurrentBar = !snapshot.transport.playing && snapshot.transport.step === barNum;
 
       if (isMelFocus) {
         // Non-selectable SATB harmonic guide rails (plus octave-up ghost guides so melody targets pop!)
@@ -1006,7 +1007,7 @@ export const PianoRoll16: React.FC<PianoRoll16Props> = ({ snapshot, dispatch }) 
       for (let barNum = firstVisBar; barNum <= lastVisBar; barNum++) {
         const { isCustom, items } = getEffectiveBarMelody(snapshot, barNum, globalDur);
         const barX = barToX(barNum);
-        const isCurrentBar = snapshot.transport.step === barNum;
+        const isCurrentBar = !snapshot.transport.playing && snapshot.transport.step === barNum;
 
         for (let m = 0; m < items.length; m++) {
           const ev = items[m];
@@ -1219,7 +1220,7 @@ export const PianoRoll16: React.FC<PianoRoll16Props> = ({ snapshot, dispatch }) 
     snapshot.chords.bars,
     snapshot.chords.glyphId,
     snapshot.key,
-    snapshot.transport.step,
+    snapshot.transport.playing ? pageStart : snapshot.transport.step,
     snapshot.transport.playing,
     snapshot.transport.loopEnabled,
     snapshot.transport.loopStart,
@@ -1245,8 +1246,8 @@ export const PianoRoll16: React.FC<PianoRoll16Props> = ({ snapshot, dispatch }) 
     sizeTick,
   ]);
 
-  // Dedicated featherweight 60-FPS Playhead Overlay driven directly by hardware AudioContext.currentTime!
-  // Zero base-canvas redraws, zero React re-renders, zero CPU shadowBlur, zero x.x.75 pause!
+  // Dedicated featherweight 60-FPS Playhead + Active Bar Wash Overlay driven by hardware AudioContext.currentTime!
+  // Zero base-canvas redraws during playback, zero getBoundingClientRect() reflows, zero CPU shadowBlur!
   const stoppedPlayheadKey = snapshot.transport.playing
     ? 'PLAYING'
     : `${snapshot.transport.step}:${snapshot.transport.beat}:${snapshot.transport.subTick}:${snapshot.interaction.stepArmed ? 1 : 0}`;
@@ -1257,12 +1258,25 @@ export const PianoRoll16: React.FC<PianoRoll16Props> = ({ snapshot, dispatch }) 
     if (!overlay) return;
     let rafId = 0;
 
+    const initRect = overlay.getBoundingClientRect();
+    let cachedW = Math.max(200, Math.floor(initRect.width));
+    let cachedH = Math.max(100, Math.floor(initRect.height));
+    const ro =
+      typeof ResizeObserver !== 'undefined'
+        ? new ResizeObserver((entries) => {
+            const cr = entries[0]?.contentRect;
+            if (!cr) return;
+            cachedW = Math.max(200, Math.floor(cr.width));
+            cachedH = Math.max(100, Math.floor(cr.height));
+          })
+        : null;
+    ro?.observe(overlay);
+
     const drawPlayhead = () => {
       const snap = snapshotRef.current;
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
-      const rect = overlay.getBoundingClientRect();
-      const w = Math.max(200, Math.floor(rect.width));
-      const h = Math.max(100, Math.floor(rect.height));
+      const w = cachedW;
+      const h = cachedH;
 
       if (overlay.width !== Math.floor(w * dpr) || overlay.height !== Math.floor(h * dpr)) {
         overlay.width = Math.floor(w * dpr);
@@ -1282,9 +1296,33 @@ export const PianoRoll16: React.FC<PianoRoll16Props> = ({ snapshot, dispatch }) 
           : snap.transport.step + (snap.transport.beat - 1) / 4 + snap.transport.subTick / 400;
 
       const gridW = Math.max(60, w - KEYBOARD_W);
+      const gridH = Math.max(40, h - HEADER_H);
       const pxPerBar = gridW / cam.visBars;
-      const playX = KEYBOARD_W + (playBarFrac - cam.viewStartBar) * pxPerBar;
 
+      // Active playing bar luminous column highlight drawn right on the 60-FPS overlay (0 base-canvas redraws!)
+      if (snap.transport.playing) {
+        const curBarNum = Math.max(0, Math.min(snap.chords.bars.length - 1, Math.floor(playBarFrac)));
+        const barX = KEYBOARD_W + (curBarNum - cam.viewStartBar) * pxPerBar;
+        if (barX + pxPerBar >= KEYBOARD_W && barX <= w) {
+          const barSlot = snap.chords.bars[curBarNum];
+          const playFn =
+            barSlot && barSlot.voicingMidi.length > 0
+              ? HARMONIC_COLOR_HEX[getHarmonicColorFamily(barSlot.functionTag)]
+              : null;
+          const shellRgb = isMelFocus ? '250, 204, 21' : playFn ? playFn.rgb : '56, 189, 248';
+          const clipL = Math.max(KEYBOARD_W, barX);
+          const clipR = Math.min(w, barX + pxPerBar);
+          if (clipR > clipL) {
+            ctx.fillStyle = `rgba(${shellRgb}, 0.14)`;
+            ctx.fillRect(clipL, HEADER_H, clipR - clipL, gridH);
+            ctx.strokeStyle = `rgba(${shellRgb}, 0.70)`;
+            ctx.lineWidth = 1.15;
+            ctx.strokeRect(clipL + 0.6, HEADER_H + 0.6, Math.max(1, clipR - clipL - 1.2), gridH - 1.2);
+          }
+        }
+      }
+
+      const playX = KEYBOARD_W + (playBarFrac - cam.viewStartBar) * pxPerBar;
       const showLine =
         snap.transport.playing ||
         (!snap.interaction.stepArmed && (snap.transport.beat > 1 || snap.transport.subTick > 0));
@@ -1323,8 +1361,9 @@ export const PianoRoll16: React.FC<PianoRoll16Props> = ({ snapshot, dispatch }) 
     drawPlayhead();
     return () => {
       if (rafId) window.cancelAnimationFrame(rafId);
+      ro?.disconnect();
     };
-  }, [isArpOnly, isSplit, splitOrientation, cam, sizeTick, stoppedPlayheadKey]);
+  }, [isArpOnly, isMelFocus, isSplit, splitOrientation, cam, sizeTick, stoppedPlayheadKey]);
 
   // =========================================================================
   // HIT-TESTING & DIRECT DAW INTERACTION (Guardrails #1–#7)

@@ -244,9 +244,25 @@ export class PianoSynth {
     };
   }
 
+  private lastEmittedStatusSig = '';
+
   private emitStatus(): void {
     const status = this.getLoadStatus();
+    const sig = `${status.loaded}|${status.fetched}|${status.total}|${status.ready ? 1 : 0}|${status.ctxState}|${status.sampleRate}`;
+    if (sig === this.lastEmittedStatusSig) return;
+    this.lastEmittedStatusSig = sig;
     this.statusListeners.forEach((fn) => fn(status));
+  }
+
+  /**
+   * Real-time O(1) fast path for scheduled playback notes: returns the already-running AudioContext
+   * with ZERO allocations, ZERO zone-array sorts, and ZERO React status re-renders!
+   */
+  private getRunningContextFast(): AudioContext | null {
+    if (this.ctx && this.ctx.state === 'running' && this.primed) {
+      return this.ctx;
+    }
+    return this.prime();
   }
 
   /**
@@ -270,8 +286,10 @@ export class PianoSynth {
       return this.forceWake();
     }
 
-    // Kick off decoding for any MP3s already prefetched into RAM
-    this.decodeCachedZones(ctx);
+    // Kick off decoding ONLY if there are still undecoded MP3s in RAM
+    if (this.buffers.size < this.rawMp3s.size) {
+      this.decodeCachedZones(ctx);
+    }
 
     if (ctx.state !== 'running') {
       void ctx
@@ -569,7 +587,7 @@ export class PianoSynth {
     count = voicingMidi.length
   ): void {
     if (this.muted || count === 0) return;
-    const ctx = this.prime();
+    const ctx = this.getRunningContextFast();
     if (!ctx) return;
 
     const now = ctx.currentTime;
@@ -601,7 +619,7 @@ export class PianoSynth {
    */
   scheduleNote(midi: number, audioTime: number, durationSec: number, velocity = 94): void {
     if (this.muted) return;
-    const ctx = this.prime();
+    const ctx = this.getRunningContextFast();
     if (!ctx) return;
 
     const startT = Math.max(ctx.currentTime + 0.002, audioTime);
@@ -616,7 +634,7 @@ export class PianoSynth {
    */
   scheduleArcoContrabass(midi: number, audioTime: number, durationSec: number, velocity = 92): void {
     if (this.muted || !this.voiceBus) return;
-    const ctx = this.prime();
+    const ctx = this.getRunningContextFast();
     if (!ctx || !this.voiceBus) return;
 
     const subMidi = Math.max(24, Math.min(48, midi));

@@ -99,12 +99,26 @@ export const Corridor3D: React.FC<Corridor3DProps> = ({
     let arpCacheKey = '';
     let arpCachePattern: ReturnType<typeof projectArpPattern16> | null = null;
 
+    // Cache canvas layout bounds via ResizeObserver so 60-FPS rAF NEVER calls getBoundingClientRect() (0 forced reflows!)
+    const initialRect = canvas.getBoundingClientRect();
+    let cachedW = Math.max(320, Math.floor(initialRect.width));
+    let cachedH = Math.max(150, Math.floor(initialRect.height));
+    const ro =
+      typeof ResizeObserver !== 'undefined'
+        ? new ResizeObserver((entries) => {
+            const cr = entries[0]?.contentRect;
+            if (!cr) return;
+            cachedW = Math.max(320, Math.floor(cr.width));
+            cachedH = Math.max(150, Math.floor(cr.height));
+          })
+        : null;
+    ro?.observe(canvas);
+
     const drawFrame = (nowMs: number) => {
       const snap = snapshotRef.current;
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
-      const rect = canvas.getBoundingClientRect();
-      const w = Math.max(320, Math.floor(rect.width));
-      const h = Math.max(150, Math.floor(rect.height));
+      const w = cachedW;
+      const h = cachedH;
 
       if (canvas.width !== Math.floor(w * dpr) || canvas.height !== Math.floor(h * dpr)) {
         canvas.width = Math.floor(w * dpr);
@@ -839,7 +853,10 @@ export const Corridor3D: React.FC<Corridor3DProps> = ({
     };
 
     rafId = window.requestAnimationFrame(drawFrame);
-    return () => window.cancelAnimationFrame(rafId);
+    return () => {
+      window.cancelAnimationFrame(rafId);
+      ro?.disconnect();
+    };
   }, [isPopout]);
 
   const handlePointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {

@@ -36,7 +36,7 @@ const CELL_MODIFIERS: readonly { id: ChordModifier; tier: 'inv' | 'ext' | 'alt' 
   { id: 'diss', tier: 'alt' },
 ];
 
-export const HarmonicMatrix: React.FC<HarmonicMatrixProps> = ({
+const HarmonicMatrixInner: React.FC<HarmonicMatrixProps> = ({
   snapshot,
   dispatch,
   onTriggerSound,
@@ -286,3 +286,17 @@ export const HarmonicMatrix: React.FC<HarmonicMatrixProps> = ({
     </div>
   );
 };
+
+export const HarmonicMatrix = React.memo(HarmonicMatrixInner, (prev, next) => {
+  const a = prev.snapshot;
+  const b = next.snapshot;
+  return (
+    a.key === b.key &&
+    a.chords === b.chords &&
+    a.voiceLeading === b.voiceLeading &&
+    a.interaction === b.interaction &&
+    a.transport.playing === b.transport.playing &&
+    a.transport.step === b.transport.step &&
+    a.modMatrix.dissonance.effective === b.modMatrix.dissonance.effective
+  );
+});
