@@ -348,6 +348,16 @@ export type InessaCommand =
   | { type: 'STEP_CLOCK_BAR'; barIdx: number }
   | { type: 'STEP_CLOCK_SUBTICK'; bar: number; beat: number; subTick: number }
   | { type: 'STEP_ARP_TICK'; stepIdx: number; noteMidi: number | null }
+  | {
+      type: 'STEP_PLAYHEAD_TICK';
+      barIdx: number;
+      beat: number;
+      subTick: number;
+      isBarDownbeat: boolean;
+      arpStepIdx?: number;
+      arpNoteMidi?: number | null;
+      melodyNoteMidi?: number | null;
+    }
   | { type: 'SET_VIEWPORT_MODE'; mode: ViewportMode }
   | { type: 'SET_ROLL_VIEW'; mode: RollViewMode }
   | { type: 'TOGGLE_SPLIT_ORIENTATION' }

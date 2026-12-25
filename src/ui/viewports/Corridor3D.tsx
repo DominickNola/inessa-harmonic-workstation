@@ -1,4 +1,5 @@
 import React, { useEffect, useRef } from 'react';
+import { unifiedScheduler } from '../../audio/scheduler';
 import { COMPOSER_PROFILES, projectArpPattern16 } from '../../engine/arpEngine';
 import { getGlyphMeta } from '../../engine/contourTable';
 import { getHarmonicColorFamily, HARMONIC_COLOR_HEX } from '../../engine/harmonyLut';
@@ -22,6 +23,13 @@ interface Pt2 {
   x: number;
   y: number;
   scale: number;
+}
+
+interface BarMelodyProfile {
+  leadMidi: number;
+  hasSus: boolean;
+  hasFlourish: boolean;
+  points: { subFrac: number; midi: number; role: MelodyRoleCode }[];
 }
 
 const VOICE_COLORS = [
@@ -50,7 +58,8 @@ function midiToNormY(midi: number): number {
  *   Concentric cathedral vault arches colored by each bar's 5-color functional tension.
  *   Consonance opens a lofty serene dome; high dissonance compresses & ridges the ceiling
  *   with burning amber/crimson harmonic tension ribs right in front of you.
- * - Pure O(1) projection (~220 vertices/frame, <0.4ms on Canvas 2D), synced to EXT VIEW pop-out.
+ * - Pure O(1) projection (~220 vertices/frame, <0.4ms on Canvas 2D), hardware audio-crystal
+ *   playhead lock, cached melody/arp profiles, and zero CPU shadowBlur!
  */
 export const Corridor3D: React.FC<Corridor3DProps> = ({
   snapshot,
@@ -81,9 +90,18 @@ export const Corridor3D: React.FC<Corridor3DProps> = ({
     let smoothMelodyMidi = 64;
     let wasPlaying = snapshotRef.current.transport.playing;
 
+    // Cross-frame melody profile cache: drops 18*60 = 1,080 projectMelodyBarEvents/sec to 0/sec during playback!
+    let melCacheKey = '';
+    let melCacheBarsRef: readonly unknown[] | null = null;
+    const melCacheMap = new Map<number, BarMelodyProfile>();
+
+    // Cross-frame arp pattern cache: drops 60 projectArpPattern16/sec to 0/sec between bar changes!
+    let arpCacheKey = '';
+    let arpCachePattern: ReturnType<typeof projectArpPattern16> | null = null;
+
     const drawFrame = (nowMs: number) => {
       const snap = snapshotRef.current;
-      const dpr = window.devicePixelRatio || 1;
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
       const rect = canvas.getBoundingClientRect();
       const w = Math.max(320, Math.floor(rect.width));
       const h = Math.max(150, Math.floor(rect.height));
@@ -121,28 +139,32 @@ export const Corridor3D: React.FC<Corridor3DProps> = ({
       const effBpm = Math.max(40, Math.min(228, transport.bpm + transport.ppmFine * 4));
       const barsPerSec = effBpm / 240; // 4 beats per bar -> BPM / 240 bars/sec
 
-      // Continuous PLL-locked 60-FPS camera clock:
-      // Absorbs WebAudio lookahead jitter so traversal never stutters, freezes at 0.999, or snaps before a beat!
-      const rawSubFrac = transport.playing ? (transport.beat - 1) * 0.25 + transport.subTick / 400 : 0;
-      const targetBarPos = activeBarIdx + rawSubFrac;
-
-      if (!transport.playing || !wasPlaying) {
-        smoothBarPos = targetBarPos;
+      // Hardware audio-crystal 60-FPS clock (in-chassis) with seamless PLL fallback for external pop-out windows!
+      const liveAudioBarPos = !isPopout && transport.playing ? unifiedScheduler.getLivePlayheadBarPos() : null;
+      if (liveAudioBarPos !== null) {
+        smoothBarPos = liveAudioBarPos;
       } else {
-        smoothBarPos += dtSec * barsPerSec;
-        while (smoothBarPos >= loopEnd) smoothBarPos -= loopLen;
-        while (smoothBarPos < loopStart) smoothBarPos += loopLen;
+        const rawSubFrac = transport.playing ? (transport.beat - 1) * 0.25 + transport.subTick / 400 : 0;
+        const targetBarPos = activeBarIdx + rawSubFrac;
 
-        let err = targetBarPos - smoothBarPos;
-        if (err > loopLen * 0.5) err -= loopLen;
-        if (err < -loopLen * 0.5) err += loopLen;
-
-        if (Math.abs(err) > 1.25) {
+        if (!transport.playing || !wasPlaying) {
           smoothBarPos = targetBarPos;
         } else {
-          smoothBarPos += err * Math.min(1, dtSec * 3.6);
+          smoothBarPos += dtSec * barsPerSec;
           while (smoothBarPos >= loopEnd) smoothBarPos -= loopLen;
           while (smoothBarPos < loopStart) smoothBarPos += loopLen;
+
+          let err = targetBarPos - smoothBarPos;
+          if (err > loopLen * 0.5) err -= loopLen;
+          if (err < -loopLen * 0.5) err += loopLen;
+
+          if (Math.abs(err) > 1.25) {
+            smoothBarPos = targetBarPos;
+          } else {
+            smoothBarPos += err * Math.min(1, dtSec * 3.6);
+            while (smoothBarPos >= loopEnd) smoothBarPos -= loopLen;
+            while (smoothBarPos < loopStart) smoothBarPos += loopLen;
+          }
         }
       }
       wasPlaying = transport.playing;
@@ -158,7 +180,7 @@ export const Corridor3D: React.FC<Corridor3DProps> = ({
         return (((base + offset) % totalBars) + totalBars) % totalBars;
       };
 
-      const activeSlot = chords.bars[activeBarIdx] ?? chords.bars[0];
+      const activeSlot = chords.bars[visualBarIdx] ?? chords.bars[activeBarIdx] ?? chords.bars[0];
       const activeFnColor = HARMONIC_COLOR_HEX[getHarmonicColorFamily(activeSlot.functionTag)];
 
       // 1. Atmospheric Cathedral Tunnel Backdrop with Glowing Vanishing Portal
@@ -171,18 +193,27 @@ export const Corridor3D: React.FC<Corridor3DProps> = ({
       ctx.fillStyle = bgGrad;
       ctx.fillRect(0, 0, w, h);
 
-      // Helper: compute a bar's primary melody altitude + flourish sparks (O(1) deterministic)
+      // Cached bar melody lookup (recomputed ONLY when bars/melody/key/duration/loop actually change -> 0/sec during play!)
       const globalDur = modMatrix.duration.effective;
+      const nextMelCacheKey = `${melody.active ? 1 : 0}|${melody.composer}|${melody.motion}|${melody.arcBars}|${chords.glyphId}|${snap.key.tonicPc}|${snap.key.mode}|${snap.key.minorVariant}|${Math.round(globalDur * 100)}|${voiceLeading.dynamic}|${loopStart}|${loopEnd}`;
+      if (melCacheBarsRef !== chords.bars || melCacheKey !== nextMelCacheKey) {
+        melCacheBarsRef = chords.bars;
+        melCacheKey = nextMelCacheKey;
+        melCacheMap.clear();
+      }
 
-      const getBarMelodyProfile = (barIdx: number): {
-        leadMidi: number;
-        hasSus: boolean;
-        hasFlourish: boolean;
-        points: { subFrac: number; midi: number; role: MelodyRoleCode }[];
-      } => {
+      const getBarMelodyProfile = (barIdx: number): BarMelodyProfile => {
+        const cached = melCacheMap.get(barIdx);
+        if (cached) return cached;
+
         const slot = chords.bars[barIdx];
-        if (!slot) return { leadMidi: 64, hasSus: false, hasFlourish: false, points: [] };
+        if (!slot) {
+          const empty: BarMelodyProfile = { leadMidi: 64, hasSus: false, hasFlourish: false, points: [] };
+          melCacheMap.set(barIdx, empty);
+          return empty;
+        }
 
+        let result: BarMelodyProfile;
         if (melody.active) {
           if (slot.melodyEvents && slot.melodyEvents.length > 0) {
             let sum = 0;
@@ -190,12 +221,14 @@ export const Corridor3D: React.FC<Corridor3DProps> = ({
               sum += e.midi;
               return { subFrac: (e.startSubdiv + e.subFrac) / 16, midi: e.midi, role: MelodyRoleCode.CHORD_TONE };
             });
-            return {
+            result = {
               leadMidi: sum / slot.melodyEvents.length,
               hasSus: false,
               hasFlourish: pts.length >= 4,
               points: pts,
             };
+            melCacheMap.set(barIdx, result);
+            return result;
           }
           if (slot.voicingMidi.length > 0) {
             const prevIdx = barIdx > loopStart ? barIdx - 1 : loopEnd - 1;
@@ -228,7 +261,9 @@ export const Corridor3D: React.FC<Corridor3DProps> = ({
                 if (e.roleCode === MelodyRoleCode.FLOURISH) hasFlourish = true;
                 return { subFrac: e.startSubdiv / 16, midi: e.midi, role: e.roleCode };
               });
-              return { leadMidi: sum / evs.length, hasSus, hasFlourish, points: pts };
+              result = { leadMidi: sum / evs.length, hasSus, hasFlourish, points: pts };
+              melCacheMap.set(barIdx, result);
+              return result;
             }
           }
         }
@@ -237,12 +272,14 @@ export const Corridor3D: React.FC<Corridor3DProps> = ({
           slot.voicingMidi.length > 0
             ? slot.voicingMidi[slot.voicingMidi.length - 1]
             : 60 + snap.key.tonicPc;
-        return {
+        result = {
           leadMidi: topMidi,
           hasSus: false,
           hasFlourish: false,
           points: [{ subFrac: 0, midi: topMidi, role: MelodyRoleCode.CHORD_TONE }],
         };
+        melCacheMap.set(barIdx, result);
+        return result;
       };
 
       // Camera rides smoothly UP & DOWN along the active melody altitude with critically-damped glide!
@@ -548,12 +585,15 @@ export const Corridor3D: React.FC<Corridor3DProps> = ({
             : s.disVal > 0.72
               ? `rgba(251, 113, 133, ${0.85 * depthAlpha})`
               : `rgba(${s.fnRgb}, ${(0.45 + s.disVal * 0.4) * depthAlpha})`;
+          if (s.isCurrent || relZ < 2.2) {
+            ctx.strokeStyle = s.disVal > 0.72 ? '#fb7185' : s.fnBright;
+            ctx.globalAlpha = s.isCurrent ? 0.24 : 0.14;
+            ctx.lineWidth = s.isCurrent ? 7.2 : 4.2;
+            ctx.stroke();
+            ctx.globalAlpha = 1;
+          }
           ctx.strokeStyle = archStroke;
           ctx.lineWidth = s.isCurrent ? 2.4 : 1.05 + depthAlpha * 0.9;
-          if (s.isCurrent || relZ < 2.2) {
-            ctx.shadowColor = s.disVal > 0.72 ? '#fb7185' : s.fnBright;
-            ctx.shadowBlur = s.isCurrent ? 14 : 6;
-          }
           ctx.stroke();
         }
         ctx.restore();
@@ -615,10 +655,11 @@ export const Corridor3D: React.FC<Corridor3DProps> = ({
         }
         ctx.lineTo(pts[pts.length - 1].x, pts[pts.length - 1].y);
         ctx.strokeStyle = VOICE_COLORS[v];
-        ctx.globalAlpha = v === 0 || v === 3 ? 0.56 : 0.34;
+        ctx.globalAlpha = v === 0 || v === 3 ? 0.16 : 0.10;
+        ctx.lineWidth = v === 0 || v === 3 ? 4.8 : 3.2;
+        ctx.stroke();
+        ctx.globalAlpha = v === 0 || v === 3 ? 0.58 : 0.36;
         ctx.lineWidth = v === 0 || v === 3 ? 1.7 : 1.15;
-        ctx.shadowColor = VOICE_COLORS[v];
-        ctx.shadowBlur = 7;
         ctx.stroke();
         ctx.restore();
       }
@@ -664,7 +705,7 @@ export const Corridor3D: React.FC<Corridor3DProps> = ({
         }
         ctx.setLineDash([]);
 
-        // Singing golden melody ribbon curve
+        // Singing golden melody ribbon curve (multi-pass neon glow — ZERO CPU shadowBlur!)
         ctx.beginPath();
         ctx.moveTo(allMelPts[0].pt.x, allMelPts[0].pt.y);
         for (let i = 1; i < allMelPts.length; i++) {
@@ -674,14 +715,16 @@ export const Corridor3D: React.FC<Corridor3DProps> = ({
         }
         const lastPt = allMelPts[allMelPts.length - 1].pt;
         ctx.lineTo(lastPt.x, lastPt.y);
+        ctx.strokeStyle = 'rgba(251, 191, 36, 0.22)';
+        ctx.lineWidth = melody.active ? 9.5 : 7.0;
+        ctx.stroke();
         ctx.strokeStyle = grad;
         ctx.lineWidth = melody.active ? 3.2 : 2.3;
-        ctx.shadowColor = '#fbbf24';
-        ctx.shadowBlur = 16;
         ctx.stroke();
         ctx.restore();
 
-        // Draw luminous Melody Note Orbs (with rose-pearl suspensions & champagne 16th flourish sparks!)
+        // Draw luminous Melody Note Orbs (2-pass halo + core — ZERO CPU shadowBlur!)
+        ctx.save();
         for (let i = allMelPts.length - 1; i >= 0; i--) {
           const item = allMelPts[i];
           const isSus = item.role === MelodyRoleCode.SUSPENSION;
@@ -690,32 +733,42 @@ export const Corridor3D: React.FC<Corridor3DProps> = ({
             Math.max(2.0, Math.min(7.5, item.pt.scale * (isFlourish ? 0.015 : 0.021))) *
             (item.isFront ? 1.3 : 1);
 
-          ctx.save();
+          ctx.globalAlpha = item.isFront ? 0.28 : 0.18;
+          ctx.fillStyle = isSus ? '#fb7185' : '#facc15';
+          ctx.beginPath();
+          ctx.arc(item.pt.x, item.pt.y, r * (item.isFront ? 2.25 : 1.85), 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.globalAlpha = 1;
+          ctx.fillStyle = isSus ? '#fda4af' : isFlourish ? '#ffffff' : '#fef08a';
           ctx.beginPath();
           ctx.arc(item.pt.x, item.pt.y, r, 0, Math.PI * 2);
-          ctx.fillStyle = isSus ? '#fda4af' : isFlourish ? '#ffffff' : '#fef08a';
-          ctx.shadowColor = isSus ? '#fb7185' : '#facc15';
-          ctx.shadowBlur = item.isFront ? 18 : 9;
           ctx.fill();
-          ctx.restore();
         }
+        ctx.restore();
       }
 
-      // 7. Live ARP Ring Pulses orbiting the active cathedral gate arch when ARP is active!
+      // 7. Live ARP Ring Pulses orbiting the active cathedral gate arch when ARP is active! (Cached per bar!)
       const activeArchSlice = slices.find((sl) => sl.isCurrent) ?? slices[0];
       if (arp.active && activeArchSlice) {
         const activeVoicing =
           activeSlot.voicingMidi.length > 0
             ? activeSlot.voicingMidi
             : [48 + snap.key.tonicPc, 55 + snap.key.tonicPc, 60 + snap.key.tonicPc];
-        const pattern = projectArpPattern16(
-          activeVoicing,
-          arp.composer,
-          arp.glyphId,
-          modMatrix.spread.effective,
-          modMatrix.dissonance.effective
-        );
+        const nextArpKey = `${activeVoicing.join(',')}|${arp.composer}|${arp.glyphId}|${Math.round(modMatrix.spread.effective * 100)}|${Math.round(modMatrix.dissonance.effective * 100)}`;
+        if (arpCacheKey !== nextArpKey || !arpCachePattern) {
+          arpCacheKey = nextArpKey;
+          arpCachePattern = projectArpPattern16(
+            activeVoicing,
+            arp.composer,
+            arp.glyphId,
+            modMatrix.spread.effective,
+            modMatrix.dissonance.effective
+          );
+        }
+        const pattern = arpCachePattern;
         const s0 = activeArchSlice;
+        ctx.save();
         for (let step = 0; step < 16; step++) {
           const pt = pattern[step];
           if (pt.midi === null) continue;
@@ -727,15 +780,21 @@ export const Corridor3D: React.FC<Corridor3DProps> = ({
           if (!proj) continue;
           const isStepNow = transport.playing && arp.stepIdx === step;
           const col = VOICE_COLORS[Math.max(0, Math.min(3, pt.voiceIdx))];
-          ctx.save();
+          const baseR = isStepNow ? 5.5 : 2.6;
+
+          ctx.globalAlpha = isStepNow ? 0.32 : 0.18;
+          ctx.fillStyle = isStepNow ? '#fde047' : col;
           ctx.beginPath();
-          ctx.arc(proj.x, proj.y, isStepNow ? 5.5 : 2.6, 0, Math.PI * 2);
-          ctx.fillStyle = isStepNow ? '#ffffff' : col;
-          ctx.shadowColor = isStepNow ? '#fde047' : col;
-          ctx.shadowBlur = isStepNow ? 16 : 6;
+          ctx.arc(proj.x, proj.y, baseR * 2.1, 0, Math.PI * 2);
           ctx.fill();
-          ctx.restore();
+
+          ctx.globalAlpha = 1;
+          ctx.fillStyle = isStepNow ? '#ffffff' : col;
+          ctx.beginPath();
+          ctx.arc(proj.x, proj.y, baseR, 0, Math.PI * 2);
+          ctx.fill();
         }
+        ctx.restore();
       }
 
       // 8. Crisp HUD Telemetry Overlays

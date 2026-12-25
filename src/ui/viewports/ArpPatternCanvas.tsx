@@ -212,15 +212,18 @@ export const ArpPatternCanvas: React.FC<ArpPatternCanvasProps> = ({
       const noteColor = voiceColorForArpStep(pt.midi, previewVoicing, pt.voiceIdx);
 
       ctx.save();
-      ctx.shadowColor = isCurrentStep ? '#fef08a' : noteColor;
-      ctx.shadowBlur = isCurrentStep ? 12 : 7;
+      const ny = y - noteH * 0.25;
+      if (isCurrentStep) {
+        ctx.fillStyle = 'rgba(254, 240, 138, 0.28)';
+        ctx.fillRect(x - 1.5, ny - 1.5, noteW + 3, noteH + 3);
+      }
       ctx.fillStyle = noteColor;
       ctx.globalAlpha = isCurrentStep ? 1.0 : 0.92;
-      ctx.fillRect(x, y - noteH * 0.25, noteW, noteH);
+      ctx.fillRect(x, ny, noteW, noteH);
       if (isCurrentStep) {
         ctx.strokeStyle = '#fef08a';
         ctx.lineWidth = 1.3;
-        ctx.strokeRect(x + 0.5, y - noteH * 0.25 + 0.5, Math.max(2, noteW - 1), noteH - 1);
+        ctx.strokeRect(x + 0.5, ny + 0.5, Math.max(2, noteW - 1), noteH - 1);
       }
       ctx.restore();
     }

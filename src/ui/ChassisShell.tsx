@@ -103,16 +103,26 @@ export const ChassisShell: React.FC = () => {
     });
     publisherRef.current = publisher;
 
+    let prevAudio = inessaStore.getSnapshot().audio;
+    let prevMidi = inessaStore.getSnapshot().midi;
     const unsub = inessaStore.subscribe((snap) => {
       setSnapshot(snap);
-      pianoSynth.setConfig(snap.audio.muted, snap.audio.volume, snap.audio.tone);
-      webMidiBus.configure({
-        enabled: snap.midi.enabled,
-        outputId: snap.midi.outputId,
-        multiChannel: snap.midi.multiChannel,
-        offsetMs: snap.midi.offsetMs,
-      });
-      publisher.publishSnapshot(snap);
+      if (snap.audio !== prevAudio) {
+        prevAudio = snap.audio;
+        pianoSynth.setConfig(snap.audio.muted, snap.audio.volume, snap.audio.tone);
+      }
+      if (snap.midi !== prevMidi) {
+        prevMidi = snap.midi;
+        webMidiBus.configure({
+          enabled: snap.midi.enabled,
+          outputId: snap.midi.outputId,
+          multiChannel: snap.midi.multiChannel,
+          offsetMs: snap.midi.offsetMs,
+        });
+      }
+      if (snap.corridorView.extWindowOpen) {
+        publisher.publishSnapshot(snap);
+      }
     });
 
     // Prime audio on first pointer or keyboard gesture so the very first chord never drops

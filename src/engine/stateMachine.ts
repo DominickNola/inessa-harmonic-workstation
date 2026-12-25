@@ -2383,6 +2383,93 @@ export function reduceSnapshot(state: InessaSnapshot, cmd: InessaCommand): Iness
         }),
       });
 
+    case 'STEP_PLAYHEAD_TICK': {
+      const totalBars = Math.max(1, state.chords.bars.length);
+      const barIdx = ((cmd.barIdx % totalBars) + totalBars) % totalBars;
+      const nextArp =
+        cmd.arpStepIdx !== undefined
+          ? Object.freeze({
+              ...state.arp,
+              stepIdx: ((cmd.arpStepIdx % 16) + 16) % 16,
+              lastNoteMidi: cmd.arpNoteMidi !== undefined ? cmd.arpNoteMidi : state.arp.lastNoteMidi,
+            })
+          : state.arp;
+      const nextMelody =
+        cmd.melodyNoteMidi !== undefined
+          ? Object.freeze({
+              ...state.melody,
+              lastNoteMidi: cmd.melodyNoteMidi,
+            })
+          : state.melody;
+
+      if (!cmd.isBarDownbeat) {
+        return Object.freeze({
+          ...state,
+          version: nextVer,
+          transport: Object.freeze({
+            ...state.transport,
+            bar: barIdx + 1,
+            beat: cmd.beat,
+            subTick: cmd.subTick,
+            step: barIdx,
+          }),
+          arp: nextArp,
+          melody: nextMelody,
+        });
+      }
+
+      const advMod = (slot: ModSlot): ModSlot => {
+        const nextStep = Math.floor(barIdx * slot.rateDiv) % 16;
+        if (slot.stepIdx === nextStep) return slot;
+        return makeModSlot(slot.base, slot.glyphId, slot.rateDiv, nextStep);
+      };
+
+      const dSlot = advMod(state.modMatrix.dissonance);
+      const sSlot = advMod(state.modMatrix.spread);
+      const cSlot = advMod(state.modMatrix.cadence);
+      const uSlot = advMod(state.modMatrix.duration);
+      const modChanged =
+        dSlot !== state.modMatrix.dissonance ||
+        sSlot !== state.modMatrix.spread ||
+        cSlot !== state.modMatrix.cadence ||
+        uSlot !== state.modMatrix.duration;
+      const modMatrix = modChanged
+        ? Object.freeze({ dissonance: dSlot, spread: sSlot, cadence: cSlot, duration: uSlot })
+        : state.modMatrix;
+
+      const chordsStep = Math.floor(barIdx * state.chords.rateDiv) % 16;
+      const barSlot = state.chords.bars[barIdx];
+
+      return Object.freeze({
+        ...state,
+        version: nextVer,
+        transport: Object.freeze({
+          ...state.transport,
+          bar: barIdx + 1,
+          beat: 1,
+          subTick: 0,
+          step: barIdx,
+        }),
+        modMatrix,
+        arp: nextArp,
+        melody: nextMelody,
+        chords: Object.freeze({
+          ...state.chords,
+          stepIdx: chordsStep,
+          activeDegreeIdx: barSlot.degreeIdx,
+          activeRegister: barSlot.registerRow,
+          activeRoman: barSlot.roman,
+          voicingMidi: barSlot.voicingMidi,
+          regTarget: barSlot.regTarget,
+          disTarget: modMatrix.dissonance.effective,
+        }),
+        interaction:
+          state.transport.recording && state.interaction.writeCursorBar !== barIdx
+            ? Object.freeze({ ...state.interaction, writeCursorBar: barIdx })
+            : state.interaction,
+      });
+    }
+
     case 'SET_VIEWPORT_MODE':
       return Object.freeze({
         ...state,
@@ -2996,6 +3083,15 @@ export type StateListener = (snapshot: InessaSnapshot) => void;
  * Decoupled immutable state machine store ("What" vs. "View").
  * Exposes read-only snapshots + O(1) Undo ring buffer outside the broadcast hot path.
  */
+function isUiOnlyPlaybackCommand(cmd: InessaCommand): boolean {
+  return (
+    cmd.type === 'STEP_CLOCK_SUBTICK' ||
+    cmd.type === 'STEP_ARP_TICK' ||
+    cmd.type === 'STEP_MELODY_TICK' ||
+    (cmd.type === 'STEP_PLAYHEAD_TICK' && !cmd.isBarDownbeat)
+  );
+}
+
 export class InessaStore {
   private snapshot: InessaSnapshot = createInitialSnapshot();
   private history: InessaSnapshot[] = [];
@@ -3013,6 +3109,42 @@ export class InessaStore {
     return this.history.length > 0;
   }
 
+  /**
+   * Audio-lookahead helper: advances glyph-modulated LFOs into the L1 audio buffer on bar downbeats
+   * WITHOUT triggering a synchronous React re-render inside setInterval lookahead.
+   */
+  syncBarModulationSilently(barIdx: number): void {
+    const cur = this.snapshot;
+    const m = cur.modMatrix;
+    if (
+      m.dissonance.glyphId === null &&
+      m.spread.glyphId === null &&
+      m.cadence.glyphId === null &&
+      m.duration.glyphId === null
+    ) {
+      return;
+    }
+    const totalBars = Math.max(1, cur.chords.bars.length);
+    const safeBar = ((barIdx % totalBars) + totalBars) % totalBars;
+    const advMod = (slot: ModSlot): ModSlot => {
+      if (slot.glyphId === null) return slot;
+      const nextStep = Math.floor(safeBar * slot.rateDiv) % 16;
+      if (slot.stepIdx === nextStep) return slot;
+      return makeModSlot(slot.base, slot.glyphId, slot.rateDiv, nextStep);
+    };
+    const dSlot = advMod(m.dissonance);
+    const sSlot = advMod(m.spread);
+    const cSlot = advMod(m.cadence);
+    const uSlot = advMod(m.duration);
+    if (dSlot === m.dissonance && sSlot === m.spread && cSlot === m.cadence && uSlot === m.duration) {
+      return;
+    }
+    const nextMod = Object.freeze({ dissonance: dSlot, spread: sSlot, cadence: cSlot, duration: uSlot });
+    const nextSnap = Object.freeze({ ...cur, modMatrix: nextMod });
+    this.snapshot = nextSnap;
+    atomicSchedule.publishFromSnapshot(nextSnap);
+  }
+
   dispatch(cmd: InessaCommand): InessaSnapshot {
     if (cmd.type === 'UNDO') {
       const prev = this.history.pop();
@@ -3026,7 +3158,7 @@ export class InessaStore {
           playing: this.snapshot.transport.playing,
         }),
       });
-      this.emit();
+      this.emit(true);
       return this.snapshot;
     }
 
@@ -3037,10 +3169,14 @@ export class InessaStore {
       }
     }
 
+    const prevMod = this.snapshot.modMatrix;
     const next = reduceSnapshot(this.snapshot, cmd);
     if (next !== this.snapshot) {
       this.snapshot = next;
-      this.emit();
+      const publishAudio =
+        !isUiOnlyPlaybackCommand(cmd) &&
+        !(cmd.type === 'STEP_PLAYHEAD_TICK' && next.modMatrix === prevMod);
+      this.emit(publishAudio);
     }
     return this.snapshot;
   }
@@ -3052,10 +3188,12 @@ export class InessaStore {
     };
   }
 
-  private emit(): void {
+  private emit(publishAudio = true): void {
     const snap = this.snapshot;
-    // Lock-free atomic double-buffer publish (516-byte POD copy + atomic flip)
-    atomicSchedule.publishFromSnapshot(snap);
+    // Lock-free atomic double-buffer publish ONLY when audio-relevant state changed
+    if (publishAudio) {
+      atomicSchedule.publishFromSnapshot(snap);
+    }
     this.listeners.forEach((fn) => fn(snap));
   }
 }

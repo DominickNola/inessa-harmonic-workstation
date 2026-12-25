@@ -23,8 +23,25 @@ const LOOKAHEAD_SEC = 0.1;
  * ZERO heap allocations, ZERO string lookups, and ONE shared (audioTime, midiTimeMs)
  * anchor pair per event.
  */
+interface VisualTickSlot {
+  audioTime: number;
+  barIdx: number;
+  beat: number;
+  subTick: number;
+  isBarDownbeat: boolean;
+  hasArp: boolean;
+  arpStepIdx: number;
+  arpNoteMidi: number | null;
+  hasMelody: boolean;
+  melodyNoteMidi: number | null;
+}
+
+const ANCHOR_RING_SIZE = 16;
+const VISUAL_QUEUE_SIZE = 32;
+
 export class UnifiedScheduler {
   private timerId: number | null = null;
+  private visualRafId: number | null = null;
   private isRunning = false;
 
   // Pre-allocated real-time scratch structs (reused every tick -> 0 GC pressure!)
@@ -32,11 +49,199 @@ export class UnifiedScheduler {
   private readonly arpScratch: ArpStepOut = { stepIdx: 0, midi: -1, voiceIdx: -1, velocity: 0, gateMul: 1, normY: 0 };
   private readonly melodyScratch = createMelodyStepOut();
 
+  // Zero-alloc Audio-Crystal Playhead Ring (read at 60 FPS by Corridor3D & PianoRoll16 playhead overlay!)
+  private readonly anchorBarSub = new Int32Array(ANCHOR_RING_SIZE);
+  private readonly anchorAudioTime = new Float64Array(ANCHOR_RING_SIZE);
+  private readonly anchorSixteenthSec = new Float64Array(ANCHOR_RING_SIZE);
+  private anchorWrite = 0;
+  private anchorCount = 0;
+  private loopStartBarCache = 0;
+  private loopEndBarCache = 16;
+
+  // Pre-allocated visual tick ring so UI updates coalesce & fire on the exact audible vsync frame (zero lookahead burst!)
+  private readonly visualQueue: VisualTickSlot[] = Array.from({ length: VISUAL_QUEUE_SIZE }, () => ({
+    audioTime: 0,
+    barIdx: 0,
+    beat: 1,
+    subTick: 0,
+    isBarDownbeat: false,
+    hasArp: false,
+    arpStepIdx: 0,
+    arpNoteMidi: null,
+    hasMelody: false,
+    melodyNoteMidi: null,
+  }));
+  private visualHead = 0;
+  private visualTail = 0;
+  private visualCount = 0;
+
   // Master musical grid tracked in 16th-note subdivisions (16 per 4/4 bar, 256 per 16-bar phrase)
   private nextSubdivAudioTime = 0;
   private subdivCounter = 0;
   private arpCounter = 0;
   private lastAppliedPhaseOffsetMs = 0;
+
+  private clearVisualAndAnchors(): void {
+    this.anchorWrite = 0;
+    this.anchorCount = 0;
+    this.visualHead = 0;
+    this.visualTail = 0;
+    this.visualCount = 0;
+  }
+
+  private recordPlayheadAnchor(
+    barSub: number,
+    audioTime: number,
+    sixteenthSec: number,
+    loopStartBar: number,
+    loopEndBar: number
+  ): void {
+    const idx = this.anchorWrite;
+    this.anchorBarSub[idx] = barSub;
+    this.anchorAudioTime[idx] = audioTime;
+    this.anchorSixteenthSec[idx] = sixteenthSec;
+    this.anchorWrite = (idx + 1) & (ANCHOR_RING_SIZE - 1);
+    if (this.anchorCount < ANCHOR_RING_SIZE) this.anchorCount++;
+    this.loopStartBarCache = loopStartBar;
+    this.loopEndBarCache = loopEndBar;
+  }
+
+  private enqueueVisualTick(
+    audioTime: number,
+    barIdx: number,
+    beat: number,
+    subTick: number,
+    isBarDownbeat: boolean,
+    hasArp: boolean,
+    arpStepIdx: number,
+    arpNoteMidi: number | null,
+    hasMelody: boolean,
+    melodyNoteMidi: number | null
+  ): void {
+    if (this.visualCount === VISUAL_QUEUE_SIZE) {
+      // Drop oldest unconsumed tick if tab was backgrounded
+      this.visualHead = (this.visualHead + 1) & (VISUAL_QUEUE_SIZE - 1);
+      this.visualCount--;
+    }
+    const slot = this.visualQueue[this.visualTail];
+    slot.audioTime = audioTime;
+    slot.barIdx = barIdx;
+    slot.beat = beat;
+    slot.subTick = subTick;
+    slot.isBarDownbeat = isBarDownbeat;
+    slot.hasArp = hasArp;
+    slot.arpStepIdx = arpStepIdx;
+    slot.arpNoteMidi = arpNoteMidi;
+    slot.hasMelody = hasMelody;
+    slot.melodyNoteMidi = melodyNoteMidi;
+    this.visualTail = (this.visualTail + 1) & (VISUAL_QUEUE_SIZE - 1);
+    this.visualCount++;
+  }
+
+  /**
+   * 60-FPS hardware audio-crystal playhead position in continuous fractional bars.
+   * Returns null when stopped; zero allocations, zero React renders, zero lookahead jitter!
+   */
+  getLivePlayheadBarPos(): number | null {
+    if (!this.isRunning || this.anchorCount === 0) return null;
+    const ctx = pianoSynth.getAudioContext();
+    const nowAudio = ctx ? ctx.currentTime : performance.now() / 1000;
+
+    let bestIdx = -1;
+    let bestTime = -1e18;
+    let earliestIdx = -1;
+    let earliestTime = 1e18;
+
+    for (let i = 0; i < this.anchorCount; i++) {
+      const idx = (this.anchorWrite - 1 - i + ANCHOR_RING_SIZE) & (ANCHOR_RING_SIZE - 1);
+      const t = this.anchorAudioTime[idx];
+      if (t <= nowAudio + 0.002 && t > bestTime) {
+        bestTime = t;
+        bestIdx = idx;
+      }
+      if (t < earliestTime) {
+        earliestTime = t;
+        earliestIdx = idx;
+      }
+    }
+
+    const useIdx = bestIdx >= 0 ? bestIdx : earliestIdx;
+    if (useIdx < 0) return null;
+
+    const aBarSub = this.anchorBarSub[useIdx];
+    const aTime = this.anchorAudioTime[useIdx];
+    const aStepSec = this.anchorSixteenthSec[useIdx] > 0.01 ? this.anchorSixteenthSec[useIdx] : 0.125;
+    const elapsedSubs = Math.max(0, Math.min(2.5, (nowAudio - aTime) / aStepSec));
+    let barPos = (aBarSub + elapsedSubs) / 16;
+
+    const ls = this.loopStartBarCache;
+    const le = Math.max(ls + 1, this.loopEndBarCache);
+    const len = le - ls;
+    while (barPos >= le) barPos -= len;
+    while (barPos < ls) barPos += len;
+    return barPos;
+  }
+
+  private startVisualPump(): void {
+    if (this.visualRafId !== null || typeof window === 'undefined' || typeof window.requestAnimationFrame !== 'function') {
+      return;
+    }
+    const pump = () => {
+      if (!this.isRunning) {
+        this.visualRafId = null;
+        return;
+      }
+      const ctx = pianoSynth.getAudioContext();
+      const nowAudio = ctx ? ctx.currentTime : performance.now() / 1000;
+
+      // Coalesce all ticks due by this vsync frame into ONE React state dispatch!
+      let latestBarIdx = -1;
+      let latestBeat = 1;
+      let latestSubTick = 0;
+      let sawBarDownbeat = false;
+      let hasArp = false;
+      let latestArpStep = 0;
+      let latestArpMidi: number | null = null;
+      let hasMelody = false;
+      let latestMelMidi: number | null = null;
+
+      while (this.visualCount > 0) {
+        const item = this.visualQueue[this.visualHead];
+        if (item.audioTime > nowAudio + 0.006) break;
+        latestBarIdx = item.barIdx;
+        latestBeat = item.beat;
+        latestSubTick = item.subTick;
+        if (item.isBarDownbeat) sawBarDownbeat = true;
+        if (item.hasArp) {
+          hasArp = true;
+          latestArpStep = item.arpStepIdx;
+          latestArpMidi = item.arpNoteMidi;
+        }
+        if (item.hasMelody) {
+          hasMelody = true;
+          latestMelMidi = item.melodyNoteMidi;
+        }
+        this.visualHead = (this.visualHead + 1) & (VISUAL_QUEUE_SIZE - 1);
+        this.visualCount--;
+      }
+
+      if (latestBarIdx >= 0) {
+        inessaStore.dispatch({
+          type: 'STEP_PLAYHEAD_TICK',
+          barIdx: latestBarIdx,
+          beat: latestBeat,
+          subTick: latestSubTick,
+          isBarDownbeat: sawBarDownbeat,
+          arpStepIdx: hasArp ? latestArpStep : undefined,
+          arpNoteMidi: hasArp ? latestArpMidi : undefined,
+          melodyNoteMidi: hasMelody ? latestMelMidi : undefined,
+        });
+      }
+
+      this.visualRafId = window.requestAnimationFrame(pump);
+    };
+    this.visualRafId = window.requestAnimationFrame(pump);
+  }
 
   private expandWithDoubleBass(voicingMidi: readonly number[], mode: 'OFF' | '8VB' | 'ARCO'): {
     pianoVoicing: readonly number[];
@@ -94,6 +299,7 @@ export class UnifiedScheduler {
 
     if (this.isRunning) return;
     this.isRunning = true;
+    this.clearVisualAndAnchors();
 
     const snap = inessaStore.getSnapshot();
     const totalBarsStart = Math.max(1, snap.chords.bars.length);
@@ -121,6 +327,7 @@ export class UnifiedScheduler {
     inessaStore.dispatch({ type: 'PLAY' });
     this.tick();
     this.timerId = window.setInterval(() => this.tick(), POLL_INTERVAL_MS);
+    this.startVisualPump();
   }
 
   stop(): void {
@@ -128,7 +335,12 @@ export class UnifiedScheduler {
       window.clearInterval(this.timerId);
       this.timerId = null;
     }
+    if (this.visualRafId !== null && typeof window !== 'undefined') {
+      window.cancelAnimationFrame(this.visualRafId);
+      this.visualRafId = null;
+    }
     this.isRunning = false;
+    this.clearVisualAndAnchors();
     webMidiBus.allNotesOff();
     inessaStore.dispatch({ type: 'STOP' });
   }
@@ -164,6 +376,7 @@ export class UnifiedScheduler {
     const safeSub = Math.max(0, Math.min(15, Math.floor(subdiv)));
     this.subdivCounter = safeBar * 16 + safeSub;
     this.arpCounter = safeSub & 15;
+    this.clearVisualAndAnchors();
     if (this.isRunning) {
       const ctx = pianoSynth.getAudioContext();
       const nowAudio = ctx ? ctx.currentTime : performance.now() / 1000;
@@ -220,19 +433,12 @@ export class UnifiedScheduler {
       const beat = (subdivInBar >> 2) + 1;
       const subTick = (subdivInBar & 3) * 25;
 
-      // 1. Advance independent UI/modulation clocks on bar boundary or subtick
+      // 1. Advance glyph-modulated LFOs silently into L1 buffer on bar downbeats (ZERO React render inside lookahead!)
       if (subdivInBar === 0) {
-        inessaStore.dispatch({ type: 'STEP_CLOCK_BAR', barIdx });
-      } else {
-        inessaStore.dispatch({
-          type: 'STEP_CLOCK_SUBTICK',
-          bar: barIdx + 1,
-          beat,
-          subTick,
-        });
+        inessaStore.syncBarModulationSilently(barIdx);
       }
 
-      // 2. Re-acquire slot in case STEP_CLOCK_BAR updated effective modulation values
+      // 2. Re-acquire slot in case bar modulation updated effective LFO values
       const slot = atomicSchedule.acquireReadSlot();
       const effBpm = this.getEffectiveBpm(
         slot.paramsF32[ParamF32.BPM],
@@ -240,6 +446,21 @@ export class UnifiedScheduler {
         slot.codesU8[CodeU8.NUDGE_BEND]
       );
       const sixteenthSec = 60 / effBpm / 4;
+
+      // Record exact hardware AudioContext anchor for 60-FPS crystal-locked Corridor3D & PianoRoll16 playheads
+      this.recordPlayheadAnchor(
+        safeSubdiv,
+        this.nextSubdivAudioTime,
+        sixteenthSec,
+        loopStartBar,
+        loopEndBar
+      );
+
+      let tickHasArp = false;
+      let tickArpStep = 0;
+      let tickArpMidi: number | null = null;
+      let tickHasMelody = false;
+      let tickMelMidi: number | null = null;
 
       const swingOffsetSec =
         (subdivInBar & 1) === 1 ? sixteenthSec * slot.paramsF32[ParamF32.ARP_SWING] * 0.65 : 0;
@@ -387,17 +608,13 @@ export class UnifiedScheduler {
                 webMidiBus.scheduleArpNote(proj.midi, arpMidiT, effDur * 1000, scaledArpVel);
               }
 
-              inessaStore.dispatch({
-                type: 'STEP_ARP_TICK',
-                stepIdx,
-                noteMidi: proj.midi >= 0 ? proj.midi : null,
-              });
+              tickHasArp = true;
+              tickArpStep = stepIdx;
+              tickArpMidi = proj.midi >= 0 ? proj.midi : null;
             } else {
-              inessaStore.dispatch({
-                type: 'STEP_ARP_TICK',
-                stepIdx,
-                noteMidi: null,
-              });
+              tickHasArp = true;
+              tickArpStep = stepIdx;
+              tickArpMidi = null;
             }
             this.arpCounter = (this.arpCounter + 1) & 15;
           }
@@ -420,7 +637,8 @@ export class UnifiedScheduler {
               pianoSynth.scheduleNote(ev.midi, melAudioT, melDurSec, ev.velocity);
               webMidiBus.scheduleMelodyNote(ev.midi, melMidiT, melDurSec * 1000, ev.velocity);
               if (i === customEvs.length - 1) {
-                inessaStore.dispatch({ type: 'STEP_MELODY_TICK', noteMidi: ev.midi });
+                tickHasMelody = true;
+                tickMelMidi = ev.midi;
               }
             }
           }
@@ -460,10 +678,25 @@ export class UnifiedScheduler {
             const melMidiT = eventMidiTimeMs + 2;
             pianoSynth.scheduleNote(mel.midi, melAudioT, melDurSec, mel.velocity);
             webMidiBus.scheduleMelodyNote(mel.midi, melMidiT, melDurSec * 1000, mel.velocity);
-            inessaStore.dispatch({ type: 'STEP_MELODY_TICK', noteMidi: mel.midi });
+            tickHasMelody = true;
+            tickMelMidi = mel.midi;
           }
         }
       }
+
+      // Enqueue ONE coalesced visual tick stamped with exact audio onset time (flushed by rAF on vsync!)
+      this.enqueueVisualTick(
+        this.nextSubdivAudioTime,
+        barIdx,
+        beat,
+        subTick,
+        subdivInBar === 0,
+        tickHasArp,
+        tickArpStep,
+        tickArpMidi,
+        tickHasMelody,
+        tickMelMidi
+      );
 
       const nextSubdiv = safeSubdiv + 1;
       this.subdivCounter = nextSubdiv >= loopEndSubdiv ? loopStartSubdiv : nextSubdiv;

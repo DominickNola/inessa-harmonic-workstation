@@ -240,6 +240,9 @@ function toPlainMidiEvents(items: readonly BarMelodyDisplayItem[]): MidiNoteEven
 
 export const PianoRoll16: React.FC<PianoRoll16Props> = ({ snapshot, dispatch }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const playheadCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const snapshotRef = useRef<InessaSnapshot>(snapshot);
+  snapshotRef.current = snapshot;
   const splitStageRef = useRef<HTMLDivElement | null>(null);
   const noteBoxesRef = useRef<RenderedNoteBox[]>([]);
   const dragRef = useRef<DragSession | null>(null);
@@ -924,13 +927,14 @@ export const PianoRoll16: React.FC<PianoRoll16Props> = ({ snapshot, dispatch }) 
           ctx.save();
           ctx.fillStyle = color;
           ctx.globalAlpha = isSel ? 1.0 : isCurrentBar ? 0.96 : 0.72;
-          if (isCurrentBar || isSel) {
-            ctx.shadowColor = isSel ? '#ffffff' : color;
-            ctx.shadowBlur = isSel ? 10 : 7;
-          }
           ctx.fillRect(nx, y - noteH * 0.22, noteW, noteH);
+          if (isCurrentBar && !isSel) {
+            ctx.fillStyle = '#ffffff';
+            ctx.globalAlpha = 0.35;
+            ctx.fillRect(nx, y - noteH * 0.22, noteW, 1.15);
+          }
           if (isSel) {
-            ctx.shadowBlur = 0;
+            ctx.globalAlpha = 1;
             ctx.strokeStyle = '#ffffff';
             ctx.lineWidth = 1.6;
             ctx.strokeRect(nx + 0.5, y - noteH * 0.22 + 0.5, Math.max(2, noteW - 1), noteH - 1);
@@ -1039,16 +1043,11 @@ export const PianoRoll16: React.FC<PianoRoll16Props> = ({ snapshot, dispatch }) 
             ev.roleCode === MelodyRoleCode.PASSING || ev.roleCode === MelodyRoleCode.NEIGHBOR;
 
           ctx.save();
-          ctx.shadowColor = isSel
-            ? '#ffffff'
-            : isSus
-              ? '#fb7185'
-              : isFlourish
-                ? '#fef08a'
-                : isCustom
-                  ? '#f59e0b'
-                  : '#fbbf24';
-          ctx.shadowBlur = isSel ? 12 : isCurrentBar ? 12 : (isFlourish ? 7 : 4) + ev.swellNorm * 5;
+          const ny = y - noteH * 0.24;
+          if (isCurrentBar || isSel) {
+            ctx.fillStyle = isSel ? 'rgba(255, 255, 255, 0.22)' : isSus ? 'rgba(251, 113, 133, 0.24)' : 'rgba(251, 191, 36, 0.24)';
+            ctx.fillRect(nx - 1.5, ny - 1.5, noteW + 3, noteH + 3);
+          }
           ctx.fillStyle = isSus
             ? '#fda4af'
             : isFlourish
@@ -1061,11 +1060,9 @@ export const PianoRoll16: React.FC<PianoRoll16Props> = ({ snapshot, dispatch }) 
                     ? '#fcd34d'
                     : '#fde68a';
           ctx.globalAlpha = isSel || isCurrentBar ? 1.0 : 0.68 + velNorm * 0.30;
-          const ny = y - noteH * 0.24;
           ctx.fillRect(nx, ny, noteW, noteH);
 
           // Specular top edge
-          ctx.shadowBlur = 0;
           ctx.fillStyle = '#ffffff';
           ctx.globalAlpha = isSel || isCurrentBar ? 0.92 : 0.40 + ev.swellNorm * 0.42;
           ctx.fillRect(nx, ny, noteW, 1.15);
@@ -1216,42 +1213,28 @@ export const PianoRoll16: React.FC<PianoRoll16Props> = ({ snapshot, dispatch }) 
       ctx.restore();
     }
 
-    // 7. Active Playhead Line (visible whenever playing OR scrubbed to non-zero subtick!)
-    const playBarFrac =
-      snapshot.transport.step +
-      (snapshot.transport.beat - 1) / 4 +
-      snapshot.transport.subTick / 400;
-    const playX = barToX(playBarFrac);
-    if (
-      (snapshot.transport.playing ||
-        (!snapshot.interaction.stepArmed && (snapshot.transport.beat > 1 || snapshot.transport.subTick > 0))) &&
-      playX >= KEYBOARD_W &&
-      playX <= w
-    ) {
-      ctx.save();
-      ctx.strokeStyle = '#fbbf24';
-      ctx.lineWidth = 1.6;
-      ctx.shadowColor = '#f59e0b';
-      ctx.shadowBlur = 6;
-      ctx.beginPath();
-      ctx.moveTo(playX, LOOP_RAIL_H);
-      ctx.lineTo(playX, h);
-      ctx.stroke();
-      // Small downward playhead cap in bar header
-      ctx.fillStyle = '#fef08a';
-      ctx.beginPath();
-      ctx.moveTo(playX - 4, LOOP_RAIL_H);
-      ctx.lineTo(playX + 4, LOOP_RAIL_H);
-      ctx.lineTo(playX, LOOP_RAIL_H + 5);
-      ctx.closePath();
-      ctx.fill();
-      ctx.restore();
-    }
-
     ctx.restore(); // unclip horizontal grid
     ctx.restore();
   }, [
-    snapshot,
+    snapshot.chords.bars,
+    snapshot.chords.glyphId,
+    snapshot.key,
+    snapshot.transport.step,
+    snapshot.transport.playing,
+    snapshot.transport.loopEnabled,
+    snapshot.transport.loopStart,
+    snapshot.transport.loopEnd,
+    snapshot.interaction.writeCursorBar,
+    snapshot.interaction.writeCursorSubdiv,
+    snapshot.interaction.stepArmed,
+    snapshot.interaction.composeAssistActive,
+    snapshot.interaction.captureBuffer,
+    snapshot.melody.active,
+    snapshot.melody.composer,
+    snapshot.melody.motion,
+    snapshot.melody.arcBars,
+    snapshot.voiceLeading.dynamic,
+    snapshot.modMatrix.dissonance.effective,
     isArpOnly,
     isMelFocus,
     cam,
@@ -1261,6 +1244,87 @@ export const PianoRoll16: React.FC<PianoRoll16Props> = ({ snapshot, dispatch }) 
     interactionTick,
     sizeTick,
   ]);
+
+  // Dedicated featherweight 60-FPS Playhead Overlay driven directly by hardware AudioContext.currentTime!
+  // Zero base-canvas redraws, zero React re-renders, zero CPU shadowBlur, zero x.x.75 pause!
+  const stoppedPlayheadKey = snapshot.transport.playing
+    ? 'PLAYING'
+    : `${snapshot.transport.step}:${snapshot.transport.beat}:${snapshot.transport.subTick}:${snapshot.interaction.stepArmed ? 1 : 0}`;
+
+  useEffect(() => {
+    if (isArpOnly) return;
+    const overlay = playheadCanvasRef.current;
+    if (!overlay) return;
+    let rafId = 0;
+
+    const drawPlayhead = () => {
+      const snap = snapshotRef.current;
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const rect = overlay.getBoundingClientRect();
+      const w = Math.max(200, Math.floor(rect.width));
+      const h = Math.max(100, Math.floor(rect.height));
+
+      if (overlay.width !== Math.floor(w * dpr) || overlay.height !== Math.floor(h * dpr)) {
+        overlay.width = Math.floor(w * dpr);
+        overlay.height = Math.floor(h * dpr);
+      }
+
+      const ctx = overlay.getContext('2d');
+      if (!ctx) return;
+
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, w, h);
+
+      const livePos = snap.transport.playing ? unifiedScheduler.getLivePlayheadBarPos() : null;
+      const playBarFrac =
+        livePos !== null
+          ? livePos
+          : snap.transport.step + (snap.transport.beat - 1) / 4 + snap.transport.subTick / 400;
+
+      const gridW = Math.max(60, w - KEYBOARD_W);
+      const pxPerBar = gridW / cam.visBars;
+      const playX = KEYBOARD_W + (playBarFrac - cam.viewStartBar) * pxPerBar;
+
+      const showLine =
+        snap.transport.playing ||
+        (!snap.interaction.stepArmed && (snap.transport.beat > 1 || snap.transport.subTick > 0));
+
+      if (showLine && playX >= KEYBOARD_W && playX <= w) {
+        // 2-pass luminous needle (zero CPU shadowBlur!)
+        ctx.strokeStyle = 'rgba(245, 158, 11, 0.28)';
+        ctx.lineWidth = 5;
+        ctx.beginPath();
+        ctx.moveTo(playX, LOOP_RAIL_H);
+        ctx.lineTo(playX, h);
+        ctx.stroke();
+
+        ctx.strokeStyle = '#fbbf24';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(playX, LOOP_RAIL_H);
+        ctx.lineTo(playX, h);
+        ctx.stroke();
+
+        // Crisp downward playhead cap in bar header
+        ctx.fillStyle = '#fef08a';
+        ctx.beginPath();
+        ctx.moveTo(playX - 4, LOOP_RAIL_H);
+        ctx.lineTo(playX + 4, LOOP_RAIL_H);
+        ctx.lineTo(playX, LOOP_RAIL_H + 5);
+        ctx.closePath();
+        ctx.fill();
+      }
+
+      if (snap.transport.playing) {
+        rafId = window.requestAnimationFrame(drawPlayhead);
+      }
+    };
+
+    drawPlayhead();
+    return () => {
+      if (rafId) window.cancelAnimationFrame(rafId);
+    };
+  }, [isArpOnly, isSplit, splitOrientation, cam, sizeTick, stoppedPlayheadKey]);
 
   // =========================================================================
   // HIT-TESTING & DIRECT DAW INTERACTION (Guardrails #1–#7)
@@ -2364,6 +2428,17 @@ export const PianoRoll16: React.FC<PianoRoll16Props> = ({ snapshot, dispatch }) 
                   onWheel={handleWheel}
                   title="Piano Roll • Drag Piano Keys to zoom pitch • Drag Bar Ruler to zoom/scrub timeline • Drag grid to marquee-select • Delete key erases"
                 />
+                <canvas
+                  ref={playheadCanvasRef}
+                  style={{
+                    position: 'absolute',
+                    inset: 0,
+                    width: '100%',
+                    height: '100%',
+                    pointerEvents: 'none',
+                    zIndex: 2,
+                  }}
+                />
               </div>
 
               <div
@@ -2408,6 +2483,17 @@ export const PianoRoll16: React.FC<PianoRoll16Props> = ({ snapshot, dispatch }) 
                     ? 'Focused Melody Editor • Double-click grid to draw note • Drag notes to move • Drag right edge to resize • Drag grid to marquee-select • Delete key erases'
                     : 'Piano Roll • Drag Piano Keys to zoom pitch • Drag Bar Ruler to zoom/scrub timeline • Drag grid to marquee-select • Delete key erases'
                 }
+              />
+              <canvas
+                ref={playheadCanvasRef}
+                style={{
+                  position: 'absolute',
+                  inset: 0,
+                  width: '100%',
+                  height: '100%',
+                  pointerEvents: 'none',
+                  zIndex: 2,
+                }}
               />
             </div>
           )}
