@@ -22,7 +22,7 @@
 | **`f005441`** | **Clean `COMPOSE_FRESH` + Audio-Crystal 0-Render Clock:** Clean-slate `FRESH` deck, direct `rAF` hardware audio-crystal LCD refs, zero 24-pad CSS filters, `startTransition` playback ticks, and 9th-chord (`V79`) upper-extension fix. |
 | **`4a14408`** | **All-6-Pair `O(1)` SATB Solver + Playhead Live-Edit Anchor + `DUR` Smart-Step:** Zero-alloc SATB solver, Drop→Sculpt IRT across Bars 1–16, exact `3/4 → Beat 4` `DUR` stepping, zero-drift `.base` recall. |
 
-### Latest Uncommitted Unified Build (`17/17 PASS` — Local, Ready for User Test & Push Approval)
+### Committed Locally, NOT Pushed (`0d16e7c` on `main`, `17/17 PASS` — awaiting user test & push approval)
 - **Conservatory Harmony & Counterpoint Upgrades (`H1`–`H4`):**
   - `src/engine/voiceLeading.ts`: Tendency-tone resolution scoring (`^7 ↑ ^1` leading tone, chordal 7th downward step `^4 ↓ ^3`), strict melodic augmented-2nd (`♯7 ↔ ♭6`) prohibition across all 24 keys (`0` aug-2nds across 144 `V7` transitions), deceptive `V7 → VI` doubled-3rd (`^1`) preference (`65/72` = `90.3%`), and full 6-voice `13th` chord realization (`root/3rd/5th/7th/9th/13th`, rose `#fb7185` 6th voice on `PianoRoll16`).
   - `src/engine/melodyEngine.ts`: Chord-aware active-pitch-class scale mask + strong-beat `m2/b9` cross-relation clash guard (`0` `m2/b9` rubs across all 16 composers in minor).
