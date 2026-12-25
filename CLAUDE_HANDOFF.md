@@ -266,3 +266,20 @@ Severity: **V** = violation, **W** = warning, **I** = info. Intervals are in sem
     - Total non-gap `V`: `642 → 405` (`−237`).
   - **Files touched:** `src/engine/voiceLeading.ts`, `src/engine/melodyEngine.ts`, `tests/harmonySuite.ts`, `CLAUDE_HANDOFF.md` (+ regenerated `checker/corpus/*.mid` and `checker/reports/theory_report.{md,json}`). Zero edits to checker code or fixtures.
   - **Checks:** `npm run build` OK • `npm run test:harmony` **20/20 PASS** • `npm run check:theory:fixtures` **12/12 PASS** • `npm run check:theory` OK.
+- **T5 — Solver costs for chorale texture (DONE):**
+  - **Changes made:**
+    1. `solveVoicingNumericO1` (`src/engine/voiceLeading.ts`):
+       - **R5 (upper spacing ≤ 12st, Q2):** Routed `SPREAD` width into the Bass–Tenor gap by anchoring Alto close beneath Soprano (`candSop - 5`) and Tenor close beneath Alto (`candAlto - 5`), and raised the `> 12st` spacing penalty from `14 → 95`.
+       - **R4 (adjacent voice overlap):** Added `+85` overlap penalties on `S < prevA`, `A > prevS || A < prevT`, `T > prevA || T < prevB`, plus an octave-drop guard when `bass > prevTenor && bass - 12 >= 36`.
+       - **R2 (contrary perfects):** Added `+180` for contrary-motion P5/P8 across all 6 SATB pairs (below R1's `400` so it never trades a contrary 5th for a parallel 5th).
+       - **R3 (hidden outer perfects):** Added `+95` when outer voices move in similar motion into P5/P8 with a soprano leap (`> 2st`).
+    2. Added Suite #21 (`t5-chorale-texture`): asserts R5/R4/R2/R3 across 1,152 AUTO bars (all 24 keys × 3 takes) — achieved **`R5=0, R4=0, R2=0, R3=0`** in AUTO!
+  - **Before (post-T4) → After (`npm run check:theory`, 80 pieces, 1,199 transitions):**
+    - `R2`: `51 → 0` (**0** across all 80 pieces)
+    - `R5`: `58 → 0` (**0** across all 80 pieces)
+    - `R4`: `96 → 32` (**0** in all 72 AUTO pieces; 32 in presets)
+    - `R3`: `19 → 10` (**0** in all 72 AUTO pieces; 10 in presets)
+    - `R1` in AUTO stays **`0`**, `R6` = `1`, `R9` = `0`, `R11:V` = `3` (**0** in AUTO).
+    - Total non-gap `V`: `405 → 233` (`−172`; down from `665` baseline, `−65%`).
+  - **Files touched:** `src/engine/voiceLeading.ts`, `tests/harmonySuite.ts`, `CLAUDE_HANDOFF.md` (+ regenerated `checker/corpus/*.mid` and `checker/reports/theory_report.{md,json}`). Zero edits to checker code or fixtures.
+  - **Checks:** `npm run build` OK • `npm run test:harmony` **21/21 PASS** • `npm run check:theory:fixtures` **12/12 PASS** • `npm run check:theory` OK.

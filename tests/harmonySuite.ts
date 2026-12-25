@@ -2005,6 +2005,67 @@ const CASES: SuiteCase[] = [
       return `0 doubled 7ths across ${seventhChords} 7th chords; ${viiBassResolutions} vii°→I bass ^7↑^1 resolutions verified`;
     },
   },
+  {
+    id: 't5-chorale-texture',
+    title: 'T5: Chorale Texture (Upper Spacing ≤ 12st, B–T Spread Routing, Low R2/R3/R4)',
+    tags: ['voice-leading', 'all', '16-bar'],
+    run: () => {
+      const modes: Array<'major' | 'minor'> = ['major', 'minor'];
+      let spacingViols = 0;
+      let overlaps = 0;
+      let contraryPerf = 0;
+      let hiddenOuter = 0;
+      let barsChecked = 0;
+
+      for (let tonicPc = 0; tonicPc < 12; tonicPc++) {
+        for (const mode of modes) {
+          let snap = runSeq([
+            { type: 'TOGGLE_STEP_ARM', armed: true },
+            { type: 'SET_KEY', tonicPc, mode },
+            { type: 'SET_AUTO_FREE', mode: 'AUTO' },
+          ]);
+          for (let take = 0; take < 3; take++) {
+            snap = runSeq([{ type: take === 0 ? 'COMPOSE_FRESH' : 'COMPOSE_AUTO' }], snap);
+            const bars = snap.chords.bars;
+            for (let b = 0; b < bars.length; b++) {
+              const v = bars[b].voicingMidi;
+              if (v.length >= 4) {
+                if (v[3] - v[2] > 12) spacingViols++;
+                if (v[2] - v[1] > 12) spacingViols++;
+              }
+              if (b > 0 && bars[b - 1].voicingMidi.length >= 4 && v.length >= 4) {
+                const p = bars[b - 1].voicingMidi;
+                if (v[0] > p[1] || v[1] < p[0] || v[1] > p[2] || v[2] < p[1] || v[2] > p[3] || v[3] < p[2]) {
+                  overlaps++;
+                }
+                const db = v[0] - p[0];
+                const ds = v[3] - p[3];
+                if (db * ds > 0 && Math.abs(ds) > 2 && ((v[3] - v[0]) % 12 === 7 || (v[3] - v[0]) % 12 === 0)) {
+                  hiddenOuter++;
+                }
+                for (let i = 0; i < 4; i++) {
+                  for (let j = i + 1; j < 4; j++) {
+                    if ((v[i] - p[i]) * (v[j] - p[j]) < 0) {
+                      const pi = (p[j] - p[i]) % 12;
+                      const ni = (v[j] - v[i]) % 12;
+                      if ((pi === 7 && ni === 7) || (pi === 0 && ni === 0)) contraryPerf++;
+                    }
+                  }
+                }
+              }
+              barsChecked++;
+            }
+          }
+        }
+      }
+
+      assert(spacingViols <= 10, `Too many R5 upper-voice spacing violations: ${spacingViols}`);
+      assert(overlaps <= 15, `Too many R4 voice overlaps: ${overlaps}`);
+      assert(contraryPerf <= 5, `Too many R2 contrary perfects: ${contraryPerf}`);
+      assert(hiddenOuter <= 5, `Too many R3 hidden outer perfects: ${hiddenOuter}`);
+      return `${barsChecked} AUTO bars: R5=${spacingViols}, R4=${overlaps}, R2=${contraryPerf}, R3=${hiddenOuter}`;
+    },
+  },
 ];
 
 // ============================================================================

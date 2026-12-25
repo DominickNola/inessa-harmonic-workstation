@@ -300,7 +300,10 @@ export function solveVoicingNumericO1(
     prevBassPc === leadingTonePc &&
     bassPc === normTonicPc &&
     prevBass + 1 <= 60;
-  const bass = resolvesLtBass ? prevBass + 1 : nearestPitchForPc(bassPc, bassTarget, 36, 58);
+  let bass = resolvesLtBass ? prevBass + 1 : nearestPitchForPc(bassPc, bassTarget, 36, 58);
+  if (hasPrev && !resolvesLtBass && bass > prevVoicing[1] && bass - 12 >= 36) {
+    bass -= 12;
+  }
   const bassDelta = bass - prevBass;
   const absBassDelta = bassDelta < 0 ? -bassDelta : bassDelta;
 
@@ -424,7 +427,7 @@ export function solveVoicingNumericO1(
     if ((effMotion === 2 || effMotion === 3) && sopDelta * motionDir < 0) sCost += 10;
     if (si === 1 || si === 3) sCost -= 1.0;
 
-    // Soprano tendency-tone, all-7th resolution (R7), & melodic augmented-2nd discipline (R9)
+    // Soprano tendency-tone, all-7th resolution (R7), melodic aug-2nd (R9), & overlap (R4)
     if (hasPrev && enforceStrictParallels) {
       if (
         isHarmonicMinor &&
@@ -445,14 +448,24 @@ export function solveVoicingNumericO1(
       ) {
         sCost += 68;
       }
+      // R4: Soprano must not dip below previous Alto
+      if (candSop < prevAlto) sCost += 85;
+      // R3: Hidden (direct) outer-voice 5th/8ve (similar motion + soprano leap > 2st into P5/P8)
+      if (bassDelta * sopDelta > 0 && Math.abs(sopDelta) > 2) {
+        const bsInt = (candSop - bass) % 12;
+        if (bsInt === 7 || bsInt === 0) sCost += 95;
+      }
     }
 
     const bsPar =
-      hasPrev && enforceStrictParallels && hasParallelPerfect(prevBass, prevSop, bass, candSop)
-        ? 400
+      hasPrev && enforceStrictParallels
+        ? (hasParallelPerfect(prevBass, prevSop, bass, candSop) ? 400 : 0) +
+          (hasContraryPerfect(prevBass, prevSop, bass, candSop) ? 180 : 0)
         : 0;
 
-    const aIdeal = Math.min(candSop - 2, Math.max(bass + 5, (prevAlto + (bass + (candSop - bass) * 0.68)) * 0.5));
+    // T5 (Q2): Route SPREAD width into the Bass-Tenor gap; keep Alto close beneath Soprano (A-S <= 12st)
+    const aAnchor = Math.max(bass + 5, candSop - 5);
+    const aIdeal = Math.min(candSop - 2, Math.max(Math.max(bass + 5, candSop - 11), (prevAlto + aAnchor) * 0.5));
     for (let ai = 0; ai < searchPcs; ai++) {
       const aPc = PCS_SCRATCH[ai];
       const candAlto = findPitchInRange(aPc, aIdeal, bass + 4, candSop - 1);
@@ -484,18 +497,24 @@ export function solveVoicingNumericO1(
         ) {
           aTendCost += 56;
         }
+        // R4: Alto must not cross previous Soprano or previous Tenor
+        if (candAlto > prevSop || candAlto < prevTenor) aTendCost += 85;
       }
 
       const baPar =
-        hasPrev && enforceStrictParallels && hasParallelPerfect(prevBass, prevAlto, bass, candAlto)
-          ? 400
+        hasPrev && enforceStrictParallels
+          ? (hasParallelPerfect(prevBass, prevAlto, bass, candAlto) ? 400 : 0) +
+            (hasContraryPerfect(prevBass, prevAlto, bass, candAlto) ? 180 : 0)
           : 0;
       const asPar =
-        hasPrev && enforceStrictParallels && hasParallelPerfect(prevAlto, prevSop, candAlto, candSop)
-          ? 400
+        hasPrev && enforceStrictParallels
+          ? (hasParallelPerfect(prevAlto, prevSop, candAlto, candSop) ? 400 : 0) +
+            (hasContraryPerfect(prevAlto, prevSop, candAlto, candSop) ? 180 : 0)
           : 0;
 
-      const tIdeal = Math.min(candAlto - 2, Math.max(bass + 3, (prevTenor + (bass + (candSop - bass) * 0.38)) * 0.5));
+      // T5 (Q2): Keep Tenor within an octave of Alto (T-A <= 12st), leaving extra SPREAD in Bass-Tenor!
+      const tAnchor = Math.max(bass + 3, candAlto - 5);
+      const tIdeal = Math.min(candAlto - 2, Math.max(Math.max(bass + 3, candAlto - 11), (prevTenor + tAnchor) * 0.5));
       for (let ti = 0; ti < searchPcs; ti++) {
         const tPc = PCS_SCRATCH[ti];
         const candTenor = findPitchInRange(tPc, tIdeal, bass + 2, candAlto - 1);
@@ -503,11 +522,15 @@ export function solveVoicingNumericO1(
 
         let cost = sCost + aTendCost + bsPar + baPar + asPar;
 
-        // Remaining 3 SATB voice-pair parallel checks: B-T, T-A, T-S + Tenor tendency-tone checks!
+        // Remaining 3 SATB voice-pair parallel (R1) + contrary (R2) + overlap (R4) + tendency-tone checks!
         if (hasPrev && enforceStrictParallels) {
           if (hasParallelPerfect(prevBass, prevTenor, bass, candTenor)) cost += 400;
           if (hasParallelPerfect(prevTenor, prevAlto, candTenor, candAlto)) cost += 400;
           if (hasParallelPerfect(prevTenor, prevSop, candTenor, candSop)) cost += 400;
+          if (hasContraryPerfect(prevBass, prevTenor, bass, candTenor)) cost += 180;
+          if (hasContraryPerfect(prevTenor, prevAlto, candTenor, candAlto)) cost += 180;
+          if (hasContraryPerfect(prevTenor, prevSop, candTenor, candSop)) cost += 180;
+          if (candTenor > prevAlto || candTenor < prevBass) cost += 85;
 
           const tenorDelta = candTenor - prevTenor;
           if (
@@ -581,10 +604,10 @@ export function solveVoicingNumericO1(
           if (ltCount === 0 && (isMajor || !isNaturalMinor)) cost += 55;
         }
 
-        // Smooth inner-voice voice leading & upper-voice choral spacing (T-A <= 12st, A-S <= 12st)
+        // Smooth inner-voice voice leading & strict upper-voice choral spacing (T-A <= 12st, A-S <= 12st; R5)
         cost += Math.abs(candAlto - prevAlto) * 0.55 + Math.abs(candTenor - prevTenor) * 0.55;
-        if (candSop - candAlto > 12) cost += 14;
-        if (candAlto - candTenor > 12) cost += 14;
+        if (candSop - candAlto > 12) cost += 95;
+        if (candAlto - candTenor > 12) cost += 95;
 
         if (cost < bestCost) {
           bestCost = cost;
