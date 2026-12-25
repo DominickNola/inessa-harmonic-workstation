@@ -115,24 +115,56 @@ export function buildStandardMidiFile(snapshot: InessaSnapshot): Uint8Array {
   }
   fullEvents.push(0x00, 0xff, 0x2f, 0x00);
 
-  // Tracks 2-5: Separate SATB voices (Bass, Tenor, Alto, Soprano)
+  // Tracks 2-5: Separate SATB voices (Bass, Tenor, Alto, Soprano) — honors sub-bar & cross-bar noteEvents identically to Track 1!
   const voiceNames = ['Inessa Bass (B)', 'Inessa Tenor (T)', 'Inessa Alto (A)', 'Inessa Soprano (S)'];
   const voiceTracks: number[][] = voiceNames.map((name, vIdx) => {
-    const evs: number[] = [...encodeTrackName(name)];
     const ch = (vIdx + 1) & 0x0f;
-    let gap = 0;
+    const rawEvs: { tick: number; type: 0 | 1; note: number; vel: number }[] = [];
+
     for (let b = 0; b < snapshot.chords.bars.length; b++) {
-      const voicing = snapshot.chords.bars[b].voicingMidi;
-      if (voicing.length === 0) {
-        gap += barTicks;
+      const bar = snapshot.chords.bars[b];
+      if (bar.noteEvents && bar.noteEvents.length > 0) {
+        // Group noteEvents by onset tick so each sub-bar / cross-bar chord splits cleanly into pitch-sorted B/T/A/S
+        const byOnset = new Map<number, { midi: number; offTick: number; vel: number }[]>();
+        for (let i = 0; i < bar.noteEvents.length; i++) {
+          const ev = bar.noteEvents[i];
+          const onTick = b * barTicks + Math.round((ev.startSubdiv + ev.subFrac) * sixteenthTicks);
+          const offTick = onTick + Math.max(30, Math.round(ev.durSixteenths * sixteenthTicks));
+          let grp = byOnset.get(onTick);
+          if (!grp) {
+            grp = [];
+            byOnset.set(onTick, grp);
+          }
+          grp.push({ midi: ev.midi & 0x7f, offTick, vel: ev.velocity & 0x7f });
+        }
+        for (const [onTick, grp] of byOnset) {
+          grp.sort((a, b2) => a.midi - b2.midi);
+          const picked = grp[Math.min(vIdx, grp.length - 1)];
+          rawEvs.push({ tick: onTick, type: 1, note: picked.midi, vel: picked.vel });
+          rawEvs.push({ tick: picked.offTick, type: 0, note: picked.midi, vel: 0 });
+        }
         continue;
       }
+
+      const voicing = bar.voicingMidi;
+      if (voicing.length === 0) continue;
       const barGateTicks = gateTicksForBar(b);
       const vel = velForBar(b, 92);
       const note = voicing[Math.min(vIdx, voicing.length - 1)] & 0x7f;
-      evs.push(...writeVarLen(gap), 0x90 | ch, note, vel);
-      evs.push(...writeVarLen(barGateTicks), 0x80 | ch, note, 0);
-      gap = barTicks - barGateTicks;
+      const onTick = b * barTicks;
+      const offTick = onTick + barGateTicks;
+      rawEvs.push({ tick: onTick, type: 1, note, vel });
+      rawEvs.push({ tick: offTick, type: 0, note, vel: 0 });
+    }
+
+    rawEvs.sort((a, b) => (a.tick !== b.tick ? a.tick - b.tick : a.type - b.type));
+    const evs: number[] = [...encodeTrackName(name)];
+    let lastTick = 0;
+    for (let i = 0; i < rawEvs.length; i++) {
+      const ev = rawEvs[i];
+      const delta = Math.max(0, ev.tick - lastTick);
+      lastTick = ev.tick;
+      evs.push(...writeVarLen(delta), (ev.type === 1 ? 0x90 : 0x80) | ch, ev.note, ev.vel);
     }
     evs.push(0x00, 0xff, 0x2f, 0x00);
     return evs;

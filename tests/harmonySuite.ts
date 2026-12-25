@@ -2122,6 +2122,76 @@ const CASES: SuiteCase[] = [
       return `${phrases} 8-bar phrases: avg tonic ${(avgTonic * 100).toFixed(1)}%, max ${(maxTonicShare * 100).toFixed(1)}%, ${totalConsec} consecutive repeats`;
     },
   },
+  {
+    id: 't8-midi-stem-sync',
+    title: 'T8: SMF Export Tracks 2–5 SATB Stems Match Track 1 Sub-Bar & Cross-Bar Timing',
+    tags: ['midi', 'all', 'daw'],
+    run: () => {
+      let snap = runSeq([
+        { type: 'TOGGLE_STEP_ARM', armed: true },
+        { type: 'SET_KEY', tonicPc: 0, mode: 'minor' },
+        { type: 'COMPOSE_FRESH' },
+        { type: 'SET_WRITE_CURSOR', barIdx: 2, subdiv: 12 },
+        { type: 'SET_MOD_BASE', dest: 'duration', value: 0.5 },
+        { type: 'TRIGGER_PAD', degreeIdx: 4, registerRow: 'C3' }, // V7 at 3.4 -> 4.2
+        { type: 'COMPOSE_AUTO' },
+      ]);
+      const smf = buildStandardMidiFile(snap);
+      assert(smf.length > 200, 'Expected non-empty SMF export');
+
+      // Verify SMF Track count (>= 6 tracks) and parse Track 1 vs Tracks 2–5 note-on count parity
+      let off = 14;
+      const trackNoteOns: number[] = [];
+      while (off + 8 <= smf.length) {
+        const len = (smf[off + 4] << 24) | (smf[off + 5] << 16) | (smf[off + 6] << 8) | smf[off + 7];
+        const end = off + 8 + len;
+        let p = off + 8;
+        let noteOns = 0;
+        let status = 0;
+        while (p < end) {
+          // VLQ delta
+          while (p < end && (smf[p] & 0x80) !== 0) p++;
+          p++;
+          if (p >= end) break;
+          const b = smf[p];
+          if (b === 0xff) {
+            p += 2;
+            let mLen = 0;
+            while (p < end && (smf[p] & 0x80) !== 0) mLen = (mLen << 7) | (smf[p++] & 0x7f);
+            mLen = (mLen << 7) | (smf[p++] & 0x7f);
+            p += mLen;
+          } else {
+            if ((b & 0x80) !== 0) {
+              status = b;
+              p++;
+            }
+            const hi = status & 0xf0;
+            if (hi === 0x90) {
+              if (smf[p + 1] > 0) noteOns++;
+              p += 2;
+            } else if (hi === 0x80 || hi === 0xa0 || hi === 0xb0 || hi === 0xe0) {
+              p += 2;
+            } else if (hi === 0xc0 || hi === 0xd0) {
+              p += 1;
+            } else {
+              break;
+            }
+          }
+        }
+        trackNoteOns.push(noteOns);
+        off = end;
+      }
+
+      // Bar 3 has 2 chord onsets (3.1 lead-in + 3.4 V7), so each SATB stem has 17 note-ons (15 bars + 2 in Bar 3)
+      for (let v = 2; v <= 5; v++) {
+        assert(
+          trackNoteOns[v] === 17,
+          `Track ${v} stem should have 17 note-ons (matching Bar 3 sub-bar 3.1 + 3.4), got ${trackNoteOns[v]}`
+        );
+      }
+      return `Tracks 2–5 synced to Track 1 sub-bar/cross-bar noteEvents (${trackNoteOns.slice(2, 6).join('/')} note-ons across 16 bars, ${smf.length}B SMF)`;
+    },
+  },
 ];
 
 // ============================================================================

@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-25T10:36:30.579Z",
+  "generatedAt": "2026-12-25T10:38:17.565Z",
   "corpusPieces": 80,
   "totalSonorities": 1281,
   "totalTransitions": 1201,
@@ -183,8 +183,8 @@
       "rule": "INFO:export-mismatch",
       "severity": "I",
       "title": "SMF Track 1 vs Tracks 2–5 SATB stem mismatch",
-      "count": 2,
-      "ratePer100Transitions": 0.17
+      "count": 0,
+      "ratePer100Transitions": 0
     }
   ],
   "keyBreakdown": [
@@ -9659,20 +9659,7 @@
       "detail": "Bar 13 downbeat label mismatch: checker=\"?{0,3,8,10}\" vs engine=\"VI9\" ([Ab2, C3, Eb3, C4, Bb4])"
     }
   ],
-  "exportMismatches": [
-    {
-      "pieceId": "scenario_crossbar",
-      "scenario": "crossbar",
-      "barBeatSix": "3.1.1",
-      "detail": "Bar 3 SMF Track 1 vs Tracks 2–5 mismatch at downbeat: Track 1=[D3, Ab3, F4, Ab4] vs SATB tracks=[G2, F3, B3, D4]"
-    },
-    {
-      "pieceId": "scenario_crossbar",
-      "scenario": "crossbar",
-      "barBeatSix": "4.1.1",
-      "detail": "Bar 4 SMF Track 1 vs Tracks 2–5 mismatch at downbeat: Track 1=[G2, F3, B3, D4] vs SATB tracks=[Ab2, C3, Eb3, C4]"
-    }
-  ],
+  "exportMismatches": [],
   "violationsNonR13": [
     {
       "pieceId": "auto_00_C_major_1",

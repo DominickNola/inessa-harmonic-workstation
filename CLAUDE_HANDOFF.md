@@ -304,3 +304,11 @@ Severity: **V** = violation, **W** = warning, **I** = info. Intervals are in sem
     - Bonus: `R7` dropped `141 → 97`; total non-gap `V` dropped `234 → 212` (down from `665` baseline, `−68%`).
   - **Files touched:** `src/engine/voiceLeading.ts`, `tests/harmonySuite.ts`, `CLAUDE_HANDOFF.md` (+ regenerated `checker/corpus/*.mid` and `checker/reports/theory_report.{md,json}`). Zero edits to checker code or fixtures.
   - **Checks:** `npm run build` OK • `npm run test:harmony` **22/22 PASS** • `npm run check:theory:fixtures` **12/12 PASS** • `npm run check:theory` OK.
+- **T8 — MIDI export stems (DONE — ALL SECTION 6 TASKS T1–T8 COMPLETE):**
+  - **Changes made:**
+    1. `buildStandardMidiFile` (`src/audio/midiExport.ts`): Tracks 2–5 (SATB stems) now group `bar.noteEvents` by onset tick, sort each onset cluster ascending (`B, T, A, S`), and emit the exact sub-bar and cross-bar `onTick`/`offTick` timing matching Track 1 (with `note-off` sorted before `note-on` at identical ticks).
+    2. Added Suite #23 (`t8-midi-stem-sync`): verifies Tracks 2–5 export all 17 note-ons (15 bars + 2 sub-bar onsets in Bar 3) on `scenario_crossbar`.
+  - **Before → After (`npm run check:theory`, 80 pieces, 1,201 transitions):**
+    - `INFO:export-mismatch`: `2 → 0` (**target met!**)
+  - **Files touched:** `src/audio/midiExport.ts`, `tests/harmonySuite.ts`, `CLAUDE_HANDOFF.md` (+ regenerated `checker/corpus/scenario_crossbar.mid` and `checker/reports/theory_report.{md,json}`). Zero edits to checker code or fixtures.
+  - **Checks:** `npm run build` OK • `npm run test:harmony` **23/23 PASS** • `npm run check:theory:fixtures` **12/12 PASS** • `npm run check:theory` OK.

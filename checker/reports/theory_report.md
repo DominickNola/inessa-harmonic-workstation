@@ -31,7 +31,7 @@
 | **R15** | `V` | Same-pitch Ch 1 note overlap | 0 | 0.00 | — |
 | **INFO:frustrated-LT** | `I` | Frustrated inner-voice LT (^7 -> ^5) | 80 | 6.66 | `auto_04_E_major_2` (3), `auto_05_F_major_2` (3), `auto_05_F_minor_2` (3), `auto_06_Gb_major_2` (3), `auto_06_Gb_minor_2` (3) |
 | **INFO:texture-change** | `I` | Voice-count texture change (4 <-> 5/6) | 254 | 21.15 | `preset_tristan` (5), `auto_00_C_major_3` (4), `auto_00_C_minor_1` (4), `auto_00_C_minor_2` (4), `auto_00_C_minor_3` (4) |
-| **INFO:export-mismatch** | `I` | SMF Track 1 vs Tracks 2–5 SATB stem mismatch | 2 | 0.17 | `scenario_crossbar` (2) |
+| **INFO:export-mismatch** | `I` | SMF Track 1 vs Tracks 2–5 SATB stem mismatch | 0 | 0.00 | — |
 
 ## 2. Per-Key Breakdown (72 `COMPOSE_AUTO` Pieces Across All 24 Keys)
 
@@ -306,12 +306,6 @@
 | 77 | `R14m` | `scenario_partial` | `10.1.1` | Bar 10 downbeat label mismatch: checker="ii7" vs engine="iiø7" ([D2, F2, D3, C4]) |
 | 78 | `R14m` | `scenario_partial` | `13.1.1` | Bar 13 downbeat label mismatch: checker="?{0,3,8,10}" vs engine="VI9" ([Ab2, C3, Eb3, C4, Bb4]) |
 
-### 6.1 SMF Track 1 vs Tracks 2–5 SATB Stem Mismatches (`2` bars)
-| # | Piece | Pos | Detail |
-| ---: | :--- | :--- | :--- |
-| 1 | `scenario_crossbar` | `3.1.1` | Bar 3 SMF Track 1 vs Tracks 2–5 mismatch at downbeat: Track 1=[D3, Ab3, F4, Ab4] vs SATB tracks=[G2, F3, B3, D4] |
-| 2 | `scenario_crossbar` | `4.1.1` | Bar 4 SMF Track 1 vs Tracks 2–5 mismatch at downbeat: Track 1=[G2, F3, B3, D4] vs SATB tracks=[Ab2, C3, Eb3, C4] |
-
 ## 7. Engine Bugs & Conservatory Findings (Plain-Language Summary)
 
 1. **Unaudited Extension-Voice Parallels (`R1` = `39` total; `0` in `COMPOSE_AUTO`, `39` in planing/romantic presets):** The voicing solver sorts first, then audits parallels on `notes[0..3]` only — extension voices 5/6 are never checked, and the fallback extension placement can land inside the SATB span so voice indices shift after sorting (e.g. `auto_04_E_minor_2` `[T, V5]: C4/G5 -> B3/F#5`, `auto_08_Ab_major_2` `[A, S]: Bb4/F5 -> C5/G5`). The repo test helper also checks only 4 voices, and `parallelClean` is reported but not enforced.
@@ -320,4 +314,4 @@
 4. **Unchecked Counterpoint Rules in Voicing Solver (`R2` = `0`, `R3` = `22`, `R4` = `36`, `R5` = `0`):** The solver has no cost terms for adjacent-voice overlap (`R4`), contrary 5ths/8ves (`R2`, e.g. `G2/D4 -> C2/G4`), outer-voice hidden 5ths/8ves (`R3`), or upper-voice `<= 12 st` chorale spacing (`R5`, triggered when default `spread = 0.60` targets wide ~22-semitone piano voicings).
 5. **Roman Numeral Spelling & `vii°79` Vocabulary (`R14s` = `2`, `R14v` = `0`):** Engine labels major-7th chords as `I7`/`IV7` instead of `Imaj7`/`IVmaj7`, minor half-diminished `iiø7` as `ii°7`, ninth chords as `V79`/`I79` instead of `V9`/`Imaj9`, and generates non-standard `vii°79` (`vii°7`/`viiø7` + added 9th).
 6. **Mid-Bar Pre-Chord Silence Gap (`R13`) & Tonic Camping (`R12`):** In `scenario_crossbar`, placing `V7` at `3.4` marks Bar 3 as written so `COMPOSE_AUTO` leaves `3.1–3.3` completely silent (`[27, 44)` = `17` sixteenths after Bar 2's `11/16` gate). Across `72` `AUTO` runs, tonic appears on `39.8%` of downbeats (up to `62.5%`, `5/8` bars) with `35` consecutive identical downbeats.
-7. **SMF Track 2–5 SATB Stem Desync (`INFO:export-mismatch` = `2`):** Tracks 2–5 write one bar-aligned chord from `voicingMidi` and ignore sub-bar/cross-bar `noteEvents`, playing `V7` on `3.1` (while Track 1 is silent until `3.4`) and `i` on `4.1` (while Track 1 is still sustaining `V7` until `4.2`).
+7. **SMF Track 2–5 SATB Stem Desync (`INFO:export-mismatch` = `0`):** Tracks 2–5 write one bar-aligned chord from `voicingMidi` and ignore sub-bar/cross-bar `noteEvents`, playing `V7` on `3.1` (while Track 1 is silent until `3.4`) and `i` on `4.1` (while Track 1 is still sustaining `V7` until `4.2`).
