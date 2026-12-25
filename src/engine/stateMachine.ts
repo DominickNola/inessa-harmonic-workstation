@@ -889,8 +889,8 @@ export function reduceSnapshot(state: InessaSnapshot, cmd: InessaCommand): Iness
 
     case 'NUDGE_PHASE': {
       const nextPhase = Math.max(
-        -120,
-        Math.min(120, Math.round((state.transport.phaseOffsetMs + cmd.deltaMs) * 10) / 10)
+        -25,
+        Math.min(25, Math.round((state.transport.phaseOffsetMs + cmd.deltaMs) * 10) / 10)
       );
       return Object.freeze({
         ...state,

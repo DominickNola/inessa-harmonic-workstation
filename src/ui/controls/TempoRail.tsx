@@ -36,8 +36,13 @@ export const TempoRail: React.FC<TempoRailProps> = ({
   const holdTimerRef = useRef<number | null>(null);
   const holdIntervalRef = useRef<number | null>(null);
   const holdActiveRef = useRef<{ dir: -1 | 1; engagedBend: boolean; shiftKey: boolean } | null>(null);
+  const globalCleanupRef = useRef<(() => void) | null>(null);
 
   const stopNudgeHold = (commitShortTap: boolean) => {
+    if (globalCleanupRef.current) {
+      globalCleanupRef.current();
+      globalCleanupRef.current = null;
+    }
     if (holdTimerRef.current !== null) {
       window.clearTimeout(holdTimerRef.current);
       holdTimerRef.current = null;
@@ -61,6 +66,7 @@ export const TempoRail: React.FC<TempoRailProps> = ({
 
   useEffect(() => {
     return () => {
+      if (globalCleanupRef.current) globalCleanupRef.current();
       if (holdTimerRef.current !== null) window.clearTimeout(holdTimerRef.current);
       if (holdIntervalRef.current !== null) window.clearInterval(holdIntervalRef.current);
     };
@@ -68,20 +74,37 @@ export const TempoRail: React.FC<TempoRailProps> = ({
 
   const startNudgePress = (dir: -1 | 1, e: React.PointerEvent<HTMLButtonElement>) => {
     e.preventDefault();
-    e.currentTarget.setPointerCapture(e.pointerId);
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      // Ignore synthetic/iframe pointer capture restrictions
+    }
     stopNudgeHold(false);
     holdActiveRef.current = { dir, engagedBend: false, shiftKey: e.shiftKey };
 
-    // After 165ms hold, engage true CDJ momentary jog-bend (±2.5% tempo bend + smooth 25ms/s persistent phase slide)
+    // Global safety net: guarantees hold interval & jog-bend ALWAYS stop even if pointer releases outside iframe/window
+    const onGlobalRelease = () => stopNudgeHold(false);
+    window.addEventListener('pointerup', onGlobalRelease);
+    window.addEventListener('pointercancel', onGlobalRelease);
+    window.addEventListener('mouseup', onGlobalRelease);
+    window.addEventListener('blur', onGlobalRelease);
+    globalCleanupRef.current = () => {
+      window.removeEventListener('pointerup', onGlobalRelease);
+      window.removeEventListener('pointercancel', onGlobalRelease);
+      window.removeEventListener('mouseup', onGlobalRelease);
+      window.removeEventListener('blur', onGlobalRelease);
+    };
+
+    // After 220ms hold, engage true CDJ momentary jog-bend (±2.5% tempo bend + controllable 12.5ms/s slide)
     holdTimerRef.current = window.setTimeout(() => {
       const cur = holdActiveRef.current;
       if (!cur) return;
       cur.engagedBend = true;
       dispatch({ type: 'SET_NUDGE_BEND', bend: dir });
       holdIntervalRef.current = window.setInterval(() => {
-        dispatch({ type: 'NUDGE_PHASE', deltaMs: dir * 1.0 }); // 1ms per 40ms = 25ms/sec smooth slide
+        dispatch({ type: 'NUDGE_PHASE', deltaMs: dir * 0.5 }); // 0.5ms per 40ms = 12.5ms/sec smooth slide
       }, 40);
-    }, 165);
+    }, 220);
   };
 
   const updateFromClientY = (clientY: number) => {
@@ -220,6 +243,7 @@ export const TempoRail: React.FC<TempoRailProps> = ({
           onPointerDown={(e) => startNudgePress(-1, e)}
           onPointerUp={() => stopNudgeHold(true)}
           onPointerCancel={() => stopNudgeHold(false)}
+          onLostPointerCapture={() => stopNudgeHold(false)}
           title="< NUDGE (Pull Back / Retard): Tap = -1.0ms (Shift = -0.5ms) • Hold = CDJ jog-bend (-2.5%)"
         >
           <div className="hw-phase-oled-bg" aria-hidden="true">
@@ -258,6 +282,7 @@ export const TempoRail: React.FC<TempoRailProps> = ({
           onPointerDown={(e) => startNudgePress(1, e)}
           onPointerUp={() => stopNudgeHold(true)}
           onPointerCancel={() => stopNudgeHold(false)}
+          onLostPointerCapture={() => stopNudgeHold(false)}
           title="NUDGE > (Push Forward / Advance): Tap = +1.0ms (Shift = +0.5ms) • Hold = CDJ jog-bend (+2.5%)"
         >
           <div className="hw-phase-oled-bg" aria-hidden="true">
