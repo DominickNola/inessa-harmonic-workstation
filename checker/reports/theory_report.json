@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-25T11:46:31.269Z",
+  "generatedAt": "2026-12-25T15:53:28.109Z",
   "corpusPieces": 80,
   "totalSonorities": 1281,
   "totalTransitions": 1201,
@@ -15,8 +15,8 @@
       "rule": "R1b",
       "severity": "W",
       "title": "Unequal 5ths (d5 -> P5 w/ Bass)",
-      "count": 0,
-      "ratePer100Transitions": 0
+      "count": 2,
+      "ratePer100Transitions": 0.17
     },
     {
       "rule": "R2",
@@ -36,8 +36,8 @@
       "rule": "R4",
       "severity": "V",
       "title": "Adjacent voice overlap",
-      "count": 38,
-      "ratePer100Transitions": 3.16
+      "count": 37,
+      "ratePer100Transitions": 3.08
     },
     {
       "rule": "R5",
@@ -50,8 +50,8 @@
       "rule": "R5b",
       "severity": "W",
       "title": "SATB vocal range excursion",
-      "count": 644,
-      "ratePer100Transitions": 53.62
+      "count": 663,
+      "ratePer100Transitions": 55.2
     },
     {
       "rule": "R6",
@@ -169,8 +169,8 @@
       "rule": "INFO:frustrated-LT",
       "severity": "I",
       "title": "Frustrated inner-voice LT (^7 -> ^5)",
-      "count": 36,
-      "ratePer100Transitions": 3
+      "count": 34,
+      "ratePer100Transitions": 2.83
     },
     {
       "rule": "INFO:texture-change",
@@ -9411,21 +9411,21 @@
       "scenario": "crossbar",
       "cls": "R14m",
       "barBeatSix": "3.1.1",
-      "detail": "Bar 3 downbeat label mismatch: checker=\"ii°\" vs engine=\"V7\" ([D2, Ab3, F4, D5])"
+      "detail": "Bar 3 downbeat label mismatch: checker=\"ii°\" vs engine=\"V7\" ([D3, Ab3, F4, D5])"
     },
     {
       "pieceId": "scenario_crossbar",
       "scenario": "crossbar",
       "cls": "R14m",
       "barBeatSix": "4.1.1",
-      "detail": "Bar 4 downbeat label mismatch: checker=\"V7\" vs engine=\"VI\" ([G2, F3, B3, D4])"
+      "detail": "Bar 4 downbeat label mismatch: checker=\"V7\" vs engine=\"VI\" ([G3, D4, B4, F5])"
     },
     {
       "pieceId": "scenario_crossbar",
       "scenario": "crossbar",
       "cls": "R14m",
       "barBeatSix": "11.1.1",
-      "detail": "Bar 11 downbeat label mismatch: checker=\"ii7\" vs engine=\"iiø7\" ([D3, C4, D4, F4])"
+      "detail": "Bar 11 downbeat label mismatch: checker=\"ii7\" vs engine=\"iiø7\" ([D3, C5, D5, F5])"
     },
     {
       "pieceId": "scenario_partial",
@@ -11702,25 +11702,6 @@
       },
       "notesStr": "Bb1 C3 E3 C4 E4",
       "engineBarLabel": "WT0(C-E)"
-    },
-    {
-      "pieceId": "scenario_crossbar",
-      "scenario": "crossbar",
-      "keyStr": "C minor",
-      "finding": {
-        "rule": "R4",
-        "severity": "V",
-        "at": 3,
-        "barBeatSix": "3.4.1",
-        "voices": [
-          "A",
-          "S"
-        ],
-        "checkerChord": "ii° -> V7",
-        "detail": "Voice overlap [A, S]: S moves to D4 below previous A F4"
-      },
-      "notesStr": "G2 F3 B3 D4",
-      "engineBarLabel": "V7"
     }
   ]
 }

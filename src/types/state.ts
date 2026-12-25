@@ -141,6 +141,7 @@ export interface BarSlot {
   readonly roman: string;                // Display label
   readonly functionTag: 'TONIC' | 'PREDOMINANT' | 'MEDIANT' | 'DOMINANT' | 'SUBMEDIANT' | 'LEADING';
   readonly registerRow: RegisterRow;
+  readonly strictPadOctave?: boolean;    // True when placed via live pad matrix (strict C2/C3/C4 octave + col-8 octave-up)
   readonly inversion: InversionModifier;
   readonly extensions: readonly ExtensionModifier[];
   readonly voicingMidi: readonly number[]; // Sorted low->high MIDI notes (B, T, A, S [+ ext])

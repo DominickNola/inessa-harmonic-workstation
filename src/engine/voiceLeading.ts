@@ -464,7 +464,8 @@ export function solveVoicingNumericO1(
   out: NumericVoicingBuffer = DEFAULT_SOLVE_OUT,
   motionDir: 1 | -1 = 1,
   chromaticCode: number = CHROM_NONE,
-  prevChromaticCode: number = CHROM_NONE
+  prevChromaticCode: number = CHROM_NONE,
+  strictPadOctave = false
 ): NumericVoicingBuffer {
   const tpl = DEGREE_TEMPLATES[degreeIdx & 7];
   fillChordPitchClassesO1(
@@ -541,13 +542,27 @@ export function solveVoicingNumericO1(
     prevBassPc === prevSecLtPc &&
     solvedBassPc === (prevSecLtPc + 1) % 12 &&
     prevBass + 1 <= 58;
-  const resolvesLtBass = resolvesPrimaryLtBass || resolvesSecLtBass;
+  const resolvesLtBass = !strictPadOctave && (resolvesPrimaryLtBass || resolvesSecLtBass);
 
-  const primaryBass = resolvesLtBass
-    ? prevBass + 1
-    : nearestPitchForPc(solvedBassPc, bassTarget, 36, bassMax);
-  const altBass = primaryBass >= 48 ? primaryBass - 12 : primaryBass + 12;
-  const bassCandCount = hasPrev && !resolvesLtBass && altBass >= 36 && altBass <= bassMax ? 2 : 1;
+  let primaryBass: number;
+  let altBass: number;
+  let bassCandCount: number;
+  if (strictPadOctave) {
+    // Live pad matrix: C2/C3/C4 rows ascend cleanly from row tonic across I..vii°, with column 8 (I') +12st octave up!
+    const rowBase = registerRow === 'C2' ? 36 : registerRow === 'C4' ? 60 : 48;
+    const rowTonic = rowBase + normTonicPc;
+    const bassOffset = (solvedBassPc - normTonicPc + 12) % 12;
+    const exactPadBass = rowTonic + bassOffset + (tpl.defaultOctaveBump > 0 ? 12 : 0);
+    primaryBass = Math.max(36, Math.min(84, exactPadBass));
+    altBass = primaryBass;
+    bassCandCount = 1;
+  } else {
+    primaryBass = resolvesLtBass
+      ? prevBass + 1
+      : nearestPitchForPc(solvedBassPc, bassTarget, 36, bassMax);
+    altBass = primaryBass >= 48 ? primaryBass - 12 : primaryBass + 12;
+    bassCandCount = hasPrev && !resolvesLtBass && altBass >= 36 && altBass <= bassMax ? 2 : 1;
+  }
 
   // Bounded O(1) All-6-Pair SATB Counterpoint Solver (ZERO heap allocations, max ~128 scalar evals):
   // Evaluates candidate bass octaves alongside T/A/S so R4 (bass > prevTenor), R7 (7th squeeze),
@@ -608,8 +623,10 @@ export function solveVoicingNumericO1(
   const searchPcs = pcCount < 4 ? pcCount : 4;
   const spreadSpan = Math.round(14 + spread * 14);
 
+  const initSopMax = strictPadOctave ? Math.min(104, Math.max(84, primaryBass + 28)) : 84;
+  const initSopCap = strictPadOctave ? Math.min(100, Math.max(82, primaryBass + spreadSpan)) : 82;
   let bestBass = primaryBass;
-  let bestSop = nearestPitchForPc(PCS_SCRATCH[0], Math.min(82, Math.max(60, primaryBass + spreadSpan)), 58, 84);
+  let bestSop = nearestPitchForPc(PCS_SCRATCH[0], Math.min(initSopCap, Math.max(60, primaryBass + spreadSpan)), 58, initSopMax);
   let bestAlto = Math.max(primaryBass + 4, bestSop - 5);
   let bestTenor = Math.max(primaryBass + 2, bestAlto - 5);
   let bestCost = 1e9;
@@ -659,16 +676,18 @@ export function solveVoicingNumericO1(
       }
     }
 
+    const sopMax = strictPadOctave ? Math.min(104, Math.max(86, bass + 28)) : 86;
+    const sopTargetCap = strictPadOctave ? Math.min(100, Math.max(82, bass + spreadSpan)) : 82;
     let sopTarget = bass + spreadSpan;
     if (sopTarget < 60) sopTarget = 60;
-    if (sopTarget > 82) sopTarget = 82;
+    if (sopTarget > sopTargetCap) sopTarget = sopTargetCap;
 
-    if (hasPrev) {
+    if (hasPrev && !(strictPadOctave && absBassDelta >= 7)) {
       if (wedgeExchCode === 1) {
         sopTarget = bassDelta >= 0 ? prevSop - 3 : prevSop + 3;
       } else if (wedgeExchCode === 2) {
         if ((pcMask & (1 << prevBassPc)) !== 0) {
-          sopTarget = nearestPitchForPc(prevBassPc, prevSop, 60, 84);
+          sopTarget = nearestPitchForPc(prevBassPc, prevSop, 60, sopMax);
         }
       } else if (effMotion === 0) {
         if (bassDelta !== 0) {
@@ -695,11 +714,11 @@ export function solveVoicingNumericO1(
 
     for (let si = 0; si < searchPcs; si++) {
       const sPc = PCS_SCRATCH[si];
-      const candSop0 = findPitchInRange(sPc, sopTarget, sopMin, 86);
+      const candSop0 = findPitchInRange(sPc, sopTarget, sopMin, sopMax);
       if (candSop0 < 0 || candSop0 <= bass + 6) continue;
       // When candSop0 sits within 2 semitones of prevAlto, also test candSop0 + 12 so Alto can resolve upward cleanly
       const sopCandCount =
-        hasPrev && candSop0 <= prevAlto + 2 && candSop0 + 12 <= 86 && candSop0 + 12 - prevSop <= 12 ? 2 : 1;
+        hasPrev && candSop0 <= prevAlto + 2 && candSop0 + 12 <= sopMax && candSop0 + 12 - prevSop <= 12 ? 2 : 1;
 
       for (let so = 0; so < sopCandCount; so++) {
         const candSop = so === 0 ? candSop0 : candSop0 + 12;
@@ -1254,6 +1273,7 @@ export function buildBarSlot(params: {
   degreeIdx: number;
   chromaticKind?: ChromaticChordKind;
   registerRow: RegisterRow;
+  strictPadOctave?: boolean;
   inversion: InversionModifier;
   extensions: readonly ExtensionModifier[];
   regTarget: number;
@@ -1290,7 +1310,8 @@ export function buildBarSlot(params: {
     DEFAULT_SOLVE_OUT,
     motionDir,
     chromaticCode,
-    prevChromaticCode
+    prevChromaticCode,
+    params.strictPadOctave === true
   );
 
   const voicingCopy: number[] = new Array(solved.count);
@@ -1379,6 +1400,7 @@ export function buildBarSlot(params: {
     roman,
     functionTag,
     registerRow: params.registerRow,
+    ...(params.strictPadOctave ? { strictPadOctave: true } : {}),
     inversion: params.inversion,
     extensions: Object.freeze(actualExtensions),
     voicingMidi: Object.freeze(voicingCopy),

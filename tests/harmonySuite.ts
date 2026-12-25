@@ -2853,6 +2853,82 @@ const CASES: SuiteCase[] = [
       return '0 Track 1 R15 overlaps, 0 SATB stem overlaps (synthetic + live reducer), staggered common-tone trim & Bass pedal preserved, 5/6-voice bottom-4 parity, Track 6 melody clipped cleanly';
     },
   },
+  // ────────────────────────────────────────────────────────────────────────────
+  // 27. Live Pad Matrix Strict Octaves (C2 / C3 / C4 + Column-8 Octave-Up I')
+  // ────────────────────────────────────────────────────────────────────────────
+  {
+    id: 'pad-matrix-strict-octave',
+    title: 'Pad Matrix Strict Octaves: C2/C3/C4 Ascending Scale + Col-8 +12st Octave-Up & Live-Edit Hold',
+    tags: ['all', 'voice-leading', 'producer'],
+    run: () => {
+      // 1. C Major: C2 (36..48), C3 (48..60), C4 (60..72) across all 8 columns
+      const expectedCMaj: Record<'C2' | 'C3' | 'C4', number[]> = {
+        C2: [36, 38, 40, 41, 43, 45, 47, 48],
+        C3: [48, 50, 52, 53, 55, 57, 59, 60],
+        C4: [60, 62, 64, 65, 67, 69, 71, 72],
+      };
+      for (const row of ['C2', 'C3', 'C4'] as const) {
+        let s = reduceSnapshot(createInitialSnapshot(), { type: 'COMPOSE_FRESH' });
+        s = reduceSnapshot(s, { type: 'SET_KEY', tonicPc: 0, mode: 'major' });
+        const actual: number[] = [];
+        for (let deg = 0; deg < 8; deg++) {
+          s = reduceSnapshot(s, { type: 'SET_WRITE_CURSOR', barIdx: deg, subdiv: 0 });
+          s = reduceSnapshot(s, { type: 'TRIGGER_PAD', degreeIdx: deg, registerRow: row });
+          const v = s.chords.bars[deg].voicingMidi;
+          assert(v.length >= 4, `C Major ${row} col ${deg} expected >=4 voices, got ${v.length}`);
+          for (let k = 1; k < v.length; k++) {
+            assert(v[k] > v[k - 1], `C Major ${row} col ${deg} voices not strictly ascending: ${v.join(',')}`);
+          }
+          actual.push(v[0]);
+        }
+        assert(
+          actual.join(',') === expectedCMaj[row].join(','),
+          `C Major ${row} bass mismatch: got [${actual.join(',')}], expected [${expectedCMaj[row].join(',')}]`
+        );
+      }
+
+      // 2. G Major (non-C transposition check): C2=43..55, C3=55..67, C4=67..79
+      const gMajorOffsets = [0, 2, 4, 5, 7, 9, 11, 12];
+      for (const [row, base] of [
+        ['C2', 43],
+        ['C3', 55],
+        ['C4', 67],
+      ] as const) {
+        let s = reduceSnapshot(createInitialSnapshot(), { type: 'COMPOSE_FRESH' });
+        s = reduceSnapshot(s, { type: 'SET_KEY', tonicPc: 7, mode: 'major' });
+        for (let deg = 0; deg < 8; deg++) {
+          s = reduceSnapshot(s, { type: 'SET_WRITE_CURSOR', barIdx: deg, subdiv: 0 });
+          s = reduceSnapshot(s, { type: 'TRIGGER_PAD', degreeIdx: deg, registerRow: row });
+          const v = s.chords.bars[deg].voicingMidi;
+          const expBass = base + gMajorOffsets[deg];
+          assert(v[0] === expBass, `G Major ${row} col ${deg} expected bass ${expBass}, got ${v[0]}`);
+          for (let k = 1; k < v.length; k++) {
+            assert(v[k] > v[k - 1], `G Major ${row} col ${deg} voices not strictly ascending: ${v.join(',')}`);
+          }
+        }
+      }
+
+      // 3. Live knob edit (SPREAD) on a C4 pad preserves C4 bass (60) without snapping down to C3
+      let sEdit = reduceSnapshot(createInitialSnapshot(), { type: 'COMPOSE_FRESH' });
+      sEdit = reduceSnapshot(sEdit, { type: 'SET_KEY', tonicPc: 0, mode: 'major' });
+      sEdit = reduceSnapshot(sEdit, { type: 'TRIGGER_PAD', degreeIdx: 0, registerRow: 'C4' });
+      assert(sEdit.chords.bars[0].voicingMidi[0] === 60, `Initial C4 I bass expected 60, got ${sEdit.chords.bars[0].voicingMidi[0]}`);
+      sEdit = reduceSnapshot(sEdit, { type: 'SET_MOD_BASE', dest: 'spread', base: 0.9 });
+      assert(
+        sEdit.chords.bars[0].voicingMidi[0] === 60,
+        `Live SPREAD edit snapped C4 I bass away from 60: got ${sEdit.chords.bars[0].voicingMidi[0]}`
+      );
+
+      // 4. AUTO compose stays inside conservatory SATB Bass range (<= 58)
+      let sAuto = reduceSnapshot(createInitialSnapshot(), { type: 'SET_KEY', tonicPc: 0, mode: 'major' });
+      sAuto = reduceSnapshot(sAuto, { type: 'COMPOSE_AUTO' });
+      for (const bar of sAuto.chords.bars) {
+        assert(bar.voicingMidi[0] <= 58, `AUTO bar ${bar.barIdx} bass exceeded SATB cap 58: ${bar.voicingMidi[0]}`);
+      }
+
+      return 'C2 (36..48), C3 (48..60), C4 (60..72) + G-Major (43..79) + live SPREAD hold + AUTO SATB <=58 verified';
+    },
+  },
 ];
 
 // ============================================================================
