@@ -100,6 +100,14 @@ function hasParallelPerfect(p1: number, p2: number, n1: number, n2: number): boo
   return (prevInt === 7 && nextInt === 7) || (prevInt === 0 && nextInt === 0);
 }
 
+/** O(1) check for contrary-motion perfect 5ths or octaves (R2) between two voices */
+function hasContraryPerfect(p1: number, p2: number, n1: number, n2: number): boolean {
+  if ((n1 - p1) * (n2 - p2) >= 0) return false;
+  const prevInt = Math.abs(p2 - p1) % 12;
+  const nextInt = Math.abs(n2 - n1) % 12;
+  return (prevInt === 7 && nextInt === 7) || (prevInt === 0 && nextInt === 0);
+}
+
 /** In-place O(1) insertion sort over <= 6 bytes (zero allocations, zero closure overhead) */
 function sortFixedUint8(arr: Uint8Array, len: number): void {
   for (let i = 1; i < len; i++) {
@@ -236,7 +244,7 @@ export function solveVoicingNumericO1(
 
   const hasPrev = prevVoicing !== null && prevCount >= 4;
   const prevBass = hasPrev ? prevVoicing[0] : regBase - 12;
-  const prevSop = hasPrev ? prevVoicing[prevCount - 1] : regBase + 15;
+  const prevSop = hasPrev ? prevVoicing[3] : regBase + 15;
 
   const bassCenter = registerRow === 'C2' ? 40 : registerRow === 'C4' ? 52 : 46;
   let bassTarget = bassCenter + (prevBass - bassCenter) * 0.25;
@@ -372,7 +380,7 @@ export function solveVoicingNumericO1(
 
     const bsPar =
       hasPrev && enforceStrictParallels && hasParallelPerfect(prevBass, prevSop, bass, candSop)
-        ? 140
+        ? 400
         : 0;
 
     const aIdeal = Math.min(candSop - 2, Math.max(bass + 5, (prevAlto + (bass + (candSop - bass) * 0.68)) * 0.5));
@@ -408,11 +416,11 @@ export function solveVoicingNumericO1(
 
       const baPar =
         hasPrev && enforceStrictParallels && hasParallelPerfect(prevBass, prevAlto, bass, candAlto)
-          ? 140
+          ? 400
           : 0;
       const asPar =
         hasPrev && enforceStrictParallels && hasParallelPerfect(prevAlto, prevSop, candAlto, candSop)
-          ? 140
+          ? 400
           : 0;
 
       const tIdeal = Math.min(candAlto - 2, Math.max(bass + 3, (prevTenor + (bass + (candSop - bass) * 0.38)) * 0.5));
@@ -425,9 +433,9 @@ export function solveVoicingNumericO1(
 
         // Remaining 3 SATB voice-pair parallel checks: B-T, T-A, T-S + Tenor tendency-tone checks!
         if (hasPrev && enforceStrictParallels) {
-          if (hasParallelPerfect(prevBass, prevTenor, bass, candTenor)) cost += 140;
-          if (hasParallelPerfect(prevTenor, prevAlto, candTenor, candAlto)) cost += 140;
-          if (hasParallelPerfect(prevTenor, prevSop, candTenor, candSop)) cost += 140;
+          if (hasParallelPerfect(prevBass, prevTenor, bass, candTenor)) cost += 400;
+          if (hasParallelPerfect(prevTenor, prevAlto, candTenor, candAlto)) cost += 400;
+          if (hasParallelPerfect(prevTenor, prevSop, candTenor, candSop)) cost += 400;
 
           const tenorDelta = candTenor - prevTenor;
           if (
@@ -512,19 +520,48 @@ export function solveVoicingNumericO1(
 
   let usedPcMask = (1 << solvedBassPc) | (1 << (bestTenor % 12)) | (1 << (bestAlto % 12)) | (1 << (bestSop % 12));
 
-  // Add 5th & 6th color extension voices ABOVE bestSop (9th/11th/13th/alt) so SATB voices [0..3] never shift!
+  // Add 5th & 6th color extension voices strictly ABOVE bestSop (never inside SATB!)
+  // Audit each extension against all lower voices for parallel/contrary 5ths/8ves; drop if no safe pitch exists.
   if (pcCount >= 5 && vCount < 6) {
     let ceilingBase = bestSop;
     for (let i = 4; i < pcCount && vCount < 6; i++) {
       const extPc = PCS_SCRATCH[i];
-      if ((usedPcMask & (1 << extPc)) === 0) {
-        const extNote =
-          ceilingBase + 1 <= 88
-            ? nearestPitchForPc(extPc, Math.min(88, ceilingBase + 3), ceilingBase + 1, 88)
-            : nearestPitchForPc(extPc, Math.min(86, bestAlto + 5), bass + 6, 86);
-        vCount = pushUniqueUint8(notes, vCount, extNote);
-        usedPcMask |= 1 << (extNote % 12);
-        if (extNote > ceilingBase) ceilingBase = extNote;
+      if ((usedPcMask & (1 << extPc)) !== 0) continue;
+      if (ceilingBase >= 96) continue;
+
+      // Lowest pitch of extPc strictly above ceilingBase
+      const rem = (extPc - ((ceilingBase + 1) % 12) + 12) % 12;
+      const cand1 = ceilingBase + 1 + rem;
+      const cand2 = cand1 + 12;
+
+      let chosenExt = -1;
+      for (let attempt = 0; attempt < 2; attempt++) {
+        const cand = attempt === 0 ? cand1 : cand2;
+        if (cand > 96 || cand <= ceilingBase) continue;
+
+        let extUnsafe = 0;
+        if (hasPrev && enforceStrictParallels && vCount < prevCount) {
+          const prevExt = prevVoicing[vCount];
+          for (let k = 0; k < vCount; k++) {
+            if (
+              hasParallelPerfect(prevVoicing[k], prevExt, notes[k], cand) ||
+              hasContraryPerfect(prevVoicing[k], prevExt, notes[k], cand)
+            ) {
+              extUnsafe = 1;
+              break;
+            }
+          }
+        }
+        if (extUnsafe === 0) {
+          chosenExt = cand;
+          break;
+        }
+      }
+
+      if (chosenExt > ceilingBase) {
+        vCount = pushUniqueUint8(notes, vCount, chosenExt);
+        usedPcMask |= 1 << (chosenExt % 12);
+        ceilingBase = chosenExt;
       }
     }
   }
@@ -533,11 +570,12 @@ export function solveVoicingNumericO1(
   out.count = vCount;
   out.tension = tension;
 
-  // Honest All-6-Pair SATB Parallel Audit (B-T, B-A, B-S, T-A, T-S, A-S)
+  // Honest All-Voice Parallel Audit across ALL pitch-sorted voices (SATB + V5/V6 extensions)
   let anyParallel = 0;
-  if (hasPrev && vCount >= 4) {
-    for (let a = 0; a < 4 && anyParallel === 0; a++) {
-      for (let b = a + 1; b < 4; b++) {
+  const pairLimit = hasPrev && prevVoicing !== null ? (prevCount < vCount ? prevCount : vCount) : 0;
+  if (prevVoicing !== null && pairLimit >= 2) {
+    for (let a = 0; a < pairLimit && anyParallel === 0; a++) {
+      for (let b = a + 1; b < pairLimit; b++) {
         if (hasParallelPerfect(prevVoicing[a], prevVoicing[b], notes[a], notes[b])) {
           anyParallel = 1;
           break;

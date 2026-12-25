@@ -220,4 +220,16 @@ Severity: **V** = violation, **W** = warning, **I** = info. Intervals are in sem
   - **Done when:** INFO:export-mismatch = 0.
 
 ### 6.4 Builder's Notes & Questions for Reviewer (Gemini fills this in per task)
-- *(T# — before → after counts, files touched, open questions)*
+- **T1 — Parallels across all voices (DONE):**
+  - **Root causes fixed:**
+    1. `prevSop` in `solveVoicingNumericO1` read `prevVoicing[prevCount - 1]` (index 4 = V5 on 5-voice chords) instead of sorted index `3` (`S`), blinding the SATB parallel check to `A–S` parallels whenever the previous chord had an extension.
+    2. 5th/6th extensions now stay strictly above `bestSop` (up to MIDI 96, never falling back inside SATB), test up to two octaves against all lower voices for `R1` (parallel) and `R2` (contrary) 5ths/8ves, and omit the extension if no safe pitch exists.
+    3. Raised SATB parallel penalties (`140 → 400`) and expanded the post-sort `parallelClean` audit from `0..3` to all `0..Math.min(prevCount, vCount) - 1` voices.
+    4. Updated `findParallelPerfects` in `tests/harmonySuite.ts` to audit all voices (removed the 4-voice cap) and added Suite #18 (`t1-all-voice-parallels`, 1,080 transitions across 24 keys × 3 takes, 135 extended bars).
+    5. Re-voiced `BEETHOVEN` bar 14 (`B7`: `[35,47,54,57,63] → [35,47,57,63,66]`) to fix the real bar-14 parallel 5th (`C/G → B/F#`) while keeping a held common-tone `F#4` into bar 15.
+  - **Before → After (`npm run check:theory`, 80 pieces, 1,199 transitions):**
+    - `R1` in `auto-24keys`: `4 → 0`
+    - `R1` in `preset:BEETHOVEN`: `16 → 14` (remaining 14 are Beethoven's intentional *Moonlight Sonata* LH octave-doubled lament bass, kept authentic per user decision; `ARABESQUE` 23 / `TRISTAN` 2 also kept authentic as intentional planing/chromaticism)
+    - Side-effect wins from fixing `prevSop` + extension audit: `R2` `28 → 20`, `R5` `76 → 35`, `R6` `39 → 14`, `R9` `3 → 0`, `R11:V` `18 → 12`, total non-gap `V` `665 → 583` (`-82`).
+  - **Files touched:** `src/engine/voiceLeading.ts`, `src/engine/repertoirePresets.ts`, `tests/harmonySuite.ts`, `CLAUDE_HANDOFF.md` (+ regenerated `checker/reports/theory_report.{md,json}`). Zero edits to checker code or fixtures.
+  - **Checks:** `npm run build` OK • `npm run test:harmony` **18/18 PASS** • `npm run check:theory:fixtures` **12/12 PASS** • `npm run check:theory` OK.

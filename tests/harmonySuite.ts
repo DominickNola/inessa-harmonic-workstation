@@ -76,7 +76,7 @@ function findParallelPerfects(
   barIdx: number
 ): ParallelViolation[] {
   const out: ParallelViolation[] = [];
-  const n = Math.min(4, prevMidi.length, nextMidi.length);
+  const n = Math.min(prevMidi.length, nextMidi.length);
   for (let i = 0; i < n; i++) {
     for (let j = i + 1; j < n; j++) {
       const p1 = prevMidi[i];
@@ -1822,6 +1822,55 @@ const CASES: SuiteCase[] = [
       inessaStore.dispatch({ type: 'TOGGLE_STEP_ARM', armed: true });
 
       return `3.4→4.2 cross-bar sustain (dur=8/16), Future Chord Map trigger at 4.2, overlap trim, Smart AUTO (partial + 5–8 bracket) & Perform Lock verified`;
+    },
+  },
+  {
+    id: 't1-all-voice-parallels',
+    title: 'T1: All-Voice Parallel 5ths/8ves Enforcement (SATB + V5/V6 Extensions, All 24 Keys)',
+    tags: ['voice-leading', 'all', '16-bar'],
+    run: () => {
+      const modes: Array<'major' | 'minor'> = ['major', 'minor'];
+      let totalTransitions = 0;
+      let extendedBars = 0;
+
+      for (let tonicPc = 0; tonicPc < 12; tonicPc++) {
+        for (const mode of modes) {
+          let snap = runSeq([
+            { type: 'TOGGLE_STEP_ARM', armed: true },
+            { type: 'SET_KEY', tonicPc, mode },
+            { type: 'SET_AUTO_FREE', mode: 'AUTO' },
+          ]);
+
+          for (let take = 0; take < 3; take++) {
+            snap = runSeq([{ type: take === 0 ? 'COMPOSE_FRESH' : 'COMPOSE_AUTO' }], snap);
+            const bars = snap.chords.bars;
+            for (let b = 0; b < bars.length; b++) {
+              const cur = bars[b];
+              assert(cur.parallelClean, `Key ${tonicPc}/${mode} take ${take + 1} bar ${b + 1}: parallelClean was false`);
+              if (cur.voicingMidi.length >= 5) {
+                extendedBars++;
+                for (let k = 1; k < cur.voicingMidi.length; k++) {
+                  assert(
+                    cur.voicingMidi[k] > cur.voicingMidi[k - 1],
+                    `Key ${tonicPc}/${mode} bar ${b + 1}: non-ascending voicing [${cur.voicingMidi.join(',')}]`
+                  );
+                }
+              }
+              if (b > 0) {
+                const prev = bars[b - 1];
+                const pars = findParallelPerfects(prev.voicingMidi, cur.voicingMidi, b);
+                assert(
+                  pars.length === 0,
+                  `Key ${tonicPc}/${mode} take ${take + 1} bar ${b + 1}: found ${pars.length} all-voice parallel(s) ${JSON.stringify(pars)}`
+                );
+                totalTransitions++;
+              }
+            }
+          }
+        }
+      }
+
+      return `0 all-voice parallels across ${totalTransitions} transitions (24 keys × 3 takes, ${extendedBars} extended 5/6-voice bars)`;
     },
   },
 ];
