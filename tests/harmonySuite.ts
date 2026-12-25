@@ -2504,6 +2504,304 @@ const CASES: SuiteCase[] = [
       return `${seenRomans.size} distinct chord labels across 72 AUTO takes (${invBars} inverted, ${secDomBars} sec-dom, ${borrowedBars} borrowed/N6, ${viiBars} vii°; transpose & .inessa lossless)`;
     },
   },
+  {
+    id: 't8-overlapping-stems-and-staggered-voices',
+    title: 'T8 Edge Cases: Overlapping Stems, Cross-Bar Common-Tone Trims, Pedal Points, 5/6-Voice Clusters & Melody Clips',
+    tags: ['midi', 'all', 'daw'],
+    run: () => {
+      interface ParsedNote {
+        midi: number;
+        onTick: number;
+        offTick: number;
+        ch: number;
+      }
+      interface ParsedTrack {
+        notes: ParsedNote[];
+        samePitchOverlaps: number;
+        anyOverlapCount: number;
+        orphanNoteOffs: number;
+        stuckNotes: number;
+      }
+
+      const parseSmfTracks = (smf: Uint8Array): ParsedTrack[] => {
+        const tracks: ParsedTrack[] = [];
+        let off = 14;
+        while (off + 8 <= smf.length) {
+          const len = (smf[off + 4] << 24) | (smf[off + 5] << 16) | (smf[off + 6] << 8) | smf[off + 7];
+          const end = off + 8 + len;
+          let p = off + 8;
+          let absTick = 0;
+          let status = 0;
+          const activeByPitch = new Map<number, number[]>();
+          const activeAny = new Map<number, number>();
+          const notes: ParsedNote[] = [];
+          let samePitchOverlaps = 0;
+          let anyOverlapCount = 0;
+          let orphanNoteOffs = 0;
+
+          while (p < end) {
+            let delta = 0;
+            while (p < end && (smf[p] & 0x80) !== 0) delta = (delta << 7) | (smf[p++] & 0x7f);
+            delta = (delta << 7) | (smf[p++] & 0x7f);
+            absTick += delta;
+            if (p >= end) break;
+            const b = smf[p];
+            if (b === 0xff) {
+              p += 2;
+              let mLen = 0;
+              while (p < end && (smf[p] & 0x80) !== 0) mLen = (mLen << 7) | (smf[p++] & 0x7f);
+              mLen = (mLen << 7) | (smf[p++] & 0x7f);
+              p += mLen;
+            } else {
+              if ((b & 0x80) !== 0) {
+                status = b;
+                p++;
+              }
+              const hi = status & 0xf0;
+              const ch = status & 0x0f;
+              if (hi === 0x90 || hi === 0x80) {
+                const midi = smf[p];
+                const vel = smf[p + 1];
+                p += 2;
+                const isOn = hi === 0x90 && vel > 0;
+                const key = (ch << 7) | midi;
+                if (isOn) {
+                  const st = activeByPitch.get(key) ?? [];
+                  if (st.length > 0) samePitchOverlaps++;
+                  if (activeAny.size > 0) anyOverlapCount++;
+                  st.push(absTick);
+                  activeByPitch.set(key, st);
+                  activeAny.set(key, (activeAny.get(key) ?? 0) + 1);
+                } else {
+                  const st = activeByPitch.get(key);
+                  if (!st || st.length === 0) {
+                    orphanNoteOffs++;
+                  } else {
+                    const onTick = st.shift()!;
+                    assert(absTick > onTick, `Zero/negative duration note on ch ${ch} pitch ${midi} at tick ${absTick}`);
+                    notes.push({ midi, onTick, offTick: absTick, ch });
+                    const cnt = (activeAny.get(key) ?? 1) - 1;
+                    if (cnt <= 0) activeAny.delete(key);
+                    else activeAny.set(key, cnt);
+                  }
+                }
+              } else if (hi === 0xa0 || hi === 0xb0 || hi === 0xe0) {
+                p += 2;
+              } else if (hi === 0xc0 || hi === 0xd0) {
+                p += 1;
+              } else {
+                break;
+              }
+            }
+          }
+
+          let stuckNotes = 0;
+          for (const st of activeByPitch.values()) stuckNotes += st.length;
+          tracks.push({ notes, samePitchOverlaps, anyOverlapCount, orphanNoteOffs, stuckNotes });
+          off = end;
+        }
+        return tracks;
+      };
+
+      // Case 1 + 3 + 4 + 5: Synthetic stress snapshot combining raw overlapping cross-bar chords,
+      // pedal point + upper staggered motion, 5-voice & 6-voice clusters, and overlapping melodyEvents
+      const baseSnap = runSeq([
+        { type: 'TOGGLE_STEP_ARM', armed: true },
+        { type: 'SET_KEY', tonicPc: 0, mode: 'minor' },
+        { type: 'COMPOSE_FRESH' },
+        { type: 'TOGGLE_MELODY_ACTIVE' },
+      ]);
+      const mkEv = (midi: number, startSubdiv: number, durSixteenths: number, velocity = 92) => ({
+        midi,
+        startSubdiv,
+        subFrac: 0,
+        durSixteenths,
+        velocity,
+      });
+      const stressBars = baseSnap.chords.bars.map((bar, idx) => {
+        if (idx === 0) {
+          // Bar 1: V7 at 1.4 dur=8 (spans [12, 20) sixteenths -> overlaps Bar 2 [16, 32) on SAME pitch 55 + diff pitches!)
+          return {
+            ...bar,
+            voicingMidi: [43, 55, 59, 62],
+            noteEvents: [mkEv(43, 12, 8), mkEv(55, 12, 8), mkEv(59, 12, 8), mkEv(62, 12, 8)],
+            melodyEvents: [mkEv(72, 0, 8), mkEv(74, 4, 8), mkEv(74, 8, 8)],
+          };
+        }
+        if (idx === 1) {
+          // Bar 2: native i [48, 55, 60, 63] at 2.1 (overlapped by Bar 1's 1.4 chord!)
+          return { ...bar, voicingMidi: [48, 55, 60, 63], noteEvents: undefined, melodyEvents: [] };
+        }
+        if (idx === 2) {
+          // Bar 3: Bass pedal C2 (36) held [0, 16) while upper 3 voices move at 3.3 ([8, 16))
+          return {
+            ...bar,
+            voicingMidi: [36, 52, 55, 60],
+            noteEvents: [
+              mkEv(36, 0, 16),
+              mkEv(52, 0, 8),
+              mkEv(55, 0, 8),
+              mkEv(60, 0, 8),
+              mkEv(53, 8, 8),
+              mkEv(57, 8, 8),
+              mkEv(60, 8, 8),
+            ],
+            melodyEvents: [],
+          };
+        }
+        if (idx === 3) {
+          // Bar 4: 5-voice V9 chord
+          return { ...bar, voicingMidi: [43, 53, 59, 62, 69], noteEvents: undefined, melodyEvents: [] };
+        }
+        if (idx === 4) {
+          // Bar 5: 6-voice extended 13th chord
+          return { ...bar, voicingMidi: [48, 52, 55, 59, 62, 69], noteEvents: undefined, melodyEvents: [] };
+        }
+        return { ...bar, voicingMidi: [], noteEvents: undefined, melodyEvents: [] };
+      });
+      const stressSnap = {
+        ...baseSnap,
+        chords: { ...baseSnap.chords, bars: stressBars },
+      };
+
+      const smf1 = buildStandardMidiFile(stressSnap);
+      const trks1 = parseSmfTracks(smf1);
+      assert(trks1.length === 7, `Expected 7 SMF tracks (tempo+full+4 SATB+melody), got ${trks1.length}`);
+
+      // Track 1 (Full Harmony): 0 same-pitch overlaps (R15 = 0), 0 stuck notes, 0 orphans
+      assert(trks1[1].samePitchOverlaps === 0, `Track 1 had ${trks1[1].samePitchOverlaps} R15 same-pitch overlaps`);
+      assert(trks1[1].stuckNotes === 0 && trks1[1].orphanNoteOffs === 0, 'Track 1 stuck/orphan note mismatch');
+
+      // Tracks 2-5 (SATB Stems): strictly monophonic — 0 overlapping notes of ANY pitch, 0 stuck, 0 orphans
+      for (let v = 2; v <= 5; v++) {
+        assert(
+          trks1[v].anyOverlapCount === 0 && trks1[v].samePitchOverlaps === 0,
+          `SATB stem Track ${v} had overlapping notes (any=${trks1[v].anyOverlapCount}, samePitch=${trks1[v].samePitchOverlaps})`
+        );
+        assert(trks1[v].stuckNotes === 0 && trks1[v].orphanNoteOffs === 0, `SATB stem Track ${v} stuck/orphan notes`);
+      }
+
+      // Verify Bar 1 (1.4, tick 1440) was cleanly clipped at Bar 2 downbeat (tick 1920) on all 4 SATB stems
+      for (let v = 2; v <= 5; v++) {
+        const firstNote = trks1[v].notes[0];
+        assert(
+          firstNote.onTick === 1440 && firstNote.offTick === 1920,
+          `Track ${v} Bar 1.4 note should clip to [1440, 1920), got [${firstNote.onTick}, ${firstNote.offTick})`
+        );
+      }
+
+      // Verify Bar 3 Bass pedal C2 (36) sustained unbroken across [3840, 5760) while T/A/S moved at tick 4800
+      const bassBar3 = trks1[2].notes.filter((n) => n.onTick >= 3840 && n.onTick < 5760);
+      assert(
+        bassBar3.length === 1 && bassBar3[0].midi === 36 && bassBar3[0].onTick === 3840 && bassBar3[0].offTick === 5760,
+        `Bar 3 Bass pedal should sustain unbroken [3840, 5760), got ${JSON.stringify(bassBar3)}`
+      );
+      for (let v = 3; v <= 5; v++) {
+        const bar3Notes = trks1[v].notes.filter((n) => n.onTick >= 3840 && n.onTick < 5760);
+        assert(bar3Notes.length === 2, `Bar 3 upper stem Track ${v} should have 2 notes (3.1 + 3.3), got ${bar3Notes.length}`);
+      }
+
+      // Verify 5-voice (Bar 4, tick 5760) & 6-voice (Bar 5, tick 7680) bottom-4 stem parity
+      const stemAt = (trks: ParsedTrack[], tick: number): number[] =>
+        [2, 3, 4, 5]
+          .flatMap((v) => trks[v].notes.filter((n) => n.onTick <= tick && n.offTick > tick).map((n) => n.midi))
+          .sort((a, b) => a - b);
+      assert(
+        stemAt(trks1, 5760).join(',') === '43,53,59,62',
+        `Bar 4 5-voice V9 SATB stems mismatch: ${stemAt(trks1, 5760).join(',')}`
+      );
+      assert(
+        stemAt(trks1, 7680).join(',') === '48,52,55,59',
+        `Bar 5 6-voice 13th SATB stems mismatch: ${stemAt(trks1, 7680).join(',')}`
+      );
+
+      // Track 6 (Melody Ch 7): strictly monophonic — 0 overlaps, cleanly clipped at ticks 480 and 960
+      assert(
+        trks1[6].anyOverlapCount === 0 && trks1[6].stuckNotes === 0 && trks1[6].orphanNoteOffs === 0,
+        `Track 6 melody overlap/stuck error: ${JSON.stringify(trks1[6])}`
+      );
+      assert(
+        trks1[6].notes.length === 3 &&
+          trks1[6].notes[0].offTick === 480 &&
+          trks1[6].notes[1].onTick === 480 &&
+          trks1[6].notes[1].offTick === 960 &&
+          trks1[6].notes[2].onTick === 960,
+        `Track 6 melody clipping mismatch: ${JSON.stringify(trks1[6].notes)}`
+      );
+
+      // Case 2: Real state-machine reconcileCrossBarOverlaps staggered common-tone trim (Bar 2.1 i + Bar 1.4 V)
+      const staggeredBars = baseSnap.chords.bars.map((bar, idx) => {
+        if (idx === 0) {
+          return {
+            ...bar,
+            voicingMidi: [43, 55, 59, 62],
+            noteEvents: [mkEv(43, 12, 8), mkEv(55, 12, 8), mkEv(59, 12, 8), mkEv(62, 12, 8)],
+          };
+        }
+        if (idx === 1) {
+          // Simulated reconcileCrossBarOverlaps output: shared G3 (55) shifted to 2.2 (subdiv 4, dur 12)
+          return {
+            ...bar,
+            voicingMidi: [48, 55, 60, 63],
+            noteEvents: [mkEv(48, 0, 16), mkEv(60, 0, 16), mkEv(63, 0, 16), mkEv(55, 4, 12)],
+          };
+        }
+        return { ...bar, voicingMidi: [], noteEvents: undefined };
+      });
+      const smf2 = buildStandardMidiFile({
+        ...baseSnap,
+        melody: { ...baseSnap.melody, active: false },
+        chords: { ...baseSnap.chords, bars: staggeredBars },
+      });
+      const trks2 = parseSmfTracks(smf2);
+      for (let v = 2; v <= 5; v++) {
+        assert(
+          trks2[v].anyOverlapCount === 0 && trks2[v].stuckNotes === 0 && trks2[v].orphanNoteOffs === 0,
+          `Staggered trim Track ${v} had overlap or stuck note`
+        );
+      }
+      // At 2.1 (tick 1920) AND 2.2 (tick 2400), Tracks 2–5 must hold exact 4-voice {48, 55, 60, 63} with ZERO duplication!
+      assert(
+        stemAt(trks2, 1920).join(',') === '48,55,60,63',
+        `Staggered trim 2.1 SATB sounding set should be 48,55,60,63, got ${stemAt(trks2, 1920).join(',')}`
+      );
+      assert(
+        stemAt(trks2, 2400).join(',') === '48,55,60,63',
+        `Staggered trim 2.2 SATB sounding set should be 48,55,60,63, got ${stemAt(trks2, 2400).join(',')}`
+      );
+      // Specifically: G3 (55) at 2.2 must live ONLY on Tenor (Track 3), never duplicated onto Bass/Alto/Soprano!
+      assert(
+        trks2[3].notes.filter((n) => n.midi === 55).length === 2 &&
+          trks2[2].notes.every((n) => n.midi !== 55) &&
+          trks2[4].notes.every((n) => n.midi !== 55) &&
+          trks2[5].notes.every((n) => n.midi !== 55),
+        'Staggered common-tone G3 (55) must stay exclusively on Tenor without duplicating onto B/A/S'
+      );
+
+      // Case 3: End-to-end reducer TRIGGER_PAD workflow — write Bar 2.1 i, then Bar 1.4 V (dur=8) spilling across barline
+      const liveOverlapSnap = runSeq([
+        { type: 'TOGGLE_STEP_ARM', armed: true },
+        { type: 'SET_KEY', tonicPc: 0, mode: 'minor' },
+        { type: 'COMPOSE_FRESH' },
+        { type: 'SET_WRITE_CURSOR', barIdx: 1, subdiv: 0 },
+        { type: 'SET_MOD_BASE', dest: 'duration', value: 1.0 },
+        { type: 'TRIGGER_PAD', degreeIdx: 0, registerRow: 'C3' }, // Bar 2.1 i
+        { type: 'SET_WRITE_CURSOR', barIdx: 0, subdiv: 12 },
+        { type: 'SET_MOD_BASE', dest: 'duration', value: 0.5 },
+        { type: 'TRIGGER_PAD', degreeIdx: 4, registerRow: 'C3' }, // Bar 1.4 V7 -> spills into Bar 2.1!
+      ]);
+      const trks3 = parseSmfTracks(buildStandardMidiFile(liveOverlapSnap));
+      assert(trks3[1].samePitchOverlaps === 0 && trks3[1].stuckNotes === 0, 'Live reducer Track 1 overlap/stuck error');
+      for (let v = 2; v <= 5; v++) {
+        assert(
+          trks3[v].anyOverlapCount === 0 && trks3[v].stuckNotes === 0 && trks3[v].orphanNoteOffs === 0,
+          `Live reducer SATB stem Track ${v} had overlap or stuck note`
+        );
+      }
+
+      return '0 Track 1 R15 overlaps, 0 SATB stem overlaps (synthetic + live reducer), staggered common-tone trim & Bass pedal preserved, 5/6-voice bottom-4 parity, Track 6 melody clipped cleanly';
+    },
+  },
 ];
 
 // ============================================================================
