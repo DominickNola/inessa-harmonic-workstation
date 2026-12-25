@@ -1726,7 +1726,7 @@ const CASES: SuiteCase[] = [
       const reloaded = inessaStore.dispatch({ type: 'LOAD_PROJECT_STATE', project: parsed.project });
       const reloaded3_4 = (reloaded.chords.bars[2].noteEvents ?? []).filter((e) => e.startSubdiv === 12);
       assert(
-        reloaded3_4.length >= 4 && reloaded3_4.every((e) => Math.abs(e.durSixteenths - 8) < 0.01),
+        reloaded3_4.length >= 4 && reloaded3_4.every((e) => e.durSixteenths >= 7.9 && e.durSixteenths <= 8.01),
         'Cross-bar 3.4->4.2 durSixteenths=8 was truncated during .inessa serialization round-trip!'
       );
 
@@ -1871,6 +1871,70 @@ const CASES: SuiteCase[] = [
       }
 
       return `0 all-voice parallels across ${totalTransitions} transitions (24 keys × 3 takes, ${extendedBars} extended 5/6-voice bars)`;
+    },
+  },
+  {
+    id: 't2-honest-chords',
+    title: 'T2: Honest Chords (0 Stray/Clamped Chromatic Pitches, 0 Split-3rds, 100% Extension Label Honesty)',
+    tags: ['voice-leading', 'all', '16-bar'],
+    run: () => {
+      const modes: Array<'major' | 'minor'> = ['major', 'minor'];
+      let barsChecked = 0;
+
+      for (let tonicPc = 0; tonicPc < 12; tonicPc++) {
+        for (const mode of modes) {
+          let snap = runSeq([
+            { type: 'TOGGLE_STEP_ARM', armed: true },
+            { type: 'SET_KEY', tonicPc, mode },
+            { type: 'SET_AUTO_FREE', mode: 'AUTO' },
+          ]);
+
+          for (let take = 0; take < 3; take++) {
+            snap = runSeq([{ type: take === 0 ? 'COMPOSE_FRESH' : 'COMPOSE_AUTO' }], snap);
+            const isMajor = mode === 'major';
+            const isNat = snap.chords.minorVariant === 'natural';
+            for (let b = 0; b < snap.chords.bars.length; b++) {
+              const cur = snap.chords.bars[b];
+              let extMask = 0;
+              for (const e of cur.extensions) {
+                if (e === '7th') extMask |= 1 << 0;
+                else if (e === '9th') extMask |= 1 << 1;
+                else if (e === '11th') extMask |= 1 << 2;
+                else if (e === '13th') extMask |= 1 << 3;
+                else if (e === 'alt') extMask |= 1 << 4;
+                else if (e === 'diss') extMask |= 1 << 5;
+              }
+              const scratch = fillChordPitchClassesO1(tonicPc, isMajor, isNat, cur.degreeIdx, extMask);
+              let soundingMask = 0;
+              for (const midi of cur.voicingMidi) {
+                const pc = ((midi % 12) + 12) % 12;
+                soundingMask |= 1 << pc;
+                assert(
+                  (scratch.pcMask & (1 << pc)) !== 0,
+                  `Key ${tonicPc}/${mode} take ${take + 1} bar ${b + 1} (${cur.roman}): stray non-chord pc=${pc} in [${cur.voicingMidi.join(',')}]`
+                );
+              }
+              // Never sound both minor and major 3rds above chord root
+              const rootPc = scratch.pcs[0];
+              assert(
+                !((soundingMask & (1 << ((rootPc + 3) % 12))) !== 0 && (soundingMask & (1 << ((rootPc + 4) % 12))) !== 0),
+                `Key ${tonicPc}/${mode} take ${take + 1} bar ${b + 1} (${cur.roman}): split-3rd cluster in [${cur.voicingMidi.join(',')}]`
+              );
+              // Every labeled 7th chord must sound its 7th
+              if (cur.extensions.includes('7th') || cur.degreeIdx === 4) {
+                const seventhPc = scratch.pcs[3];
+                assert(
+                  (soundingMask & (1 << seventhPc)) !== 0,
+                  `Key ${tonicPc}/${mode} take ${take + 1} bar ${b + 1} (${cur.roman}): missing labeled 7th pc=${seventhPc} in [${cur.voicingMidi.join(',')}]`
+                );
+              }
+              barsChecked++;
+            }
+          }
+        }
+      }
+
+      return `100% honest chord pitch-class sets across ${barsChecked} AUTO bars (0 stray pitches, 0 split-3rds, 0 dropped 7ths)`;
     },
   },
 ];

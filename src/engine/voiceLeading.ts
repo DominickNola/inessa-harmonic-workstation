@@ -73,7 +73,7 @@ function pushUniqueUint8(notes: Uint8Array, vCount: number, n: number): number {
   return vCount;
 }
 
-/** O(1) inline pitch matcher (zero allocations) */
+/** O(1) inline pitch matcher (zero allocations) — only use when range >= 12 st */
 function nearestPitchForPc(pc: number, targetMidi: number, minMidi: number, maxMidi: number): number {
   const baseOct = Math.floor(targetMidi / 12) * 12;
   let best = baseOct + pc;
@@ -89,6 +89,31 @@ function nearestPitchForPc(pc: number, targetMidi: number, minMidi: number, maxM
     }
   }
   return best < minMidi ? minMidi : best > maxMidi ? maxMidi : best;
+}
+
+/** O(1) strict pitch-class finder: returns -1 if NO pitch of `pc` exists in [minMidi, maxMidi] (never clamps to a wrong pc!) */
+function findPitchInRange(pc: number, targetMidi: number, minMidi: number, maxMidi: number): number {
+  if (minMidi > maxMidi) return -1;
+  const baseOct = Math.floor(targetMidi / 12) * 12;
+  let best = -1;
+  let bestDist = 999;
+  for (let oct = -2; oct <= 2; oct++) {
+    const cand = baseOct + oct * 12 + pc;
+    if (cand < minMidi || cand > maxMidi) continue;
+    let d = cand - targetMidi;
+    if (d < 0) d = -d;
+    if (d < bestDist) {
+      bestDist = d;
+      best = cand;
+    }
+  }
+  return best;
+}
+
+/** O(1) lowest MIDI pitch of `pc` strictly above `floorMidi` */
+function nextPitchAbove(pc: number, floorMidi: number): number {
+  const rem = (pc - ((floorMidi + 1) % 12) + 12) % 12;
+  return floorMidi + 1 + rem;
 }
 
 /** O(1) check for parallel perfect 5ths or octaves between two voices */
@@ -349,8 +374,8 @@ export function solveVoicingNumericO1(
 
   for (let si = 0; si < searchPcs; si++) {
     const sPc = PCS_SCRATCH[si];
-    const candSop = nearestPitchForPc(sPc, sopTarget, Math.max(56, bass + 8), 84);
-    if (candSop <= bass + 6) continue;
+    const candSop = findPitchInRange(sPc, sopTarget, Math.max(56, bass + 8), 86);
+    if (candSop < 0 || candSop <= bass + 6) continue;
 
     // Outer-voice motion & target cost
     let sCost = Math.abs(candSop - sopTarget) * 1.1;
@@ -386,8 +411,8 @@ export function solveVoicingNumericO1(
     const aIdeal = Math.min(candSop - 2, Math.max(bass + 5, (prevAlto + (bass + (candSop - bass) * 0.68)) * 0.5));
     for (let ai = 0; ai < searchPcs; ai++) {
       const aPc = PCS_SCRATCH[ai];
-      const candAlto = nearestPitchForPc(aPc, aIdeal, bass + 4, candSop - 1);
-      if (candAlto >= candSop || candAlto <= bass + 3) continue;
+      const candAlto = findPitchInRange(aPc, aIdeal, bass + 4, candSop - 1);
+      if (candAlto < 0 || candAlto >= candSop || candAlto <= bass + 3) continue;
 
       let aTendCost = 0;
       if (hasPrev && enforceStrictParallels) {
@@ -426,8 +451,8 @@ export function solveVoicingNumericO1(
       const tIdeal = Math.min(candAlto - 2, Math.max(bass + 3, (prevTenor + (bass + (candSop - bass) * 0.38)) * 0.5));
       for (let ti = 0; ti < searchPcs; ti++) {
         const tPc = PCS_SCRATCH[ti];
-        const candTenor = nearestPitchForPc(tPc, tIdeal, bass + 2, candAlto - 1);
-        if (candTenor >= candAlto || candTenor <= bass) continue;
+        const candTenor = findPitchInRange(tPc, tIdeal, bass + 2, candAlto - 1);
+        if (candTenor < 0 || candTenor >= candAlto || candTenor <= bass) continue;
 
         let cost = sCost + aTendCost + bsPar + baPar + asPar;
 
@@ -508,6 +533,13 @@ export function solveVoicingNumericO1(
         }
       }
     }
+  }
+
+  if (bestCost >= 1e9) {
+    // Defensive chord-tone-only fallback: strictly ascending chord tones above bass (never non-chord pitches)
+    bestTenor = nextPitchAbove(PCS_SCRATCH[1 % coreCheckCount], bass + 2);
+    bestAlto = nextPitchAbove(PCS_SCRATCH[2 % coreCheckCount], bestTenor);
+    bestSop = nextPitchAbove(PCS_SCRATCH[coreCheckCount >= 4 ? 3 : 0], bestAlto);
   }
 
   // Pack unique MIDI notes directly into fixed Uint8Array(6) without Set, Array.from, or closures
@@ -717,14 +749,53 @@ export function buildBarSlot(params: {
   );
 
   const voicingCopy: number[] = new Array(solved.count);
-  for (let i = 0; i < solved.count; i++) voicingCopy[i] = solved.notes[i];
+  let soundingPcMask = 0;
+  for (let i = 0; i < solved.count; i++) {
+    voicingCopy[i] = solved.notes[i];
+    soundingPcMask |= 1 << (((solved.notes[i] % 12) + 12) % 12);
+  }
+
+  // Sync reported extensions to the pitch classes actually sounding in voicingCopy
+  const isMajor = params.mode === 'major';
+  const isNaturalMinor = params.minorVariant === 'natural';
+  const rootOffset = isMajor
+    ? tpl.rootOffsetMajor
+    : params.degreeIdx === 6 && isNaturalMinor
+      ? 10
+      : tpl.rootOffsetMinor;
+  const rootPc = (((params.tonicPc + rootOffset) % 12) + 12) % 12;
+  const seventhInt = isMajor
+    ? tpl.seventhMajor
+    : isNaturalMinor
+      ? tpl.seventhMinorNat
+      : tpl.seventhMinorHarm;
+  const ninthInt = !isMajor && params.degreeIdx === 4 ? 13 : 14;
+  const thirteenthInt = !isMajor ? 20 : 21;
+
+  const actualExtensions: ExtensionModifier[] = [];
+  for (let i = 0; i < params.extensions.length; i++) {
+    const ext = params.extensions[i];
+    if (ext === '7th') {
+      if ((soundingPcMask & (1 << ((rootPc + seventhInt) % 12))) !== 0) actualExtensions.push(ext);
+    } else if (ext === '9th') {
+      if ((soundingPcMask & (1 << ((rootPc + ninthInt) % 12))) !== 0) actualExtensions.push(ext);
+    } else if (ext === '11th') {
+      if ((soundingPcMask & (1 << ((rootPc + 17) % 12))) !== 0) actualExtensions.push(ext);
+    } else if (ext === '13th') {
+      if ((soundingPcMask & (1 << ((rootPc + thirteenthInt) % 12))) !== 0) actualExtensions.push(ext);
+    } else if (ext === 'alt') {
+      if ((soundingPcMask & (1 << ((rootPc + 13) % 12))) !== 0) actualExtensions.push(ext);
+    } else if (ext === 'diss') {
+      if ((soundingPcMask & (1 << ((rootPc + 6) % 12))) !== 0) actualExtensions.push(ext);
+    }
+  }
 
   const roman = getRomanLabel(
     params.degreeIdx,
     params.mode,
     params.minorVariant,
     params.inversion,
-    params.extensions
+    actualExtensions
   );
 
   return Object.freeze({
@@ -734,7 +805,7 @@ export function buildBarSlot(params: {
     functionTag: tpl.functionTag,
     registerRow: params.registerRow,
     inversion: params.inversion,
-    extensions: Object.freeze([...params.extensions]),
+    extensions: Object.freeze(actualExtensions),
     voicingMidi: Object.freeze(voicingCopy),
     regTarget: params.regTarget,
     disTarget: params.disTarget,
