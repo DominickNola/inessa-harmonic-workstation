@@ -7,6 +7,7 @@ import type {
   MotionDirection,
   MotionMode,
 } from '../../types/state';
+import { RotaryKnob } from './RotaryKnob';
 
 const MOTION_MODES: readonly MotionMode[] = ['AUTO', 'CONTRARY', 'OBLIQUE', 'PARALLEL', 'SIMILAR'];
 
@@ -172,52 +173,84 @@ export const LeftModeStack: React.FC<LeftModeStackProps> = ({
 
 interface RightOverrideStackProps {
   voiceLeading: InessaSnapshot['voiceLeading'];
+  audio: InessaSnapshot['audio'];
   dispatch: (cmd: InessaCommand) => void;
 }
 
-export const RightOverrideStack: React.FC<RightOverrideStackProps> = ({ voiceLeading, dispatch }) => (
-  <div className="hw-mode-stack" aria-label="Engine Override Modes">
-    <button
-      type="button"
-      className={`hw-key-btn ${voiceLeading.autoFree === 'FREE' ? 'is-active-amber' : 'is-active-subtle'}`}
-      onClick={() => dispatch({ type: 'CYCLE_AUTO_FREE' })}
-      title="Toggle Strict Auto Corridor vs Free Harmony"
-    >
-      <span>AUTO/FREE</span>
-      <span className="hw-key-sub">{voiceLeading.autoFree}</span>
-    </button>
-    <button
-      type="button"
-      className={`hw-key-btn ${voiceLeading.wedgeExch !== 'OFF' ? 'is-active-violet' : ''}`}
-      onClick={() => dispatch({ type: 'CYCLE_WEDGE_EXCH' })}
-      title="Cycle Voice-Leading Wedge / Voice Exchange"
-    >
-      <span>WEDGE/EXCH</span>
-      <span className="hw-key-sub">{voiceLeading.wedgeExch}</span>
-    </button>
-    <button
-      type="button"
-      className={`hw-key-btn ${voiceLeading.latchPrev !== 'OFF' ? 'is-active-cyan' : ''}`}
-      onClick={() => dispatch({ type: 'CYCLE_LATCH_PREV' })}
-      title={
-        voiceLeading.latchPrev === 'LATCH'
-          ? 'LATCH ON: Armed bar stays locked in-place while you audition & replace chords (click for PREV)'
-          : voiceLeading.latchPrev === 'PREV'
-            ? 'PREV ON: Audition pads without overwriting bars (click for OFF)'
-            : 'OFF: Normal step-write auto-advances bar (click to arm LATCH bar-lock)'
-      }
-    >
-      <span>LATCH/PREV</span>
-      <span className="hw-key-sub">{voiceLeading.latchPrev}</span>
-    </button>
-    <button
-      type="button"
-      className={`hw-key-btn ${voiceLeading.override ? 'is-active-crimson' : ''}`}
-      onClick={() => dispatch({ type: 'TOGGLE_OVERRIDE' })}
-      title="Unlock Dimmed Non-Strict Classical Transitions"
-    >
-      <span>OVERRIDE</span>
-      <span className="hw-key-sub">{voiceLeading.override ? 'ON' : 'OFF'}</span>
-    </button>
-  </div>
-);
+export const RightOverrideStack: React.FC<RightOverrideStackProps> = ({
+  voiceLeading,
+  audio,
+  dispatch,
+}) => {
+  const volPct = Math.round(audio.volume * 100);
+  const isSilent = audio.muted || volPct === 0;
+
+  return (
+    <div className="hw-right-wing-stack">
+      <div className={`hw-master-vol-bezel ${isSilent ? 'is-muted' : ''}`}>
+        <RotaryKnob
+          label="MASTER"
+          value={audio.volume}
+          defaultValue={0.86}
+          muted={isSilent}
+          compact
+          valueLabel={audio.muted ? 'MUTED' : `${volPct}%`}
+          description="MASTER AUDIO OUT — Standalone piano output level (independent of DAW WebMIDI out). Drag vertically to dial 0–100%, tap MASTER to mute/unmute, double-click for 86%."
+          onLabelClick={() => dispatch({ type: 'SET_AUDIO_CONFIG', muted: !audio.muted })}
+          onChangeValue={(val) =>
+            dispatch({
+              type: 'SET_AUDIO_CONFIG',
+              volume: val,
+              muted: val < 0.005 ? true : false,
+            })
+          }
+        />
+      </div>
+
+      <div className="hw-mode-stack is-compact-four" aria-label="Engine Override Modes">
+        <button
+          type="button"
+          className={`hw-key-btn ${voiceLeading.autoFree === 'FREE' ? 'is-active-amber' : 'is-active-subtle'}`}
+          onClick={() => dispatch({ type: 'CYCLE_AUTO_FREE' })}
+          title="Toggle Strict Auto Corridor vs Free Harmony"
+        >
+          <span>AUTO/FREE</span>
+          <span className="hw-key-sub">{voiceLeading.autoFree}</span>
+        </button>
+        <button
+          type="button"
+          className={`hw-key-btn ${voiceLeading.wedgeExch !== 'OFF' ? 'is-active-violet' : ''}`}
+          onClick={() => dispatch({ type: 'CYCLE_WEDGE_EXCH' })}
+          title="Cycle Voice-Leading Wedge / Voice Exchange"
+        >
+          <span>WEDGE/EXCH</span>
+          <span className="hw-key-sub">{voiceLeading.wedgeExch}</span>
+        </button>
+        <button
+          type="button"
+          className={`hw-key-btn ${voiceLeading.latchPrev !== 'OFF' ? 'is-active-cyan' : ''}`}
+          onClick={() => dispatch({ type: 'CYCLE_LATCH_PREV' })}
+          title={
+            voiceLeading.latchPrev === 'LATCH'
+              ? 'LATCH ON: Armed bar stays locked in-place while you audition & replace chords (click for PREV)'
+              : voiceLeading.latchPrev === 'PREV'
+                ? 'PREV ON: Audition pads without overwriting bars (click for OFF)'
+                : 'OFF: Normal step-write auto-advances bar (click to arm LATCH bar-lock)'
+          }
+        >
+          <span>LATCH/PREV</span>
+          <span className="hw-key-sub">{voiceLeading.latchPrev}</span>
+        </button>
+        <button
+          type="button"
+          className={`hw-key-btn ${voiceLeading.override ? 'is-active-crimson' : ''}`}
+          onClick={() => dispatch({ type: 'TOGGLE_OVERRIDE' })}
+          title="Unlock Dimmed Non-Strict Classical Transitions"
+        >
+          <span>OVERRIDE</span>
+          <span className="hw-key-sub">{voiceLeading.override ? 'ON' : 'OFF'}</span>
+        </button>
+      </div>
+    </div>
+  );
+};

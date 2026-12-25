@@ -15,6 +15,10 @@ interface RotaryKnobProps {
   visualKind?: KnobVisualKind;   // Optional live OLED graphic micro-display behind knob
   modulatableDest?: KnobDestination;
   armedDestination?: ModDestination | null;
+  defaultValue?: number;         // Double-click reset target (defaults to 0.5)
+  muted?: boolean;               // Optional dimmed/muted visual state (e.g. Master Vol)
+  compact?: boolean;             // Compact bezel sizing for upper-right Master knob
+  onLabelClick?: () => void;     // Optional direct label click (e.g. instant Mute toggle)
   onChangeValue: (val: number) => void;
   onArmDest?: (dest: ModDestination | null) => void;
 }
@@ -55,6 +59,10 @@ export const RotaryKnob: React.FC<RotaryKnobProps> = ({
   visualKind,
   modulatableDest,
   armedDestination,
+  defaultValue = 0.5,
+  muted = false,
+  compact = false,
+  onLabelClick,
   onChangeValue,
   onArmDest,
 }) => {
@@ -133,7 +141,7 @@ export const RotaryKnob: React.FC<RotaryKnobProps> = ({
   };
 
   const handleDoubleClick = () => {
-    onChangeValue(bipolar ? 0.5 : 0.5);
+    onChangeValue(defaultValue);
   };
 
   const tooltipText = description
@@ -144,9 +152,9 @@ export const RotaryKnob: React.FC<RotaryKnobProps> = ({
 
   return (
     <div
-      className={`hw-knob-unit ${visualKind ? 'has-oled-bg' : ''} ${isArmed ? 'is-armed' : ''} ${
-        isDragging ? 'is-dragging' : ''
-      }`}
+      className={`hw-knob-unit ${visualKind ? 'has-oled-bg' : ''} ${compact ? 'is-compact' : ''} ${
+        muted ? 'is-muted' : ''
+      } ${isArmed ? 'is-armed' : ''} ${isDragging ? 'is-dragging' : ''}`}
       title={tooltipText}
     >
       {visualKind && (
@@ -158,9 +166,13 @@ export const RotaryKnob: React.FC<RotaryKnobProps> = ({
       )}
       <button
         type="button"
-        className={`hw-knob-label ${modulatableDest ? 'is-armable' : ''} ${isArmed ? 'is-armed' : ''}`}
+        className={`hw-knob-label ${modulatableDest || onLabelClick ? 'is-armable' : ''} ${isArmed ? 'is-armed' : ''} ${
+          muted ? 'is-muted' : ''
+        }`}
         onClick={() => {
-          if (modulatableDest && onArmDest) {
+          if (onLabelClick) {
+            onLabelClick();
+          } else if (modulatableDest && onArmDest) {
             onArmDest(isArmed ? null : modulatableDest);
           }
         }}
@@ -191,7 +203,7 @@ export const RotaryKnob: React.FC<RotaryKnobProps> = ({
           {valueArcPath && (
             <path
               d={valueArcPath}
-              className={`hw-knob-arc ${isArmed ? 'is-armed' : ''}`}
+              className={`hw-knob-arc ${isArmed ? 'is-armed' : ''} ${muted ? 'is-muted' : ''}`}
             />
           )}
           {/* Active modulation offset arc */}
@@ -205,7 +217,7 @@ export const RotaryKnob: React.FC<RotaryKnobProps> = ({
             y1="28"
             x2={pointerPos.x}
             y2={pointerPos.y}
-            className={`hw-knob-needle ${isArmed ? 'is-armed' : ''}`}
+            className={`hw-knob-needle ${isArmed ? 'is-armed' : ''} ${muted ? 'is-muted' : ''}`}
           />
         </svg>
       </div>
@@ -213,7 +225,7 @@ export const RotaryKnob: React.FC<RotaryKnobProps> = ({
       {(valueLabel || minLabel || maxLabel) && (
         <div className="hw-knob-readout">
           {minLabel && <span className="hw-knob-end">{minLabel}</span>}
-          {valueLabel && <span className="hw-knob-val">{valueLabel}</span>}
+          {valueLabel && <span className={`hw-knob-val ${muted ? 'is-muted' : ''}`}>{valueLabel}</span>}
           {maxLabel && <span className="hw-knob-end">{maxLabel}</span>}
         </div>
       )}

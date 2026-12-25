@@ -420,7 +420,11 @@ export const ChassisShell: React.FC = () => {
           </div>
 
           <div className="chassis-wing-right">
-            <RightOverrideStack voiceLeading={snapshot.voiceLeading} dispatch={dispatch} />
+            <RightOverrideStack
+              voiceLeading={snapshot.voiceLeading}
+              audio={snapshot.audio}
+              dispatch={dispatch}
+            />
           </div>
         </section>
 
