@@ -7,10 +7,12 @@ import {
 import {
   DEGREE_TEMPLATES,
   computeICV,
+  fillChordPitchClassesO1,
   getChordTeachingBrief,
   getDegreeColorFamily,
   getEdgeFlightWhy,
   getPrimaryNextEdges,
+  getRomanLabel,
   NOTE_NAMES,
 } from '../src/engine/harmonyLut';
 import { COMPOSER_ORDER } from '../src/engine/arpEngine';
@@ -37,8 +39,13 @@ import {
   durationRatioToSixteenths,
   evaluateSatbSubdivZeroAlloc,
 } from '../src/engine/satbRhythms';
-import { atomicSchedule, CodeU8, ParamF32 } from '../src/engine/scheduleBuffer';
-import { createInitialSnapshot, inessaStore, reduceSnapshot } from '../src/engine/stateMachine';
+import { atomicSchedule, CodeU8, ParamF32, readBarDissonance } from '../src/engine/scheduleBuffer';
+import {
+  createInitialSnapshot,
+  findPrecedingChordRef,
+  inessaStore,
+  reduceSnapshot,
+} from '../src/engine/stateMachine';
 import { buildBarSlot } from '../src/engine/voiceLeading';
 import type {
   BarSlot,
@@ -1352,6 +1359,469 @@ const CASES: SuiteCase[] = [
       assert(stuck === 0, `Detected ${stuck} stuck MIDI note(s) at end of chronological DAW stream!`);
 
       return `${log.length} MIDI msgs audited across Ch 1–7, overlap/retrigger pre-offs OK, per-layer mute & panic verified, 0 stuck notes`;
+    },
+  },
+
+  // --------------------------------------------------------------------------
+  // SUITE #16: CONSERVATORY TENDENCY TONES, FIGURED BASS & MELODIC MINOR AUDIT
+  // --------------------------------------------------------------------------
+  {
+    id: 'conservatory-tendency-and-notation',
+    tags: ['college', 'voice-leading', 'cadences', 'melody'],
+    title: 'Conservatory Audit: 24-Key Tendency Tones (^7↑^1, 7th↓step, 0 Aug-2nds), Figured Bass, 6-Voice 13th & 0 Strong-Beat b9 Clashes',
+    run: () => {
+      // 1. Textbook Figured-Bass Roman Notation (H3): zero doubled '76' or '74' symbols
+      assert(getRomanLabel(4, 'minor', 'harmonic', 'R', ['7th']) === 'V7', 'Expected V7 in root position');
+      assert(getRomanLabel(4, 'minor', 'harmonic', '1st', ['7th']) === 'V6/5', 'Expected V6/5 in 1st inversion');
+      assert(getRomanLabel(4, 'minor', 'harmonic', '2nd', ['7th']) === 'V4/3', 'Expected V4/3 in 2nd inversion');
+      assert(getRomanLabel(0, 'major', 'harmonic', '1st', []) === 'I6', 'Expected I6 triad in 1st inversion');
+      assert(getRomanLabel(0, 'major', 'harmonic', '2nd', []) === 'I6/4', 'Expected I6/4 triad in 2nd inversion');
+      assert(getRomanLabel(6, 'minor', 'natural', '1st', []) === 'VII6', 'Expected VII6 triad in Natural Minor');
+      assert(getRomanLabel(6, 'minor', 'natural', '1st', ['7th']) === 'VII6/5', 'Expected VII6/5 with 7th in Natural Minor');
+      assert(getRomanLabel(6, 'minor', 'harmonic', '1st', ['7th']) === 'vii°6/5', 'Expected vii°6/5');
+      assert(getRomanLabel(6, 'minor', 'harmonic', '2nd', ['7th']) === 'vii°4/3', 'Expected vii°4/3');
+      assert(getRomanLabel(4, 'minor', 'harmonic', 'R', ['7th', '9th']) === 'V79', 'Expected V79');
+
+      // 2. Natural Minor clean VII subtonic triad + 6-Voice stacked extensions (H4)
+      const natVii = fillChordPitchClassesO1(0, false, true, 6, 0);
+      assert(
+        natVii.count === 3 && natVii.pcs[0] === 10 && natVii.pcs[1] === 2 && natVii.pcs[2] === 5,
+        `Natural Minor VII should be pure Bb-D-F 3-note triad, got count=${natVii.count} [${Array.from(natVii.pcs.slice(0, natVii.count)).join(',')}]`
+      );
+      const v13Slot = buildBarSlot({
+        barIdx: 0,
+        prevBar: null,
+        tonicPc: 0,
+        mode: 'major',
+        minorVariant: 'harmonic',
+        degreeIdx: 4,
+        registerRow: 'C3',
+        inversion: 'R',
+        extensions: ['7th', '9th', '13th'],
+        regTarget: 0.5,
+        disTarget: 0.75,
+        spread: 0.55,
+        motion: 'AUTO',
+        motionDir: 1,
+        wedgeExch: 'WEDGE',
+        overrideUsed: false,
+      });
+      assert(
+        v13Slot.voicingMidi.length === 6 && v13Slot.voicingMidi.some((m) => m % 12 === 4),
+        `V7+9th+13th in C major must produce 6 voices including E (13th), got [${v13Slot.voicingMidi.join(',')}]`
+      );
+
+      // 3. 24-Key V7 -> I/i & V7 -> VI/vi Tendency-Tone & Melodic Augmented-2nd Audit (H1)
+      const regs: readonly RegisterRow[] = ['C2', 'C3', 'C4'];
+      let sopLtChecked = 0;
+      let sop7thChecked = 0;
+      let deceptiveTotal = 0;
+      let deceptiveDoubled3rd = 0;
+      let transitionsAudited = 0;
+
+      for (let tonicPc = 0; tonicPc < 12; tonicPc++) {
+        for (const mode of ['major', 'minor'] as const) {
+          const ltPc = (tonicPc + 11) % 12;
+          const seventhPc = (tonicPc + 5) % 12; // 7th of V7 = ^4
+          const flat6Pc = (tonicPc + 8) % 12;   // b6 in harmonic minor
+
+          for (const reg of regs) {
+            const v7 = buildBarSlot({
+              barIdx: 0,
+              prevBar: null,
+              tonicPc,
+              mode,
+              minorVariant: 'harmonic',
+              degreeIdx: 4,
+              registerRow: reg,
+              inversion: 'R',
+              extensions: ['7th'],
+              regTarget: reg === 'C4' ? 0.78 : reg === 'C2' ? 0.22 : 0.5,
+              disTarget: 0.45,
+              spread: 0.5,
+              motion: 'AUTO',
+              motionDir: 1,
+              wedgeExch: 'WEDGE',
+              overrideUsed: false,
+            });
+
+            // (A) Authentic V7 -> I/i
+            const auth = buildBarSlot({
+              barIdx: 1,
+              prevBar: v7,
+              tonicPc,
+              mode,
+              minorVariant: 'harmonic',
+              degreeIdx: 0,
+              registerRow: reg,
+              inversion: 'R',
+              extensions: [],
+              regTarget: reg === 'C4' ? 0.78 : reg === 'C2' ? 0.22 : 0.5,
+              disTarget: 0.2,
+              spread: 0.5,
+              motion: 'AUTO',
+              motionDir: 1,
+              wedgeExch: 'WEDGE',
+              overrideUsed: false,
+            });
+            transitionsAudited++;
+            assert(
+              findParallelPerfects(v7.voicingMidi, auth.voicingMidi, 1).length === 0,
+              `Parallel P5/P8 on V7->I in key=${tonicPc}/${mode}/${reg}`
+            );
+            const sopPrev = v7.voicingMidi[3];
+            const sopAuth = auth.voicingMidi[3];
+            if (sopPrev % 12 === ltPc) {
+              sopLtChecked++;
+              assert(
+                sopAuth - sopPrev === 1,
+                `Outer Soprano Leading Tone failed ^7↑^1 in key=${tonicPc}/${mode}/${reg}: ${sopPrev}->${sopAuth}`
+              );
+            }
+            if (sopPrev % 12 === seventhPc) {
+              sop7thChecked++;
+              const d = sopAuth - sopPrev;
+              assert(
+                d === -1 || d === -2,
+                `Outer Soprano 7th failed downward step resolution on V7->I in key=${tonicPc}/${mode}/${reg}: ${sopPrev}->${sopAuth}`
+              );
+            }
+
+            // (B) Deceptive V7 -> VI / vi
+            const dec = buildBarSlot({
+              barIdx: 1,
+              prevBar: v7,
+              tonicPc,
+              mode,
+              minorVariant: 'harmonic',
+              degreeIdx: 5,
+              registerRow: reg,
+              inversion: 'R',
+              extensions: [],
+              regTarget: reg === 'C4' ? 0.78 : reg === 'C2' ? 0.22 : 0.5,
+              disTarget: 0.25,
+              spread: 0.5,
+              motion: 'AUTO',
+              motionDir: 1,
+              wedgeExch: 'WEDGE',
+              overrideUsed: false,
+            });
+            transitionsAudited++;
+            assert(
+              findParallelPerfects(v7.voicingMidi, dec.voicingMidi, 1).length === 0,
+              `Parallel P5/P8 on V7->VI in key=${tonicPc}/${mode}/${reg}`
+            );
+            if (mode === 'minor') {
+              // Zero melodic augmented-2nd (#7 <-> b6, 3 semitones) in S, A, or T!
+              for (let v = 1; v <= 3; v++) {
+                const p = v7.voicingMidi[v];
+                const n = dec.voicingMidi[v];
+                const isAug2 =
+                  Math.abs(n - p) === 3 &&
+                  ((p % 12 === ltPc && n % 12 === flat6Pc) || (p % 12 === flat6Pc && n % 12 === ltPc));
+                assert(
+                  !isAug2,
+                  `Melodic augmented 2nd in voice ${v} on minor V7->VI (key=${tonicPc}/${reg}): ${p}->${n}`
+                );
+              }
+            }
+            deceptiveTotal++;
+            const thirdCount = dec.voicingMidi.slice(0, 4).filter((m) => m % 12 === tonicPc).length;
+            if (thirdCount >= 2) deceptiveDoubled3rd++;
+          }
+        }
+      }
+      assert(
+        deceptiveDoubled3rd >= Math.floor(deceptiveTotal * 0.9),
+        `Deceptive V7->VI doubled-3rd rate too low: ${deceptiveDoubled3rd}/${deceptiveTotal}`
+      );
+
+      // 4. 16-Composer Minor Melody Clash Audit (H2): 0 strong-beat m2/b9 rubs across i7, iv, ii°7, V7, VI
+      const minorDegs = [
+        { deg: 0, ext: ['7th'] as const }, // i7 (contains Bb!)
+        { deg: 3, ext: [] as const },      // iv (contains Ab!)
+        { deg: 1, ext: ['7th'] as const }, // ii°7 (contains Ab!)
+        { deg: 4, ext: ['7th'] as const }, // V7 (contains B♮!)
+        { deg: 5, ext: [] as const },      // VI (contains Ab!)
+        { deg: 0, ext: [] as const },      // i
+      ];
+      const minorBars: BarSlot[] = [];
+      for (let i = 0; i < minorDegs.length; i++) {
+        minorBars.push(
+          buildBarSlot({
+            barIdx: i,
+            prevBar: i > 0 ? minorBars[i - 1] : null,
+            tonicPc: 0,
+            mode: 'minor',
+            minorVariant: 'harmonic',
+            degreeIdx: minorDegs[i].deg,
+            registerRow: 'C3',
+            inversion: 'R',
+            extensions: [...minorDegs[i].ext],
+            regTarget: 0.5,
+            disTarget: 0.25,
+            spread: 0.5,
+            motion: 'AUTO',
+            motionDir: 1,
+            wedgeExch: 'WEDGE',
+            overrideUsed: false,
+          })
+        );
+      }
+      let strongNotesAudited = 0;
+      for (const comp of COMPOSER_ORDER) {
+        for (let b = 0; b < minorBars.length; b++) {
+          const cur = minorBars[b];
+          const prev = minorBars[(b + minorBars.length - 1) % minorBars.length];
+          const next = minorBars[(b + 1) % minorBars.length];
+          const evs = projectMelodyBarEvents({
+            barIdx: b,
+            curVoicing: cur.voicingMidi,
+            prevVoicing: prev.voicingMidi,
+            nextVoicing: next.voicingMidi,
+            composer: comp,
+            motion: 'CONTOUR',
+            arcBars: 8,
+            glyphId: 1,
+            tonicPc: 0,
+            mode: 'minor',
+            minorVariant: 'harmonic',
+            barDurRatio: 0.9,
+            dissonanceEff: 0.25,
+            dynamic: 'mf',
+          });
+          for (const e of evs) {
+            if ((e.startSubdiv & 3) === 0 && e.roleCode !== MelodyRoleCode.FLOURISH) {
+              strongNotesAudited++;
+              for (const cv of cur.voicingMidi) {
+                const gap = Math.abs(e.midi - cv);
+                assert(
+                  gap !== 1 && gap !== 13,
+                  `${comp} Bar ${b + 1} (${cur.roman}) beat ${(e.startSubdiv >> 2) + 1}: m2/b9 clash mel=${e.midi} vs chord=${cv}`
+                );
+              }
+            }
+          }
+        }
+      }
+
+      // 5. L1 6,148-Byte Per-Bar Dissonance Packing Parity (J1)
+      assert(atomicSchedule.byteFootprint === 6148, `Expected exact 6148B L1 footprint, got ${atomicSchedule.byteFootprint}`);
+      inessaStore.dispatch({ type: 'STOP' });
+      inessaStore.dispatch({ type: 'TOGGLE_STEP_ARM', armed: true });
+      while (inessaStore.getSnapshot().interaction.stepGrid !== 0) {
+        inessaStore.dispatch({ type: 'CYCLE_STEP_GRID' });
+      }
+      inessaStore.dispatch({ type: 'SET_KEY', tonicPc: 0, mode: 'minor', minorVariant: 'harmonic' });
+      let s = inessaStore.dispatch({ type: 'COMPOSE_FRESH' });
+      s = inessaStore.dispatch({ type: 'TRIGGER_PAD', degreeIdx: 0, registerRow: 'C3' });
+      s = inessaStore.dispatch({ type: 'SET_MOD_BASE', dest: 'dissonance', value: 0.13 });
+      s = inessaStore.dispatch({ type: 'STEP_CURSOR', delta: 1, fullBar: true });
+      s = inessaStore.dispatch({ type: 'TRIGGER_PAD', degreeIdx: 4, registerRow: 'C3' });
+      s = inessaStore.dispatch({ type: 'SET_MOD_BASE', dest: 'dissonance', value: 0.84 });
+      void s;
+      const l1Slot = atomicSchedule.acquireReadSlot();
+      const b1Dis = readBarDissonance(l1Slot, 0, 0.5);
+      const b2Dis = readBarDissonance(l1Slot, 1, 0.5);
+      const b3Fallback = readBarDissonance(l1Slot, 2, 0.57);
+      assert(
+        Math.abs(b1Dis - 0.13) < 0.02 && Math.abs(b2Dis - 0.84) < 0.02 && Math.abs(b3Fallback - 0.57) < 0.001,
+        `L1 readBarDissonance mismatch: b1=${b1Dis}, b2=${b2Dis}, b3=${b3Fallback}`
+      );
+
+      return `${transitionsAudited} 24-key V7 transitions (0 aug-2nds, ${sopLtChecked} sop ^7↑^1, ${sop7thChecked} sop 7th↓, ${deceptiveDoubled3rd}/${deceptiveTotal} deceptive 2×3rd), ${strongNotesAudited} minor strong beats (0 b9 rubs), 6148B L1 dis OK`;
+    },
+  },
+
+  // --------------------------------------------------------------------------
+  // SUITE #17: ABLETON CROSS-BAR (3.4 -> 4.2), FUTURE CHORD MAP & SMART AUTO
+  // --------------------------------------------------------------------------
+  {
+    id: 'ableton-crossbar-and-smart-auto',
+    tags: ['producer', 'daw', 'durations', 'action-order'],
+    title: 'Ableton Timeline & Smart Co-Composer: Cross-Bar 3.4→4.2 Sustain, Future Chord Map Trigger, Overlap Trim, Smart AUTO & Perform Lock',
+    run: () => {
+      const cleanFresh = () => {
+        inessaStore.dispatch({ type: 'STOP' });
+        inessaStore.dispatch({ type: 'TOGGLE_STEP_ARM', armed: true });
+        while (inessaStore.getSnapshot().interaction.stepGrid !== 0) {
+          inessaStore.dispatch({ type: 'CYCLE_STEP_GRID' });
+        }
+        inessaStore.dispatch({ type: 'SET_KEY', tonicPc: 0, mode: 'minor', minorVariant: 'harmonic' });
+        return inessaStore.dispatch({ type: 'COMPOSE_FRESH' });
+      };
+
+      // 1. Cross-Bar 3.4 -> 4.2 Placement, DUR Stepping & Future Chord Map Trigger
+      let snap = cleanFresh();
+      // Bar 1 (1.1): drop i (full bar), step ▶ to 2.1
+      snap = inessaStore.dispatch({ type: 'SET_MOD_BASE', dest: 'duration', value: 1.0 });
+      snap = inessaStore.dispatch({ type: 'TRIGGER_PAD', degreeIdx: 0, registerRow: 'C3' });
+      snap = inessaStore.dispatch({ type: 'STEP_CURSOR', delta: 1 });
+      // Bar 2 (2.1): drop iv (full bar), step ▶ to 3.1
+      snap = inessaStore.dispatch({ type: 'TRIGGER_PAD', degreeIdx: 3, registerRow: 'C3' });
+      snap = inessaStore.dispatch({ type: 'STEP_CURSOR', delta: 1 });
+      assert(snap.interaction.writeCursorBar === 2 && snap.interaction.writeCursorSubdiv === 0, 'Expected 3.1');
+
+      // Jump directly to 3.4 (barIdx=2, subdiv=12) like clicking beat 3.4 on the Ableton Piano Roll!
+      snap = inessaStore.dispatch({ type: 'SET_WRITE_CURSOR', barIdx: 2, subdiv: 12 });
+      assert(snap.interaction.writeCursorBar === 2 && snap.interaction.writeCursorSubdiv === 12, 'Expected 3.4');
+
+      // Set DURATION = 1/2 bar (0.5 => 8 sixteenths) and drop V7 (degreeIdx=4) at 3.4 -> sustains across barline to 4.2!
+      snap = inessaStore.dispatch({ type: 'SET_MOD_BASE', dest: 'duration', value: 0.5 });
+      snap = inessaStore.dispatch({ type: 'TRIGGER_PAD', degreeIdx: 4, registerRow: 'C3' });
+
+      const bar3Evs = snap.chords.bars[2].noteEvents ?? [];
+      const crossEvs = bar3Evs.filter((e) => e.startSubdiv === 12);
+      assert(crossEvs.length >= 4, `Expected >=4 chord notes at 3.4, got ${crossEvs.length}`);
+      assert(
+        crossEvs.every((e) => Math.abs(e.durSixteenths - 8) < 0.01),
+        `Cross-bar 3.4 chord was clamped at barline! Expected durSixteenths=8 (3.4->4.2), got [${crossEvs.map((e) => e.durSixteenths).join(',')}]`
+      );
+
+      // While still parked ON 3.4, reference chord MUST remain Bar 2's iv (degreeIdx=3) so 3.4's slot options stay lit!
+      const refWhileParked = findPrecedingChordRef(
+        snap.chords.bars,
+        snap.interaction.writeCursorBar,
+        snap.interaction.writeCursorSubdiv,
+        snap.key.tonicPc,
+        snap.key.mode === 'major'
+      );
+      assert(
+        refWhileParked !== null && refWhileParked.degreeIdx === 3,
+        `While parked on 3.4, expected preceding ref degreeIdx=3 (iv), got ${refWhileParked?.degreeIdx}`
+      );
+
+      // Step ▶ (DUR mode, stepGrid=0): playhead MUST land right at 4.2 (barIdx=3, subdiv=4)!
+      snap = inessaStore.dispatch({ type: 'STEP_CURSOR', delta: 1 });
+      assert(
+        snap.interaction.writeCursorBar === 3 && snap.interaction.writeCursorSubdiv === 4,
+        `DUR step ▶ from 3.4 (dur=8/16) should land on 4.2 (bar=3, sub=4), got bar=${snap.interaction.writeCursorBar}, sub=${snap.interaction.writeCursorSubdiv}`
+      );
+
+      // At 4.2, Future Chord Map MUST immediately trigger from 3.4's V7 (degreeIdx=4)!
+      const refAt4_2 = findPrecedingChordRef(
+        snap.chords.bars,
+        snap.interaction.writeCursorBar,
+        snap.interaction.writeCursorSubdiv,
+        snap.key.tonicPc,
+        snap.key.mode === 'major'
+      );
+      assert(
+        refAt4_2 !== null && refAt4_2.degreeIdx === 4,
+        `At 4.2 after stepping past 3.4 V7, expected Future Chord Map ref degreeIdx=4 (V7), got ${refAt4_2?.degreeIdx}`
+      );
+
+      // Back-step ◀ from empty 4.2 snaps cleanly back to the 3.4 chord onset!
+      const backSnap = reduceSnapshot(snap, { type: 'STEP_CURSOR', delta: -1 });
+      assert(
+        backSnap.interaction.writeCursorBar === 2 && backSnap.interaction.writeCursorSubdiv === 12,
+        `DUR step ◀ from 4.2 should snap back to 3.4 (bar=2, sub=12), got bar=${backSnap.interaction.writeCursorBar}, sub=${backSnap.interaction.writeCursorSubdiv}`
+      );
+
+      // Drop i at 4.2 and verify lossless .inessa round-trip of cross-bar durSixteenths=8!
+      snap = inessaStore.dispatch({ type: 'TRIGGER_PAD', degreeIdx: 0, registerRow: 'C3' });
+      const json = serializeProjectToJson(snap, 'CrossBar 3.4->4.2');
+      const parsed = deserializeProject(json);
+      assert(parsed.ok, 'Failed to deserialize cross-bar .inessa project');
+      const reloaded = inessaStore.dispatch({ type: 'LOAD_PROJECT_STATE', project: parsed.project });
+      const reloaded3_4 = (reloaded.chords.bars[2].noteEvents ?? []).filter((e) => e.startSubdiv === 12);
+      assert(
+        reloaded3_4.length >= 4 && reloaded3_4.every((e) => Math.abs(e.durSixteenths - 8) < 0.01),
+        'Cross-bar 3.4->4.2 durSixteenths=8 was truncated during .inessa serialization round-trip!'
+      );
+
+      // 2. Ableton Same-Pitch Overlap Trimming (3.4 -> 4.2 trims ONLY colliding pitches at 4.1)
+      let ov = cleanFresh();
+      ov = inessaStore.dispatch({ type: 'SET_WRITE_CURSOR', barIdx: 3, subdiv: 0 });
+      ov = inessaStore.dispatch({ type: 'SET_MOD_BASE', dest: 'duration', value: 1.0 });
+      ov = inessaStore.dispatch({ type: 'TRIGGER_PAD', degreeIdx: 0, registerRow: 'C3' }); // C-Eb-G-C at 4.1 (dur 16)
+      const bar4Pitches = [...ov.chords.bars[3].voicingMidi];
+      // Now place i (same pitches!) at 3.4 with dur = 0.5 (8 sixteenths -> spills 4 sixteenths into Bar 4!)
+      ov = inessaStore.dispatch({ type: 'SET_WRITE_CURSOR', barIdx: 2, subdiv: 12 });
+      ov = inessaStore.dispatch({ type: 'SET_MOD_BASE', dest: 'duration', value: 0.5 });
+      ov = inessaStore.dispatch({ type: 'TRIGGER_PAD', degreeIdx: 0, registerRow: 'C3' });
+      const trimmedBar4Evs = ov.chords.bars[3].noteEvents ?? [];
+      assert(
+        trimmedBar4Evs.length === bar4Pitches.length &&
+          trimmedBar4Evs.every((e) => e.startSubdiv === 4 && Math.abs(e.durSixteenths - 12) < 0.01),
+        `Same-pitch notes at 4.1 should trim cleanly to 4.2 (startSubdiv=4, dur=12), got ${JSON.stringify(trimmedBar4Evs)}`
+      );
+
+      // 3. Smart Co-Composer AUTO Mode A (Partial Empty-Bar Fill preserves written Bars 1–4!)
+      let co = cleanFresh();
+      const seedDegs = [0, 3, 1, 4]; // User writes Bars 1–4: i -> iv -> ii° -> V7
+      for (let b = 0; b < 4; b++) {
+        co = inessaStore.dispatch({ type: 'SET_WRITE_CURSOR', barIdx: b, subdiv: 0 });
+        co = inessaStore.dispatch({ type: 'TRIGGER_PAD', degreeIdx: seedDegs[b], registerRow: 'C3' });
+      }
+      const userWrittenVoicings = co.chords.bars.slice(0, 4).map((b) => b.voicingMidi.join(','));
+      co = inessaStore.dispatch({ type: 'COMPOSE_AUTO' });
+      for (let b = 0; b < 4; b++) {
+        assert(
+          co.chords.bars[b].voicingMidi.join(',') === userWrittenVoicings[b],
+          `Smart AUTO overwrote user-composed Bar ${b + 1}!`
+        );
+      }
+      for (let b = 4; b < 16; b++) {
+        assert(co.chords.bars[b].voicingMidi.length >= 4, `Smart AUTO left Bar ${b + 1} empty!`);
+        const pars = findParallelPerfects(co.chords.bars[b - 1].voicingMidi, co.chords.bars[b].voicingMidi, b);
+        assert(pars.length === 0, `Smart AUTO introduced parallel P5/P8 at Bar ${b + 1}`);
+      }
+      // 1-click Undo restores Bars 5–16 back to empty while keeping Bars 1–4!
+      const undoneCo = inessaStore.dispatch({ type: 'UNDO' });
+      assert(
+        undoneCo.chords.bars[3].voicingMidi.join(',') === userWrittenVoicings[3] &&
+          undoneCo.chords.bars[4].voicingMidi.length === 0,
+        'UNDO after partial Smart AUTO failed to restore empty Bars 5–16'
+      );
+
+      // 3b. Cross-bar 3.4 -> 4.2 + Smart AUTO: generated Bar 4 enters cleanly at 4.2 (startSubdiv=4, dur=12) with 0 overlap!
+      let cbAuto = cleanFresh();
+      cbAuto = inessaStore.dispatch({ type: 'SET_WRITE_CURSOR', barIdx: 2, subdiv: 12 });
+      cbAuto = inessaStore.dispatch({ type: 'SET_MOD_BASE', dest: 'duration', value: 0.5 });
+      cbAuto = inessaStore.dispatch({ type: 'TRIGGER_PAD', degreeIdx: 4, registerRow: 'C3' }); // V7 at 3.4 -> 4.2
+      cbAuto = inessaStore.dispatch({ type: 'COMPOSE_AUTO' });
+      const cbBar4Evs = cbAuto.chords.bars[3].noteEvents ?? [];
+      assert(
+        cbBar4Evs.length >= 4 && cbBar4Evs.every((e) => e.startSubdiv === 4 && Math.abs(e.durSixteenths - 12) < 0.01),
+        `Smart AUTO after 3.4->4.2 cross-bar chord should enter at 4.2 (startSubdiv=4, dur=12), got ${JSON.stringify(cbBar4Evs)}`
+      );
+
+      // 4. Smart Co-Composer AUTO Mode B (Golden Loop Bracket Punch-In on Bars 5–8 ONLY!)
+      cleanFresh();
+      let br = inessaStore.dispatch({ type: 'COMPOSE_AUTO' }); // Full 16-bar piece
+      const beforeVoicings = br.chords.bars.map((b) => b.voicingMidi.join(','));
+      br = inessaStore.dispatch({ type: 'SET_LOOP_RANGE', loopStart: 4, loopEnd: 8, loopEnabled: true });
+      br = inessaStore.dispatch({ type: 'COMPOSE_AUTO' });
+      for (let b = 0; b < 16; b++) {
+        if (b < 4 || b >= 8) {
+          assert(
+            br.chords.bars[b].voicingMidi.join(',') === beforeVoicings[b],
+            `Loop-bracket Smart AUTO mutated outside Bar ${b + 1}!`
+          );
+        } else {
+          assert(br.chords.bars[b].voicingMidi.length >= 4, `Loop-bracket Smart AUTO left Bar ${b + 1} empty`);
+        }
+        if (b > 0) {
+          const pars = findParallelPerfects(br.chords.bars[b - 1].voicingMidi, br.chords.bars[b].voicingMidi, b);
+          assert(pars.length === 0, `Loop-bracket Smart AUTO parallel P5/P8 at seam/bar ${b + 1}`);
+        }
+      }
+
+      // 5. ● ARM Perform Lock: while actively playing with ● ARM OFF, accidental AUTO / FRESH taps are ignored!
+      let perf = inessaStore.dispatch({ type: 'PLAY' });
+      perf = inessaStore.dispatch({ type: 'TOGGLE_STEP_ARM', armed: false });
+      const lockedSnap = perf;
+      const afterAuto = inessaStore.dispatch({ type: 'COMPOSE_AUTO' });
+      const afterFresh = inessaStore.dispatch({ type: 'COMPOSE_FRESH' });
+      assert(
+        afterAuto === lockedSnap && afterFresh === lockedSnap,
+        'Perform Lock failed: COMPOSE_AUTO or COMPOSE_FRESH mutated deck while playing with ● ARM OFF!'
+      );
+      inessaStore.dispatch({ type: 'STOP' });
+      inessaStore.dispatch({ type: 'TOGGLE_STEP_ARM', armed: true });
+
+      return `3.4→4.2 cross-bar sustain (dur=8/16), Future Chord Map trigger at 4.2, overlap trim, Smart AUTO (partial + 5–8 bracket) & Perform Lock verified`;
     },
   },
 ];

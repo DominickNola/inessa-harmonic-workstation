@@ -5,6 +5,7 @@ import {
   getHarmonicColorFamily,
   lookupTransitionEdge,
 } from '../../engine/harmonyLut';
+import { findPrecedingChordRef } from '../../engine/stateMachine';
 import type {
   ChordModifier,
   InessaCommand,
@@ -52,19 +53,28 @@ const HarmonicMatrixInner: React.FC<HarmonicMatrixProps> = ({
     (transport.playing || liveStepIdx !== interaction.writeCursorBar);
   const displaySelectionBar = useLiveBar ? liveBar : cursorBar;
   const displayHasNotes = Boolean(displaySelectionBar && displaySelectionBar.voicingMidi.length > 0);
-  const prevBar = interaction.writeCursorBar > 0 ? chords.bars[interaction.writeCursorBar - 1] : null;
-  const prevHasNotes = Boolean(prevBar && prevBar.voicingMidi.length > 0);
+  const prevRef = !transport.playing
+    ? findPrecedingChordRef(
+        chords.bars,
+        interaction.writeCursorBar,
+        interaction.writeCursorSubdiv,
+        key.tonicPc,
+        key.mode === 'major'
+      )
+    : null;
   const fromDeg =
     transport.playing && !isDeckEmpty
       ? chords.activeDegreeIdx
-      : prevHasNotes && prevBar
-        ? prevBar.degreeIdx
-        : chords.activeDegreeIdx;
+      : prevRef
+        ? prevRef.degreeIdx
+        : isDeckEmpty
+          ? 0
+          : chords.activeDegreeIdx;
   const fromRow: RegisterRow =
     transport.playing && !isDeckEmpty
       ? chords.activeRegister
-      : prevHasNotes && prevBar
-        ? prevBar.registerRow
+      : prevRef
+        ? prevRef.registerRow
         : chords.activeRegister;
   const activeRowIdx = REGISTER_ROWS.findIndex((r) => r.row === fromRow);
   const strictLock = voiceLeading.autoFree === 'AUTO' && !voiceLeading.override;

@@ -47,8 +47,156 @@ function subdivToBeatSubTick(subdiv: number): { beat: number; subTick: number } 
 }
 
 /**
- * Pure, conflict-free chord writer supporting BOTH native 1-bar SATB chords (preserving B/T/A/S patterns!)
- * AND true sub-bar multi-chord arrangements (promoting ONLY that bar to exact timed noteEvents).
+ * Infers the functional degreeIdx (0..6) of a sub-bar chord cluster from its MIDI notes in O(1),
+ * so multi-chord bars (e.g. Beat 1 = i, Beat 3 = iv) report exact per-chord functional harmony!
+ */
+function inferSubBarClusterDegree(
+  events: readonly MidiNoteEvent[],
+  clusterStart: number,
+  tonicPc: number,
+  isMajor: boolean,
+  fallbackDegree: number
+): number {
+  let pcMask = 0;
+  let lowestMidi = 999;
+  for (let i = 0; i < events.length; i++) {
+    const ev = events[i];
+    if (ev.startSubdiv !== clusterStart) continue;
+    pcMask |= 1 << (((ev.midi % 12) + 12) % 12);
+    if (ev.midi < lowestMidi) lowestMidi = ev.midi;
+  }
+  if (pcMask === 0) return fallbackDegree;
+  const bassPc = lowestMidi < 999 ? ((lowestMidi % 12) + 12) % 12 : -1;
+  // Match triad roots in active key: 0=i/I, 1=ii°/ii, 2=III/iii, 3=iv/IV, 4=V, 5=VI/vi, 6=vii°
+  const offsets = isMajor ? [0, 2, 4, 5, 7, 9, 11] : [0, 2, 3, 5, 7, 8, 11];
+  const thirds = isMajor ? [4, 3, 3, 4, 4, 3, 3] : [3, 3, 4, 3, 4, 4, 3];
+  const fifths = isMajor ? [7, 7, 7, 7, 7, 7, 6] : [7, 6, 7, 7, 7, 7, 6];
+  let bestDeg = fallbackDegree;
+  let bestScore = -1;
+  for (let d = 0; d < 7; d++) {
+    const r = (tonicPc + offsets[d]) % 12;
+    const t = (r + thirds[d]) % 12;
+    const f = (r + fifths[d]) % 12;
+    let score = 0;
+    if (pcMask & (1 << r)) score += 3;
+    if (pcMask & (1 << t)) score += 3;
+    if (pcMask & (1 << f)) score += 2;
+    if (bassPc === r) score += 2;
+    if (score > bestScore) {
+      bestScore = score;
+      bestDeg = d;
+    }
+  }
+  return bestDeg;
+}
+
+export interface PrecedingChordRef {
+  readonly barSlot: BarSlot;
+  readonly degreeIdx: number;
+  readonly registerRow: RegisterRow;
+  readonly voicingMidi: readonly number[];
+}
+
+/**
+ * Pure timeline reference solver ("most recent chord onset strictly < curBar * 16 + curSub"):
+ *  - While parked ON a placed chord, returns the chord BEFORE it (keeping current slot options lit!).
+ *  - As soon as playhead steps forward (▶) to the end of that placed MIDI note (even mid-bar or across a barline like 3.4 -> 4.2!),
+ *    immediately returns the chord you just stepped past so the Future Chord Map triggers!
+ */
+export function findPrecedingChordRef(
+  bars: readonly BarSlot[],
+  curBar: number,
+  curSub: number,
+  tonicPc = 0,
+  isMajor = false
+): PrecedingChordRef | null {
+  const safeBar = Math.max(0, Math.min(bars.length - 1, curBar));
+  const safeSub = Math.max(0, Math.min(15, curSub));
+
+  // 1. Check for an earlier sub-bar chord onset inside the current bar (startSubdiv < safeSub)
+  if (safeSub > 0) {
+    const curSlot = bars[safeBar];
+    if (curSlot) {
+      if (curSlot.noteEvents && curSlot.noteEvents.length > 0) {
+        let bestStart = -1;
+        let maxStart = -1;
+        for (let i = 0; i < curSlot.noteEvents.length; i++) {
+          const s = curSlot.noteEvents[i].startSubdiv;
+          if (s > maxStart) maxStart = s;
+          if (s < safeSub && s > bestStart) bestStart = s;
+        }
+        if (bestStart >= 0) {
+          const clusterVoicing = curSlot.noteEvents
+            .filter((e) => e.startSubdiv === bestStart)
+            .map((e) => e.midi)
+            .sort((a, b) => a - b);
+          const deg =
+            bestStart === maxStart
+              ? curSlot.degreeIdx
+              : inferSubBarClusterDegree(curSlot.noteEvents, bestStart, tonicPc, isMajor, curSlot.degreeIdx);
+          return {
+            barSlot: Object.freeze({
+              ...curSlot,
+              degreeIdx: deg,
+              voicingMidi: Object.freeze(clusterVoicing),
+            }),
+            degreeIdx: deg,
+            registerRow: curSlot.registerRow,
+            voicingMidi: Object.freeze(clusterVoicing),
+          };
+        }
+      } else if (curSlot.voicingMidi.length > 0) {
+        // Native Beat-1 chord in current bar precedes any sub-bar caret at Beat 2/3/4!
+        return {
+          barSlot: curSlot,
+          degreeIdx: curSlot.degreeIdx,
+          registerRow: curSlot.registerRow,
+          voicingMidi: curSlot.voicingMidi,
+        };
+      }
+    }
+  }
+
+  // 2. Walk backward across earlier bars for the most recent written chord cluster
+  for (let b = safeBar - 1; b >= 0; b--) {
+    const slot = bars[b];
+    if (!slot) continue;
+    if (slot.noteEvents && slot.noteEvents.length > 0) {
+      let lastStart = -1;
+      for (let i = 0; i < slot.noteEvents.length; i++) {
+        if (slot.noteEvents[i].startSubdiv > lastStart) lastStart = slot.noteEvents[i].startSubdiv;
+      }
+      if (lastStart >= 0) {
+        const clusterVoicing = slot.noteEvents
+          .filter((e) => e.startSubdiv === lastStart)
+          .map((e) => e.midi)
+          .sort((a, c) => a - c);
+        return {
+          barSlot: Object.freeze({
+            ...slot,
+            voicingMidi: Object.freeze(clusterVoicing),
+          }),
+          degreeIdx: slot.degreeIdx,
+          registerRow: slot.registerRow,
+          voicingMidi: Object.freeze(clusterVoicing),
+        };
+      }
+    }
+    if (slot.voicingMidi.length > 0) {
+      return {
+        barSlot: slot,
+        degreeIdx: slot.degreeIdx,
+        registerRow: slot.registerRow,
+        voicingMidi: slot.voicingMidi,
+      };
+    }
+  }
+  return null;
+}
+
+/**
+ * Pure, conflict-free chord writer supporting native 1-bar SATB chords, sub-bar multi-chord bars,
+ * AND true Ableton-style cross-bar syncopated chords (e.g. placed at 3.4 and sustaining across to 4.2!).
  */
 function stampChordSlotAtSubdiv(
   existingBar: BarSlot,
@@ -56,23 +204,24 @@ function stampChordSlotAtSubdiv(
   startSubdiv: number,
   durSixteenths: number,
   fallbackDuration: number,
-  fallbackDynamic: DynamicLevel
+  fallbackDynamic: DynamicLevel,
+  maxTimelineSubs = 32
 ): BarSlot {
   const safeSub = Math.max(0, Math.min(15, Math.floor(startSubdiv)));
-  const safeDur = Math.max(1, Math.min(16 - safeSub, Math.round(durSixteenths)));
+  const safeDur = Math.max(1, Math.min(Math.max(1, maxTimelineSubs), Math.round(durSixteenths)));
   const existingEvs = existingBar.noteEvents;
   const hasExistingSubBar = Boolean(existingEvs && existingEvs.length > 0);
 
-  // Case A: Writing at Beat 1 (subdiv 0) onto a clean or single-chord native bar with full/bar-level chord
+  // Case A: Writing at Beat 1 (subdiv 0) onto a clean or single-chord native bar within 1 bar
   // keeps native SATB polyrhythms 100% active!
-  if (safeSub === 0 && !hasExistingSubBar) {
+  if (safeSub === 0 && !hasExistingSubBar && safeDur <= 16) {
     return Object.freeze({
       ...newSlot,
       melodyEvents: existingBar.melodyEvents,
     });
   }
 
-  // Case B: Sub-bar chord (startSubdiv > 0 OR adding/replacing inside an already multi-chord bar)
+  // Case B: Sub-bar or cross-bar chord (startSubdiv > 0, safeDur > 16, or inside an already multi-chord bar)
   let baseEvents: MidiNoteEvent[];
   if (hasExistingSubBar && existingEvs) {
     baseEvents = existingEvs.map((e) => ({ ...e }));
@@ -110,14 +259,18 @@ function stampChordSlotAtSubdiv(
     }
   }
 
-  // Find earliest chord onset strictly AFTER safeSub so our new chord tail doesn't smear into it
-  let nextOnset = 16;
+  // Only clip against another chord onset strictly AFTER safeSub in THIS bar; otherwise allow full cross-bar sustain (e.g. 3.4 -> 4.2)!
+  let nextOnsetInBar = -1;
   for (let i = 0; i < filtered.length; i++) {
-    if (filtered[i].startSubdiv > safeSub && filtered[i].startSubdiv < nextOnset) {
-      nextOnset = filtered[i].startSubdiv;
+    const s = filtered[i].startSubdiv;
+    if (s > safeSub && (nextOnsetInBar < 0 || s < nextOnsetInBar)) {
+      nextOnsetInBar = s;
     }
   }
-  const clippedDur = Math.max(0.5, Math.min(safeDur, nextOnset - safeSub - (nextOnset < 16 ? 0.08 : 0)));
+  const clippedDur =
+    nextOnsetInBar >= 0
+      ? Math.max(0.5, Math.min(safeDur, nextOnsetInBar - safeSub - 0.08))
+      : Math.max(0.5, safeDur);
   const vel = scaleVelocityByDynamic(94, encodeDynamicLevel(newSlot.dynamic ?? fallbackDynamic));
 
   for (let i = 0; i < newSlot.voicingMidi.length; i++) {
@@ -134,9 +287,10 @@ function stampChordSlotAtSubdiv(
     a.startSubdiv !== b.startSubdiv ? a.startSubdiv - b.startSubdiv : a.midi - b.midi
   );
 
-  // If the bar only has chord hits at subdiv 0 after replacement, demote cleanly back to native SATB bar!
-  const allAtZero = filtered.length > 0 && filtered.every((e) => e.startSubdiv === 0);
-  if (allAtZero && safeSub === 0) {
+  // Demote back to native SATB bar ONLY if all events start at subdiv 0 and fit within 1 bar
+  const allAtZeroWithinBar =
+    filtered.length > 0 && filtered.every((e) => e.startSubdiv === 0 && e.durSixteenths <= 16);
+  if (allAtZeroWithinBar && safeSub === 0) {
     return Object.freeze({
       ...newSlot,
       noteEvents: undefined,
@@ -149,6 +303,98 @@ function stampChordSlotAtSubdiv(
     noteEvents: Object.freeze(filtered.map((e) => Object.freeze(e))),
     melodyEvents: existingBar.melodyEvents,
   });
+}
+
+/**
+ * Ableton Piano Roll Cross-Bar Overlap Discipline:
+ *  1. If an earlier bar's cross-bar note spills past (targetBarIdx, targetSubdiv) on the SAME pitch, trim its tail cleanly.
+ *  2. If the chord at (targetBarIdx, targetSubdiv) spills across the barline into targetBarIdx + 1 (e.g. 3.4 -> 4.2),
+ *     trim ONLY colliding same-pitch notes in targetBarIdx + 1 (leaving empty bars or non-colliding pitches untouched!).
+ */
+function reconcileCrossBarOverlaps(
+  nextBars: BarSlot[],
+  targetBarIdx: number,
+  targetSubdiv: number,
+  voicingMidi: readonly number[],
+  durSixteenths: number,
+  fallbackDuration: number,
+  fallbackDynamic: DynamicLevel
+): void {
+  if (voicingMidi.length === 0) return;
+  const pitchSet = new Set<number>(voicingMidi);
+  const absStart = targetBarIdx * 16 + targetSubdiv;
+  const absEnd = absStart + durSixteenths;
+
+  // 1. Trim any same-pitch cross-bar spillover from earlier bars that collides into absStart
+  for (let b = Math.max(0, targetBarIdx - 2); b < targetBarIdx; b++) {
+    const prev = nextBars[b];
+    if (!prev?.noteEvents || prev.noteEvents.length === 0) continue;
+    let changed = false;
+    const trimmed = prev.noteEvents.map((ev) => {
+      const evAbsStart = b * 16 + ev.startSubdiv;
+      const evAbsEnd = evAbsStart + ev.durSixteenths;
+      if (pitchSet.has(ev.midi) && evAbsStart < absStart && evAbsEnd > absStart - 0.08) {
+        changed = true;
+        return Object.freeze({
+          ...ev,
+          durSixteenths: Math.max(0.5, absStart - evAbsStart - 0.08),
+        });
+      }
+      return ev;
+    });
+    if (changed) {
+      nextBars[b] = Object.freeze({ ...prev, noteEvents: Object.freeze(trimmed) });
+    }
+  }
+
+  // 2. Trim only colliding same-pitch notes in following bar(s) when absEnd crosses a barline (e.g. 3.4 -> 4.2)
+  for (let b = targetBarIdx + 1; b < nextBars.length && absEnd > b * 16 + 0.05; b++) {
+    const spillIntoBar = Math.min(16, absEnd - b * 16);
+    const follow = nextBars[b];
+    if (!follow) continue;
+    const hasFollowEvs = Boolean(follow.noteEvents && follow.noteEvents.length > 0);
+    if (!hasFollowEvs && follow.voicingMidi.length === 0) continue;
+
+    // Check if any pitch in follow actually collides on the same pitch before touching follow!
+    const rawEvs: MidiNoteEvent[] = hasFollowEvs
+      ? [...follow.noteEvents!]
+      : follow.voicingMidi.map((midi) => ({
+          midi,
+          startSubdiv: 0,
+          subFrac: 0,
+          durSixteenths: durationRatioToSixteenths(follow.duration ?? fallbackDuration),
+          velocity: scaleVelocityByDynamic(92, encodeDynamicLevel(follow.dynamic ?? fallbackDynamic)),
+        }));
+
+    const hasSamePitchCollision = rawEvs.some(
+      (ev) => pitchSet.has(ev.midi) && ev.startSubdiv < spillIntoBar - 0.05
+    );
+    if (!hasSamePitchCollision) continue;
+
+    const trimSub = Math.ceil(spillIntoBar);
+    const updated: MidiNoteEvent[] = [];
+    for (let i = 0; i < rawEvs.length; i++) {
+      const ev = rawEvs[i];
+      if (!pitchSet.has(ev.midi) || ev.startSubdiv >= spillIntoBar - 0.05) {
+        updated.push(ev);
+        continue;
+      }
+      const evEnd = ev.startSubdiv + ev.durSixteenths;
+      if (evEnd > trimSub + 0.25 && trimSub < 16) {
+        updated.push(
+          Object.freeze({
+            ...ev,
+            startSubdiv: trimSub,
+            durSixteenths: evEnd - trimSub,
+          })
+        );
+      }
+    }
+    nextBars[b] = Object.freeze({
+      ...follow,
+      noteEvents: Object.freeze(updated.map((e) => Object.freeze(e))),
+    });
+  }
 }
 
 /** Default initial 16-bar C Minor classical phrase seed */
@@ -351,21 +597,27 @@ function rebuildSingleBar(
     activeSubStart = bestStart;
   }
 
-  // Fast path: DURATION, CADENCE, or DYNAMIC change on an existing bar/sub-bar chord
+  // Fast path: DURATION, CADENCE, or DYNAMIC change on an existing bar/sub-bar/cross-bar chord
   if (changedDest === 'duration' || changedDest === 'cadence' || changedDest === 'dynamic') {
     const nextBars = [...state.chords.bars];
+    const nextDur16 = durationRatioToSixteenths(durEff);
+    const maxRemSubs = Math.max(1, (state.chords.bars.length - targetIdx) * 16 - activeSubStart);
     if (hasNoteEvents && existing.noteEvents && (changedDest === 'duration' || changedDest === 'dynamic')) {
-      const nextDur16 = durationRatioToSixteenths(durEff);
       const nextDynCode = encodeDynamicLevel(state.voiceLeading.dynamic);
-      // Find earliest chord strictly after activeSubStart so we never smear into the next chord
-      let nextOnset = 16;
+      // Only clip against another chord onset strictly after activeSubStart in THIS bar; else allow cross-bar sustain!
+      let nextOnsetInBar = -1;
       for (let i = 0; i < existing.noteEvents.length; i++) {
         const s = existing.noteEvents[i].startSubdiv;
-        if (s > activeSubStart && s < nextOnset) nextOnset = s;
+        if (s > activeSubStart && (nextOnsetInBar < 0 || s < nextOnsetInBar)) nextOnsetInBar = s;
       }
-      const clippedDur = Math.max(0.5, Math.min(nextDur16, nextOnset - activeSubStart - (nextOnset < 16 ? 0.08 : 0)));
+      const clippedDur =
+        nextOnsetInBar >= 0
+          ? Math.max(0.5, Math.min(nextDur16, nextOnsetInBar - activeSubStart - 0.08))
+          : Math.max(0.5, Math.min(maxRemSubs, nextDur16));
+      const clusterVoices: number[] = [];
       const updatedEvs: MidiNoteEvent[] = existing.noteEvents.map((ev) => {
         if (ev.startSubdiv !== activeSubStart) return ev;
+        clusterVoices.push(ev.midi);
         return Object.freeze({
           ...ev,
           durSixteenths: changedDest === 'duration' ? clippedDur : ev.durSixteenths,
@@ -379,6 +631,17 @@ function rebuildSingleBar(
         dynamic: changedDest === 'dynamic' ? state.voiceLeading.dynamic : (existing.dynamic ?? state.voiceLeading.dynamic),
         noteEvents: Object.freeze(updatedEvs),
       });
+      if (changedDest === 'duration') {
+        reconcileCrossBarOverlaps(
+          nextBars,
+          targetIdx,
+          activeSubStart,
+          clusterVoices,
+          clippedDur,
+          durBase,
+          state.voiceLeading.dynamic
+        );
+      }
       return Object.freeze(nextBars);
     }
 
@@ -391,14 +654,14 @@ function rebuildSingleBar(
     return Object.freeze(nextBars);
   }
 
-  let prevNonEmpty: BarSlot | null = null;
-  for (let p = targetIdx - 1; p >= 0; p--) {
-    const candidate = state.chords.bars[p];
-    if (candidate && candidate.voicingMidi.length > 0) {
-      prevNonEmpty = candidate;
-      break;
-    }
-  }
+  const prevRef = findPrecedingChordRef(
+    state.chords.bars,
+    targetIdx,
+    activeSubStart,
+    state.key.tonicPc,
+    state.key.mode === 'major'
+  );
+  const prevNonEmpty: BarSlot | null = prevRef ? prevRef.barSlot : null;
 
   let nextExtensions: readonly ExtensionModifier[] = existing.extensions;
   if (changedDest === 'dissonance') {
@@ -690,6 +953,11 @@ function isUndoableCommand(cmd: InessaCommand, prevSnap?: InessaSnapshot): boole
     case 'CLEAR_PHRASE':
     case 'COMPOSE_FRESH':
     case 'COMPOSE_AUTO':
+      // Perform-mode lock: when playing with ● ARM OFF, accidental taps are no-ops
+      if (prevSnap && prevSnap.transport.playing && !prevSnap.interaction.stepArmed) {
+        return false;
+      }
+      return true;
     case 'RESET_PATTERNS':
     case 'TOGGLE_SATB_ALL_OFF':
     case 'SET_MOTION':
@@ -789,14 +1057,34 @@ export function reduceSnapshot(state: InessaSnapshot, cmd: InessaCommand): Iness
       if (cmd.fullBar) {
         stepUnit = 16;
       } else if (state.interaction.stepGrid === 0) {
-        // DUR smart-step: advance by the exact duration of the chord at the current playhead!
+        // DUR smart-step: advance by the exact duration of the chord at the current playhead (even across barlines like 3.4 -> 4.2)!
         const curSlot = state.chords.bars[curBar];
         const clusterEv =
           curSlot?.noteEvents && curSlot.noteEvents.length > 0
             ? curSlot.noteEvents.find((e) => e.startSubdiv === curSub)
             : undefined;
         if (clusterEv) {
-          stepUnit = Math.max(1, Math.min(16, Math.round(clusterEv.durSixteenths)));
+          stepUnit = Math.max(1, Math.min(64, Math.round(clusterEv.durSixteenths)));
+        } else if (cmd.delta < 0 && curBar > 0) {
+          // If stepping BACK (◀) from an empty cross-bar landing spot (e.g. 4.2), snap straight back to the chord that ended here (3.4)!
+          const prevSlot = state.chords.bars[curBar - 1];
+          const spillEv =
+            prevSlot?.noteEvents && prevSlot.noteEvents.length > 0
+              ? prevSlot.noteEvents.find(
+                  (e) => Math.abs(e.startSubdiv + e.durSixteenths - (16 + curSub)) < 0.25
+                )
+              : undefined;
+          if (spillEv) {
+            stepUnit = Math.max(1, Math.round(16 + curSub - spillEv.startSubdiv));
+          } else if (curSlot && curSlot.voicingMidi.length > 0) {
+            const barDur16 = durationRatioToSixteenths(
+              curSlot.duration ?? state.modMatrix.duration.effective
+            );
+            stepUnit = curSub === 0 ? 16 : Math.max(1, barDur16);
+          } else {
+            const fallback16 = durationRatioToSixteenths(state.modMatrix.duration.effective);
+            stepUnit = curSub === 0 ? 16 : Math.max(1, fallback16);
+          }
         } else if (curSlot && curSlot.voicingMidi.length > 0) {
           const barDur16 = durationRatioToSixteenths(
             curSlot.duration ?? state.modMatrix.duration.effective
@@ -2083,18 +2371,31 @@ export function reduceSnapshot(state: InessaSnapshot, cmd: InessaCommand): Iness
         ? liveSubdiv
         : state.interaction.writeCursorSubdiv;
 
-      const rawPrev = targetBarIdx > 0 ? state.chords.bars[targetBarIdx - 1] : null;
-      const prevBar = rawPrev && rawPrev.voicingMidi.length > 0 ? rawPrev : null;
+      const prevRef = findPrecedingChordRef(
+        state.chords.bars,
+        targetBarIdx,
+        targetSubdiv,
+        state.key.tonicPc,
+        state.key.mode === 'major'
+      );
+      const prevBar = prevRef ? prevRef.barSlot : null;
       const curBar = state.chords.bars[targetBarIdx];
+      const hasChordAtTargetSub =
+        curBar.noteEvents && curBar.noteEvents.length > 0
+          ? curBar.noteEvents.some((e) => e.startSubdiv === targetSubdiv)
+          : targetSubdiv === 0 && curBar.voicingMidi.length > 0;
       const isSamePad =
-        curBar.voicingMidi.length > 0 &&
+        hasChordAtTargetSub &&
         curBar.degreeIdx === cmd.degreeIdx &&
         curBar.registerRow === cmd.registerRow;
 
+      const isImplicit7 =
+        cmd.degreeIdx === 4 ||
+        (cmd.degreeIdx === 6 && !(state.key.mode === 'minor' && state.key.minorVariant === 'natural'));
       const inversion: InversionModifier = cmd.inversion ?? (isSamePad ? curBar.inversion : 'R');
       let extensions: ExtensionModifier[] = isSamePad
         ? [...curBar.extensions]
-        : cmd.degreeIdx === 4 || cmd.degreeIdx === 6
+        : isImplicit7
           ? ['7th']
           : [];
 
@@ -2161,11 +2462,25 @@ export function reduceSnapshot(state: InessaSnapshot, cmd: InessaCommand): Iness
 
       if (writeToBar) {
         const nextBars = [...state.chords.bars];
-        nextBars[targetBarIdx] = stampChordSlotAtSubdiv(
+        const maxRemSubs = Math.max(1, (totalBars - targetBarIdx) * 16 - targetSubdiv);
+        const stamped = stampChordSlotAtSubdiv(
           curBar,
           newSlot,
           targetSubdiv,
           durSixteenths,
+          durEff,
+          state.voiceLeading.dynamic,
+          maxRemSubs
+        );
+        nextBars[targetBarIdx] = stamped;
+        const actualClusterEv = stamped.noteEvents?.find((e) => e.startSubdiv === targetSubdiv);
+        const actualDur16 = actualClusterEv ? actualClusterEv.durSixteenths : durSixteenths;
+        reconcileCrossBarOverlaps(
+          nextBars,
+          targetBarIdx,
+          targetSubdiv,
+          newSlot.voicingMidi,
+          actualDur16,
           durEff,
           state.voiceLeading.dynamic
         );
@@ -2768,6 +3083,10 @@ export function reduceSnapshot(state: InessaSnapshot, cmd: InessaCommand): Iness
     }
 
     case 'COMPOSE_FRESH': {
+      // Perform-Mode Safety Lock: when actively playing with ● ARM OFF, ignore accidental bumps!
+      if (state.transport.playing && !state.interaction.stepArmed) {
+        return state;
+      }
       // Truly blank 16-bar composition slate (zero notes on the Piano Roll) ready for fresh MIDI writing from Bar 1
       const emptyNotes: readonly number[] = Object.freeze([]);
       const emptyExts: readonly ExtensionModifier[] = Object.freeze([]);
@@ -2865,7 +3184,28 @@ export function reduceSnapshot(state: InessaSnapshot, cmd: InessaCommand): Iness
     }
 
     case 'COMPOSE_AUTO': {
-      // Generate a fresh, strictly voice-led 16-bar functional progression with rotated contour & harmonic arc
+      // Perform-Mode Safety Lock: when actively playing with ● ARM OFF, ignore accidental bumps!
+      if (state.transport.playing && !state.interaction.stepArmed) {
+        return state;
+      }
+
+      // Smart Co-Composer Modes (Zero extra buttons):
+      //  1. Sub-Loop Bracket (e.g. Bars 5-8): punches in a new progression STRICTLY inside [loopStart..loopEnd-1]!
+      //  2. Partial Deck (0 < written < totalBars, e.g. user composed Bars 1-4): fills ONLY the empty bars!
+      //  3. Empty or Full Deck (1-16 loop): generates a brand-new 16-bar progression across all 16 bars!
+      const existingBars = state.chords.bars;
+      const totalBars = existingBars.length === 16 ? 16 : 16;
+      const isWritten = (b: BarSlot): boolean =>
+        b.voicingMidi.length > 0 || Boolean(b.noteEvents && b.noteEvents.length > 0);
+      const writtenCount =
+        existingBars.length === 16 ? existingBars.reduce((acc, b) => acc + (isWritten(b) ? 1 : 0), 0) : 16;
+      const ls = Math.max(0, Math.min(totalBars - 1, state.transport.loopStart));
+      const le = Math.max(ls + 1, Math.min(totalBars, state.transport.loopEnd));
+      const isSubBracket =
+        existingBars.length === 16 && state.transport.loopEnabled && (ls > 0 || le < totalBars);
+      const isPartialFill =
+        existingBars.length === 16 && !isSubBracket && writtenCount > 0 && writtenCount < totalBars;
+
       const nextChordGlyph = (state.chords.glyphId % 16) + 1;
       const nextDisGlyph = ((state.modMatrix.dissonance.glyphId ?? 6) % 16) + 1;
       const nextModMatrix = Object.freeze({
@@ -2877,7 +3217,53 @@ export function reduceSnapshot(state: InessaSnapshot, cmd: InessaCommand): Iness
       const spreadEff = state.modMatrix.spread.effective;
       const cadEff = Math.max(0.55, state.modMatrix.cadence.effective);
 
-      for (let i = 0; i < 16; i++) {
+      const isPreservedIdx = (idx: number): boolean =>
+        (isSubBracket && (idx < ls || idx >= le)) ||
+        (isPartialFill && isWritten(existingBars[idx]));
+
+      const hasSatbParallelPair = (prevMidi: readonly number[], nextMidi: readonly number[]): boolean => {
+        const n = Math.min(4, prevMidi.length, nextMidi.length);
+        for (let a = 0; a < n; a++) {
+          for (let b = a + 1; b < n; b++) {
+            const p1 = prevMidi[a];
+            const p2 = prevMidi[b];
+            const n1 = nextMidi[a];
+            const n2 = nextMidi[b];
+            if (p1 === n1 && p2 === n2) continue;
+            if ((n1 - p1) * (n2 - p2) <= 0) continue;
+            const prevInt = Math.abs(p2 - p1) % 12;
+            const nextInt = Math.abs(n2 - n1) % 12;
+            if ((prevInt === 7 && nextInt === 7) || (prevInt === 0 && nextInt === 0)) {
+              return true;
+            }
+          }
+        }
+        return false;
+      };
+
+      for (let i = 0; i < totalBars; i++) {
+        if (isPreservedIdx(i)) {
+          // User-written and outside-bracket bars are 100% sacred and immutable!
+          bars.push(existingBars[i]);
+          continue;
+        }
+
+        // Check if an earlier cross-bar chord (e.g. 3.4 -> 4.2) spills across the barline into bar i!
+        let spillIntoI = 0;
+        for (let p = Math.max(0, i - 3); p < i; p++) {
+          const pEvs = bars[p]?.noteEvents;
+          if (!pEvs || pEvs.length === 0) continue;
+          for (let k = 0; k < pEvs.length; k++) {
+            const endRel = pEvs[k].startSubdiv + pEvs[k].durSixteenths - (i - p) * 16;
+            if (endRel > spillIntoI) spillIntoI = endRel;
+          }
+        }
+        if (spillIntoI >= 15.95) {
+          // Multi-bar chord sustains across all 16 sixteenths of bar i — leave bar i clear so it rings uninterrupted!
+          bars.push(existingBars[i]);
+          continue;
+        }
+
         const regTarget = sampleContour(nextChordGlyph, Math.floor(i * state.chords.rateDiv) % 16);
         const disStep = Math.floor(i * nextModMatrix.dissonance.rateDiv) % 16;
         const disTarget = computeEffectiveMod({
@@ -2886,18 +3272,26 @@ export function reduceSnapshot(state: InessaSnapshot, cmd: InessaCommand): Iness
           stepIdx: disStep,
         });
 
+        let prevWritten: BarSlot | null = null;
+        for (let p = i - 1; p >= 0; p--) {
+          if (isWritten(bars[p])) {
+            prevWritten = bars[p];
+            break;
+          }
+        }
+
         let degreeIdx = 0;
         let registerRow: RegisterRow = regTarget > 0.66 ? 'C4' : regTarget < 0.33 ? 'C2' : 'C3';
         let extensions: ExtensionModifier[] = [];
         let overrideUsed = false;
 
-        if (i === 0) {
+        if (!prevWritten) {
           degreeIdx = 0;
-        } else if (i === 15) {
+        } else if (i === totalBars - 1 && !isSubBracket) {
           degreeIdx = 0;
         } else {
           const next = selectNextDegreeO1({
-            fromDegree: bars[i - 1].degreeIdx,
+            fromDegree: prevWritten.degreeIdx,
             barIdx: i,
             regTarget,
             disTarget,
@@ -2911,32 +3305,124 @@ export function reduceSnapshot(state: InessaSnapshot, cmd: InessaCommand): Iness
           overrideUsed = next.overrideUsed;
         }
 
-        bars.push(
-          buildBarSlot({
-            barIdx: i,
-            prevBar: i > 0 ? bars[i - 1] : null,
-            tonicPc: state.key.tonicPc,
-            mode: state.key.mode,
-            minorVariant: state.key.minorVariant,
-            degreeIdx,
-            registerRow,
-            inversion: 'R',
-            extensions,
-            regTarget,
-            disTarget,
-            spread: spreadEff,
-            motion: state.voiceLeading.motion,
-            wedgeExch: state.voiceLeading.wedgeExch,
-            overrideUsed,
-          })
-        );
+        let builtSlot = buildBarSlot({
+          barIdx: i,
+          prevBar: prevWritten,
+          tonicPc: state.key.tonicPc,
+          mode: state.key.mode,
+          minorVariant: state.key.minorVariant,
+          degreeIdx,
+          registerRow,
+          inversion: 'R',
+          extensions,
+          regTarget,
+          disTarget,
+          spread: spreadEff,
+          motion: state.voiceLeading.motion,
+          wedgeExch: state.voiceLeading.wedgeExch,
+          overrideUsed,
+        });
+
+        // Exit-seam contrapuntal bridge: if i+1 is a preserved written bar, guarantee 0 SATB parallels
+        // into existingBars[i+1] by choosing a clean functional bridge chord/voicing on bar i itself!
+        const nextPreserved =
+          i + 1 < totalBars && isPreservedIdx(i + 1) && isWritten(existingBars[i + 1])
+            ? existingBars[i + 1]
+            : null;
+        if (nextPreserved && nextPreserved.voicingMidi.length >= 4) {
+          const exitHasParallel = hasSatbParallelPair(builtSlot.voicingMidi, nextPreserved.voicingMidi);
+          const exitEdge = lookupTransitionEdge(builtSlot.degreeIdx, nextPreserved.degreeIdx);
+          if (exitHasParallel || !builtSlot.parallelClean || !(exitEdge && exitEdge.strict)) {
+            const invOrder: readonly InversionModifier[] = ['R', '1st', '2nd'];
+            const regOrder: readonly RegisterRow[] =
+              registerRow === 'C4' ? ['C4', 'C3', 'C2'] : registerRow === 'C2' ? ['C2', 'C3', 'C4'] : ['C3', 'C4', 'C2'];
+            let bestCand: BarSlot | null = null;
+            let bestScore = -999;
+            for (let candDeg = 0; candDeg < 7; candDeg++) {
+              const inEdge = prevWritten ? lookupTransitionEdge(prevWritten.degreeIdx, candDeg) : null;
+              const outEdge = lookupTransitionEdge(candDeg, nextPreserved.degreeIdx);
+              if (prevWritten && !state.voiceLeading.override && inEdge && !inEdge.strict) continue;
+              const candExt: ExtensionModifier[] =
+                candDeg === degreeIdx ? extensions : candDeg === 4 && disTarget > 0.3 ? ['7th'] : [];
+              for (const candInv of invOrder) {
+                for (const candReg of regOrder) {
+                  const cand = buildBarSlot({
+                    barIdx: i,
+                    prevBar: prevWritten,
+                    tonicPc: state.key.tonicPc,
+                    mode: state.key.mode,
+                    minorVariant: state.key.minorVariant,
+                    degreeIdx: candDeg,
+                    registerRow: candReg,
+                    inversion: candInv,
+                    extensions: candExt,
+                    regTarget,
+                    disTarget,
+                    spread: spreadEff,
+                    motion: state.voiceLeading.motion,
+                    wedgeExch: state.voiceLeading.wedgeExch,
+                    overrideUsed: Boolean(inEdge && !inEdge.strict),
+                  });
+                  if (!cand.parallelClean) continue;
+                  if (hasSatbParallelPair(cand.voicingMidi, nextPreserved.voicingMidi)) continue;
+                  const inScore = inEdge ? inEdge.weight * (inEdge.strict ? 1.15 : 0.65) : prevWritten ? 0.15 : 1.0;
+                  const outScore = outEdge ? outEdge.weight * (outEdge.strict ? 1.35 : 0.75) : 0.2;
+                  const sopDist = Math.abs((cand.voicingMidi[3] ?? 60) - (nextPreserved.voicingMidi[3] ?? 60));
+                  const score =
+                    inScore +
+                    outScore +
+                    (candDeg === degreeIdx ? 0.25 : 0) +
+                    (candInv === 'R' ? 0.15 : 0) +
+                    (candReg === registerRow ? 0.15 : 0) -
+                    sopDist * 0.02;
+                  if (score > bestScore) {
+                    bestScore = score;
+                    bestCand = cand;
+                  }
+                }
+              }
+            }
+            if (bestCand) {
+              builtSlot = bestCand;
+            }
+          }
+        }
+
+        if (spillIntoI > 0.05) {
+          const onsetSub = Math.min(15, Math.ceil(spillIntoI));
+          const vel = scaleVelocityByDynamic(92, encodeDynamicLevel(builtSlot.dynamic ?? 'mf'));
+          const spillResolvedEvents: MidiNoteEvent[] = builtSlot.voicingMidi.map((midi) =>
+            Object.freeze({
+              midi,
+              startSubdiv: onsetSub,
+              subFrac: 0,
+              durSixteenths: 16 - onsetSub,
+              velocity: vel,
+            })
+          );
+          builtSlot = Object.freeze({
+            ...builtSlot,
+            noteEvents: Object.freeze(spillResolvedEvents),
+          });
+        }
+
+        bars.push(builtSlot);
       }
 
-      const b0 = bars[0];
+      const anchorBarIdx = isSubBracket ? ls : 0;
+      const bAnchor = bars[anchorBarIdx] ?? bars[0];
       return Object.freeze({
         ...state,
         version: nextVer,
-        transport: Object.freeze({ ...state.transport, bar: 1, beat: 1, subTick: 0, step: 0, loopStart: 0, loopEnd: 16 }),
+        transport: Object.freeze({
+          ...state.transport,
+          bar: anchorBarIdx + 1,
+          beat: 1,
+          subTick: 0,
+          step: anchorBarIdx,
+          loopStart: isSubBracket ? ls : 0,
+          loopEnd: isSubBracket ? le : totalBars,
+        }),
         corridorView: Object.freeze({
           ...state.corridorView,
           viewportMode: 'roll',
@@ -2952,21 +3438,22 @@ export function reduceSnapshot(state: InessaSnapshot, cmd: InessaCommand): Iness
           activeRepertoire: 'INESSA',
           importedTitle: null,
           composeAssistActive: true,
-          writeCursorBar: 0,
-          lastTriggerBar: 0,
+          writeCursorBar: anchorBarIdx,
+          writeCursorSubdiv: 0,
+          lastTriggerBar: anchorBarIdx,
           armedDestination: null,
         }),
         chords: Object.freeze({
           ...state.chords,
           active: true,
           glyphId: nextChordGlyph,
-          stepIdx: 0,
-          activeDegreeIdx: b0.degreeIdx,
-          activeRegister: b0.registerRow,
-          activeRoman: b0.roman,
-          voicingMidi: b0.voicingMidi,
-          regTarget: b0.regTarget,
-          disTarget: b0.disTarget,
+          stepIdx: anchorBarIdx,
+          activeDegreeIdx: bAnchor.degreeIdx,
+          activeRegister: bAnchor.registerRow,
+          activeRoman: bAnchor.roman,
+          voicingMidi: bAnchor.voicingMidi,
+          regTarget: bAnchor.regTarget,
+          disTarget: bAnchor.disTarget,
           bars: Object.freeze(bars),
         }),
       });
@@ -3212,6 +3699,9 @@ export function reduceSnapshot(state: InessaSnapshot, cmd: InessaCommand): Iness
 
     case 'UNDO':
       return state; // Handled directly by InessaStore O(1) ring buffer
+
+    default:
+      return state;
   }
 }
 
@@ -3300,16 +3790,16 @@ export class InessaStore {
       return this.snapshot;
     }
 
-    if (isUndoableCommand(cmd, this.snapshot)) {
-      this.history.push(this.snapshot);
-      if (this.history.length > MAX_HISTORY) {
-        this.history.shift();
+    const prevSnap = this.snapshot;
+    const prevMod = prevSnap.modMatrix;
+    const next = reduceSnapshot(prevSnap, cmd);
+    if (next !== prevSnap) {
+      if (isUndoableCommand(cmd, prevSnap)) {
+        this.history.push(prevSnap);
+        if (this.history.length > MAX_HISTORY) {
+          this.history.shift();
+        }
       }
-    }
-
-    const prevMod = this.snapshot.modMatrix;
-    const next = reduceSnapshot(this.snapshot, cmd);
-    if (next !== this.snapshot) {
       this.snapshot = next;
       const publishAudio =
         !isUiOnlyPlaybackCommand(cmd) &&

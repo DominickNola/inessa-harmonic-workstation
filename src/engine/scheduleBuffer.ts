@@ -63,6 +63,7 @@ export const enum CodeU8 {
   MELODY_COMPOSER = 16, // Independent Melody composer DNA (0..15)
   NUDGE_BEND = 17,     // 0=retard (-1), 1=neutral (0), 2=advance (+1)
   KEY_INFO = 18,       // bits 0-3: tonicPc (0..11), bit 4: isMajor, bit 5: isNaturalMinor
+  SOPRANO_ACTIVE = 19, // 0=OFF, 1=active (HOLD or composer pattern) for per-voice MIDI mute flush
 }
 
 export interface BinaryScheduleSlot {
@@ -70,7 +71,7 @@ export interface BinaryScheduleSlot {
   readonly barVoices: Uint8Array;
   /** Exact voice count per bar (0..6) = 256 bytes */
   readonly barCounts: Uint8Array;
-  /** Per-bar locked duration in 16ths (1..16, or 0 = use global DURATION_EFF) = 256 bytes */
+  /** Per-bar locked duration in 16ths (1..64, or 0 = use global DURATION_EFF) = 256 bytes */
   readonly barDurations: Uint8Array;
   /** Per-bar locked dynamic level (0..5 = pp..ff, or 255 = use DYNAMIC_GLOBAL) = 256 bytes */
   readonly barDynamics: Uint8Array;
@@ -78,6 +79,8 @@ export interface BinaryScheduleSlot {
   readonly barCustomMelody: Uint8Array;
   /** Per-bar timed noteEvents flag (0 = native SATB bar, 1 = exact sub-bar/imported noteEvents) = 256 bytes */
   readonly barHasNoteEvents: Uint8Array;
+  /** Packed 6-bit per-bar dissonance (0..62 => 0.0..1.0, 63 => use global DISSONANCE_EFF) = 192 bytes */
+  readonly barDisPacked: Uint8Array;
   /** Pre-sliced subarray views for each bar 0..255 (created ONCE at boot -> zero runtime subarray allocs!) */
   readonly barViews: readonly Uint8Array[];
   /** Packed real-time scalar parameters = 32 bytes */
@@ -100,8 +103,42 @@ export interface BinaryScheduleSlot {
   version: number;
 }
 
+/** O(1) zero-allocation 6-bit per-bar dissonance writer (63 = sentinel for global LFO DISSONANCE_EFF) */
+export function writeBarDissonance(
+  buf: Uint8Array,
+  barIdx: number,
+  dissonance: number | undefined
+): void {
+  const idx = barIdx & 255;
+  const code =
+    dissonance === undefined
+      ? 63
+      : Math.max(0, Math.min(62, Math.round(Math.max(0, Math.min(1, dissonance)) * 62)));
+  const base = (idx >>> 2) * 3;
+  const shift = (idx & 3) * 6;
+  const word = (buf[base] | (buf[base + 1] << 8) | (buf[base + 2] << 16)) & ~(0x3f << shift);
+  const next = word | (code << shift);
+  buf[base] = next & 0xff;
+  buf[base + 1] = (next >>> 8) & 0xff;
+  buf[base + 2] = (next >>> 16) & 0xff;
+}
+
+/** O(1) zero-allocation 6-bit per-bar dissonance reader for the real-time audio/MIDI scheduler */
+export function readBarDissonance(
+  slot: BinaryScheduleSlot,
+  barIdx: number,
+  fallbackGlobal: number
+): number {
+  const idx = barIdx & 255;
+  const buf = slot.barDisPacked;
+  const base = (idx >>> 2) * 3;
+  const word = buf[base] | (buf[base + 1] << 8) | (buf[base + 2] << 16);
+  const code = (word >>> ((idx & 3) * 6)) & 0x3f;
+  return code === 63 ? fallbackGlobal : code / 62;
+}
+
 function createSlot(): BinaryScheduleSlot {
-  // Single contiguous 3072-byte ArrayBuffer per slot (~6.1 KB total — L1-cache resident!)
+  // Single contiguous 3072-byte ArrayBuffer per slot (exact 6,148-byte total footprint — L1-cache resident!)
   const raw = new ArrayBuffer(3072);
   const barVoices = new Uint8Array(raw, 0, MAX_BARS * MAX_VOICES_PER_BAR); // 0..1535
   const barCounts = new Uint8Array(raw, 1536, MAX_BARS);                   // 1536..1791
@@ -111,7 +148,9 @@ function createSlot(): BinaryScheduleSlot {
   const barHasNoteEvents = new Uint8Array(raw, 2560, MAX_BARS);            // 2560..2815
   const codesU8 = new Uint8Array(raw, 2816, 24);                           // 2816..2839
   const paramsF32 = new Float32Array(raw, 2840, 8);                        // 2840..2871
+  const barDisPacked = new Uint8Array(raw, 2872, 192);                     // 2872..3063 (8 bytes spare)
   barDynamics.fill(255);
+  barDisPacked.fill(0xff);
 
   const barViews: Uint8Array[] = new Array(MAX_BARS);
   for (let b = 0; b < MAX_BARS; b++) {
@@ -125,6 +164,7 @@ function createSlot(): BinaryScheduleSlot {
     barDynamics,
     barCustomMelody,
     barHasNoteEvents,
+    barDisPacked,
     barViews: Object.freeze(barViews),
     paramsF32,
     codesU8,
@@ -253,7 +293,7 @@ export class AtomicDoubleBufferSchedule {
       dst.loopEndBar = barTotal;
     }
 
-    // Pack all active bars (16..256) into flat voice, per-bar duration, dynamic, melody & sub-bar flags
+    // Pack all active bars (16..256) into flat voice, per-bar duration, dynamic, dissonance, melody & sub-bar flags
     for (let b = 0; b < barTotal; b++) {
       const barSlot = bars[b];
       const v = barSlot.voicingMidi;
@@ -261,10 +301,11 @@ export class AtomicDoubleBufferSchedule {
       dst.barCounts[b] = count;
       dst.barDurations[b] =
         barSlot.duration !== undefined
-          ? Math.max(1, Math.min(16, Math.round(barSlot.duration * 16)))
+          ? Math.max(1, Math.min(64, Math.round(barSlot.duration * 16)))
           : 0;
       dst.barDynamics[b] =
         barSlot.dynamic !== undefined ? encodeDynamicLevel(barSlot.dynamic) : 255;
+      writeBarDissonance(dst.barDisPacked, b, barSlot.dissonance);
       dst.barCustomMelody[b] = barSlot.melodyEvents !== undefined ? 1 : 0;
       dst.barHasNoteEvents[b] =
         barSlot.noteEvents !== undefined && barSlot.noteEvents.length > 0 ? 1 : 0;
@@ -326,6 +367,7 @@ export class AtomicDoubleBufferSchedule {
       snap.key.mode === 'major',
       snap.key.minorVariant === 'natural'
     );
+    dst.codesU8[CodeU8.SOPRANO_ACTIVE] = snap.satbPatterns.soprano !== 'OFF' ? 1 : 0;
 
     dst.version = snap.version;
 

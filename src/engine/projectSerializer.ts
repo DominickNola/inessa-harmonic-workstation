@@ -183,7 +183,7 @@ function sanitizeMidiEventList(raw: unknown): readonly MidiNoteEvent[] {
         midi,
         startSubdiv: Math.round(clamp(Number(o.startSubdiv), 0, 15, 0)),
         subFrac: clamp(Number(o.subFrac), 0, 0.999, 0),
-        durSixteenths: clamp(Number(o.durSixteenths), 0.25, 16, 2),
+        durSixteenths: clamp(Number(o.durSixteenths), 0.25, 64, 2),
         velocity: Math.round(clamp(Number(o.velocity), 1, 127, 92)),
       })
     );

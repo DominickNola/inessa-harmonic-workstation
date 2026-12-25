@@ -165,7 +165,8 @@ function getDirectionalScaleMask(
   fallbackMask: number,
   keyInfoCode: number,
   ascending: boolean,
-  dissonanceEff: number
+  dissonanceEff: number,
+  chordPcMask = 0
 ): number {
   if (keyInfoCode < 0) return fallbackMask;
   const tonicPc = keyInfoCode & 0x0f;
@@ -174,8 +175,18 @@ function getDirectionalScaleMask(
   if (isMajor || isNaturalMinor || dissonanceEff >= 0.72) {
     return fallbackMask;
   }
-  // Melodic Minor ascending: 0, 2, 3, 5, 7, 9, 11 (#6, #7 — smooth 1-2st steps!)
-  // Melodic Minor descending: 0, 2, 3, 5, 7, 8, 10 (b7, b6 — smooth 1-2st steps!)
+  // Smooth heptatonic minor selection (all steps <= 2st -> ZERO augmented-2nd jumps AND ZERO cross-relations!):
+  //  - Over chords containing b6 or b7 without #7 (iv, ii°, ii°7, VI, i7, III): use Natural Minor (b6, b7)
+  //  - Over chords containing #7 without b6 (V, V7): use Melodic Minor Ascending (#6, #7)
+  const b6Bit = 1 << ((tonicPc + 8) % 12);
+  const b7Bit = 1 << ((tonicPc + 10) % 12);
+  const ltBit = 1 << ((tonicPc + 11) % 12);
+  if ((chordPcMask & (b6Bit | b7Bit)) !== 0 && (chordPcMask & ltBit) === 0) {
+    return rotateMask12(0b010110101101, tonicPc);
+  }
+  if ((chordPcMask & ltBit) !== 0 && (chordPcMask & b6Bit) === 0) {
+    return rotateMask12(0b101010101101, tonicPc);
+  }
   return ascending
     ? rotateMask12(0b101010101101, tonicPc)
     : rotateMask12(0b010110101101, tonicPc);
@@ -322,6 +333,11 @@ function checkVerifiedDownbeatSuspension(
 ): { susMidi: number; resMidi: number } | null {
   const candSus = Math.max(minMidi, Math.min(maxMidi, prevSop));
   if (voicingHasPc(curVoicing, curCount, candSus % 12)) return null;
+  // Never suspend a pitch that grinds 1 semitone (m2) or 13 semitones (b9) against an active chord voice!
+  for (let i = 0; i < curCount; i++) {
+    const diff = Math.abs(candSus - curVoicing[i]);
+    if (diff === 1 || diff === 13) return null;
+  }
   const resolved = stepDiatonic(candSus, -1, descMask, minMidi, maxMidi);
   if (resolved >= candSus) return null;
   if (!voicingHasPc(curVoicing, curCount, resolved % 12)) return null;
@@ -602,9 +618,13 @@ export function evaluateMelodySubdivZeroAlloc(
     return out;
   }
 
-  // Directional Melodic Minor masks (smooth ascending #6/#7, smooth descending b7/b6!)
-  const ascMask = getDirectionalScaleMask(scaleMask, keyInfoCode, true, dissonanceEff);
-  const descMask = getDirectionalScaleMask(scaleMask, keyInfoCode, false, dissonanceEff);
+  // Directional chord-aware Melodic Minor masks (smooth ascending #6/#7, smooth descending b7/b6, 0 cross-relations!)
+  let chordPcMask = 0;
+  for (let i = 0; i < curCount; i++) {
+    chordPcMask |= 1 << (((curVoicing[i] % 12) + 12) % 12);
+  }
+  const ascMask = getDirectionalScaleMask(scaleMask, keyInfoCode, true, dissonanceEff, chordPcMask);
+  const descMask = getDirectionalScaleMask(scaleMask, keyInfoCode, false, dissonanceEff, chordPcMask);
   const tonicPc = keyInfoCode >= 0 ? keyInfoCode & 0x0f : -1;
 
   // Extract Soprano & Alto reference registers from current / neighbor chords
@@ -887,6 +907,18 @@ export function evaluateMelodySubdivZeroAlloc(
     }
     chosenMidi = pickChordToneNear(curVoicing, curCount, contrastTarget, minMidi, maxMidi);
     role = MelodyRoleCode.CHORD_TONE;
+  }
+
+  // Strong-beat m2 / b9 consonance safety (preserves step-smooth 16th flourishes while eliminating accidental beat-head clashes)
+  if ((sub & 3) === 0 && role !== MelodyRoleCode.FLOURISH && dissonanceEff < 0.72) {
+    for (let i = 0; i < curCount; i++) {
+      const diff = Math.abs(chosenMidi - curVoicing[i]);
+      if (diff === 1 || diff === 13) {
+        chosenMidi = pickChordToneNear(curVoicing, curCount, chosenMidi, minMidi, maxMidi);
+        role = MelodyRoleCode.CHORD_TONE;
+        break;
+      }
+    }
   }
 
   if (chosenMidi < 55) chosenMidi = 55;

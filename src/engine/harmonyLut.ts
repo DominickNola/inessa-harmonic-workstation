@@ -416,7 +416,8 @@ export function fillChordPitchClassesO1(
     (extMask & EXT_ALT) !== 0 ? (triad[2] === 7 ? 8 : 6) : triad[2]
   );
 
-  if ((extMask & EXT_7TH) !== 0 || degreeIdx === 4 || degreeIdx === 6) {
+  const implicit7 = degreeIdx === 4 || (degreeIdx === 6 && (isMajor || !isNaturalMinor));
+  if ((extMask & EXT_7TH) !== 0 || implicit7) {
     pushIntervalToScratch(out, rootPc, seventhInt);
     tension += 0.12;
   }
@@ -516,8 +517,11 @@ export function getRomanLabel(
         : tpl.romanMinorNat;
 
   const mask = encodeExtensionMask(extensions);
-  const has7 = (mask & EXT_7TH) !== 0;
-  if (!has7 && base.endsWith('7') && degreeIdx !== 4 && degreeIdx !== 6) {
+  const implicit7 =
+    degreeIdx === 4 ||
+    (degreeIdx === 6 && !(mode === 'minor' && minorVariant === 'natural'));
+  const has7 = (mask & EXT_7TH) !== 0 || implicit7;
+  if ((!has7 || inversion !== 'R') && base.endsWith('7')) {
     base = base.slice(0, -1);
   }
   let suffix = '';

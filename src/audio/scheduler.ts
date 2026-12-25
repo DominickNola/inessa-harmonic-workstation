@@ -5,8 +5,21 @@ import {
   evaluateMelodySubdivZeroAlloc,
   scaleVelocityByDynamic,
 } from '../engine/melodyEngine';
-import { createSatbScratchBlock, durationRatioToSixteenths, evaluateSatbSubdivZeroAlloc } from '../engine/satbRhythms';
-import { CodeU8, ParamF32, atomicSchedule } from '../engine/scheduleBuffer';
+import {
+  AltoPatternCode,
+  BassPatternCode,
+  TenorPatternCode,
+  createSatbScratchBlock,
+  durationRatioToSixteenths,
+  evaluateSatbSubdivZeroAlloc,
+} from '../engine/satbRhythms';
+import {
+  type BinaryScheduleSlot,
+  CodeU8,
+  ParamF32,
+  atomicSchedule,
+  readBarDissonance,
+} from '../engine/scheduleBuffer';
 import { inessaStore } from '../engine/stateMachine';
 import { pianoSynth } from './pianoSynth';
 import {
@@ -89,6 +102,78 @@ export class UnifiedScheduler {
   private prevChordsActive = 1;
   private prevArpActive = 0;
   private prevMelodyActive = 0;
+  private prevSatbMask = 0x0f;
+
+  private computeSatbActiveMask(slot: BinaryScheduleSlot): number {
+    let m = 0;
+    if (slot.codesU8[CodeU8.BASS_PATTERN] !== BassPatternCode.OFF) m |= 1;
+    if (slot.codesU8[CodeU8.TENOR_PATTERN] !== TenorPatternCode.OFF) m |= 2;
+    if (slot.codesU8[CodeU8.ALTO_PATTERN] !== AltoPatternCode.OFF) m |= 4;
+    if (slot.codesU8[CodeU8.SOPRANO_ACTIVE] !== 0) m |= 8;
+    return m;
+  }
+
+  /**
+   * Zero-allocation O(1) lookup of any chord cluster currently sustaining at (barIdx, subdivInBar) —
+   * including cross-bar chords placed in earlier bars (e.g. 3.4 -> 4.2)!
+   * Populates sorted unique MIDI notes into `this.melodySubVoiceBuf` and returns voice count (0..6).
+   */
+  private extractSustainingCluster(
+    slot: BinaryScheduleSlot,
+    barIdx: number,
+    subdivInBar: number
+  ): number {
+    const grid = slot.importedGrid;
+    if (!grid) return 0;
+    const minSearchBar = barIdx > 3 ? barIdx - 3 : 0;
+    for (let b = barIdx; b >= minSearchBar; b--) {
+      if (slot.barHasNoteEvents[b] !== 1) continue;
+      const barBase = b * 16;
+      const maxS = b === barIdx ? subdivInBar : 15;
+      const relTargetSub = (barIdx - b) * 16 + subdivInBar;
+      for (let s = maxS; s >= 0; s--) {
+        const evs = grid[barBase + s];
+        if (!evs || evs.length === 0) continue;
+        // Check if at least one note in this cluster is still sustaining at relTargetSub
+        let sustaining = false;
+        for (let k = 0; k < evs.length; k++) {
+          if (s + evs[k].durSixteenths > relTargetSub + 0.05) {
+            sustaining = true;
+            break;
+          }
+        }
+        if (!sustaining) {
+          // If this was the most recent onset in the current bar, stop scanning earlier clusters
+          if (b === barIdx) return 0;
+          continue;
+        }
+        let c = 0;
+        for (let k = 0; k < evs.length && c < 6; k++) {
+          if (s + evs[k].durSixteenths <= relTargetSub + 0.05) continue;
+          const m = evs[k].midi & 0x7f;
+          let dup = false;
+          for (let j = 0; j < c; j++) {
+            if (this.melodySubVoiceBuf[j] === m) {
+              dup = true;
+              break;
+            }
+          }
+          if (!dup) this.melodySubVoiceBuf[c++] = m;
+        }
+        for (let i = 1; i < c; i++) {
+          const key = this.melodySubVoiceBuf[i];
+          let j = i - 1;
+          while (j >= 0 && this.melodySubVoiceBuf[j] > key) {
+            this.melodySubVoiceBuf[j + 1] = this.melodySubVoiceBuf[j];
+            j--;
+          }
+          this.melodySubVoiceBuf[j + 1] = key;
+        }
+        return c;
+      }
+    }
+    return 0;
+  }
 
   private clearVisualAndAnchors(): void {
     this.anchorWrite = 0;
@@ -354,6 +439,7 @@ export class UnifiedScheduler {
     this.prevChordsActive = snap.chords.active ? 1 : 0;
     this.prevArpActive = snap.arp.active ? 1 : 0;
     this.prevMelodyActive = snap.melody.active ? 1 : 0;
+    this.prevSatbMask = this.computeSatbActiveMask(atomicSchedule.acquireReadSlot());
     this.nextSubdivAudioTime = nowAudio + 0.02;
 
     inessaStore.dispatch({ type: 'PLAY' });
@@ -437,20 +523,30 @@ export class UnifiedScheduler {
     // (+deltaMs = advance beat earlier; -deltaMs = retard beat later; ALL subsequent ticks inherit this shift!)
     const initSlot = atomicSchedule.acquireReadSlot();
 
-    // Instant zero-stuck-note MIDI flush whenever CHD, ARP, or MEL is muted live!
+    // Instant zero-stuck-note MIDI flush whenever CHD, ARP, MEL, or an individual SATB voice (B/T/A/S) is muted live!
     const curChdOn = initSlot.codesU8[CodeU8.CHORDS_ACTIVE];
     const curArpOn = initSlot.codesU8[CodeU8.ARP_ACTIVE];
     const curMelOn = initSlot.codesU8[CodeU8.MELODY_ACTIVE];
+    const curSatbMask = this.computeSatbActiveMask(initSlot);
     let muteMask = 0;
     if (this.prevChordsActive === 1 && curChdOn === 0) muteMask |= MIDI_MASK_HARMONY;
     if (this.prevArpActive === 1 && curArpOn === 0) muteMask |= MIDI_MASK_ARP;
     if (this.prevMelodyActive === 1 && curMelOn === 0) muteMask |= MIDI_MASK_MELODY;
+    const droppedSatb = this.prevSatbMask & ~curSatbMask;
+    if (droppedSatb !== 0) {
+      for (let v = 0; v < 4; v++) {
+        if ((droppedSatb & (1 << v)) !== 0) {
+          muteMask |= 1 << (v + 1); // WebMIDI Ch 2..5 (0-based 1..4)
+        }
+      }
+    }
     if (muteMask !== 0) {
       webMidiBus.flushChannelsNow(muteMask);
     }
     this.prevChordsActive = curChdOn;
     this.prevArpActive = curArpOn;
     this.prevMelodyActive = curMelOn;
+    this.prevSatbMask = curSatbMask;
 
     const curPhaseMs = initSlot.paramsF32[ParamF32.PHASE_OFFSET_MS];
     const deltaPhaseMs = curPhaseMs - this.lastAppliedPhaseOffsetMs;
@@ -526,6 +622,11 @@ export class UnifiedScheduler {
       const lockedDur16 = slot.barDurations[barIdx];
       const barDurRatio =
         lockedDur16 > 0 ? lockedDur16 / 16 : slot.paramsF32[ParamF32.DURATION_EFF];
+      const barDisEff = readBarDissonance(
+        slot,
+        barIdx,
+        slot.paramsF32[ParamF32.DISSONANCE_EFF]
+      );
 
       // 3. Per-Bar Exact Timed Chords/Imported MIDI OR Zero-Alloc O(1) 4-Voice SATB Polyrhythms
       if (slot.codesU8[CodeU8.CHORDS_ACTIVE] === 1) {
@@ -601,26 +702,31 @@ export class UnifiedScheduler {
         }
       }
 
+      // Resolve active sustaining sub-bar / cross-bar chord cluster once (shared by ARP & Melody, 0 allocs!)
+      const sustainingClusterCount = slot.hasOriginalMidi
+        ? this.extractSustainingCluster(slot, barIdx, subdivInBar)
+        : 0;
+
       // 4. Zero-Allocation O(1) Chord-Gated ARP Clock (1/8, 1/16, 1/32)
-      // Like a real hardware arpeggiator, ARP only sounds while chord notes are held inside the bar!
+      // Like a real hardware arpeggiator, ARP only sounds while chord notes are held (including cross-bar sustains!)
       if (slot.codesU8[CodeU8.ARP_ACTIVE] === 1) {
         let arpGateOpen = false;
-        if (slot.barHasNoteEvents[barIdx] === 1 && slot.importedGrid) {
-          const barBase = barIdx * 16;
-          for (let s = 0; s <= subdivInBar; s++) {
-            const evs = slot.importedGrid[barBase + s];
-            if (!evs) continue;
-            for (let k = 0; k < evs.length; k++) {
-              if (s + evs[k].durSixteenths > subdivInBar + 0.05) {
-                arpGateOpen = true;
-                break;
-              }
-            }
-            if (arpGateOpen) break;
+        let arpVoices: ArrayLike<number> = voicingView;
+        let arpVoiceCount = voicingCount;
+        if (slot.barHasNoteEvents[barIdx] === 1) {
+          if (sustainingClusterCount > 0) {
+            arpGateOpen = true;
+            arpVoices = this.melodySubVoiceBuf;
+            arpVoiceCount = sustainingClusterCount;
           }
         } else if (voicingCount > 0) {
           const barHold16 = durationRatioToSixteenths(barDurRatio);
           arpGateOpen = subdivInBar < barHold16;
+        } else if (sustainingClusterCount > 0) {
+          // Cross-bar chord spilling into an empty bar (e.g. 3.4 -> 4.2)!
+          arpGateOpen = true;
+          arpVoices = this.melodySubVoiceBuf;
+          arpVoiceCount = sustainingClusterCount;
         }
 
         const arpRateCode = slot.codesU8[CodeU8.ARP_RATE];
@@ -634,19 +740,19 @@ export class UnifiedScheduler {
 
           for (let sub = 0; sub < stepsToFire; sub++) {
             const stepIdx = this.arpCounter & 15;
-            if (arpGateOpen) {
+            if (arpGateOpen && arpVoiceCount > 0) {
               const subOffsetSec = sub * (sixteenthSec * 0.5);
               const arpAudioT = eventAudioTime + subOffsetSec;
               const arpMidiT = eventMidiTimeMs + subOffsetSec * 1000;
 
               const proj = evaluateArpStepZeroAlloc(
-                voicingView,
-                voicingCount,
+                arpVoices,
+                arpVoiceCount,
                 slot.codesU8[CodeU8.ARP_COMPOSER],
                 slot.codesU8[CodeU8.ARP_GLYPH],
                 stepIdx,
                 slot.paramsF32[ParamF32.SPREAD_EFF],
-                slot.paramsF32[ParamF32.DISSONANCE_EFF],
+                barDisEff,
                 this.arpScratch
               );
 
@@ -691,41 +797,15 @@ export class UnifiedScheduler {
               }
             }
           }
-        } else if (voicingCount > 0 || (slot.barHasNoteEvents[barIdx] === 1 && slot.importedGrid)) {
+        } else if (voicingCount > 0 || sustainingClusterCount > 0) {
           let activeMelVoicing: ArrayLike<number> = voicingView;
           let activeMelCount = voicingCount;
-          if (slot.barHasNoteEvents[barIdx] === 1 && slot.importedGrid) {
-            const barBase = barIdx * 16;
-            for (let s = subdivInBar; s >= 0; s--) {
-              const evs = slot.importedGrid[barBase + s];
-              if (evs && evs.length > 0) {
-                let c = 0;
-                for (let k = 0; k < evs.length && c < 6; k++) {
-                  const m = evs[k].midi & 0x7f;
-                  let dup = false;
-                  for (let j = 0; j < c; j++) {
-                    if (this.melodySubVoiceBuf[j] === m) {
-                      dup = true;
-                      break;
-                    }
-                  }
-                  if (!dup) this.melodySubVoiceBuf[c++] = m;
-                }
-                for (let i = 1; i < c; i++) {
-                  const key = this.melodySubVoiceBuf[i];
-                  let j = i - 1;
-                  while (j >= 0 && this.melodySubVoiceBuf[j] > key) {
-                    this.melodySubVoiceBuf[j + 1] = this.melodySubVoiceBuf[j];
-                    j--;
-                  }
-                  this.melodySubVoiceBuf[j + 1] = key;
-                }
-                if (c > 0) {
-                  activeMelVoicing = this.melodySubVoiceBuf;
-                  activeMelCount = c;
-                }
-                break;
-              }
+          if (slot.barHasNoteEvents[barIdx] === 1 || voicingCount === 0) {
+            if (sustainingClusterCount > 0) {
+              activeMelVoicing = this.melodySubVoiceBuf;
+              activeMelCount = sustainingClusterCount;
+            } else {
+              activeMelCount = 0;
             }
           }
           if (activeMelCount > 0) {
@@ -752,7 +832,7 @@ export class UnifiedScheduler {
               slot.codesU8[CodeU8.CHORDS_GLYPH],
               scaleMask,
               barDurRatio,
-              slot.paramsF32[ParamF32.DISSONANCE_EFF],
+              barDisEff,
               dynCode,
               this.melodyScratch,
               slot.codesU8[CodeU8.KEY_INFO]

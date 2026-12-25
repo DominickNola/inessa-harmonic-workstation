@@ -21,6 +21,7 @@ import {
   projectMelodyBarEvents,
 } from '../../engine/melodyEngine';
 import { durationRatioToSixteenths } from '../../engine/satbRhythms';
+import { findPrecedingChordRef } from '../../engine/stateMachine';
 import type {
   ArpRate,
   BarNoteEdit,
@@ -51,6 +52,7 @@ const VOICE_COLORS = [
   '#c084fc', // Alto (violet)
   '#22d3ee', // Soprano (bright cyan)
   '#f59e0b', // Extension / 5th voice (amber)
+  '#fb7185', // Upper Extension / 6th voice 13th (rose)
 ];
 
 const ARP_RATES: readonly ArpRate[] = ['1/8', '1/16', '1/32'];
@@ -681,51 +683,22 @@ export const PianoRoll16: React.FC<PianoRoll16Props> = ({ snapshot, dispatch }) 
       ctx.restore();
     }
 
-    // 2B. Visible Bar Columns, Zoom-Adaptive Beat/16th Sub-Grid & Bar Headers
+    // 2B. Visible Bar Columns, Zoom-Adaptive Beat/16th Sub-Grid & Clean Ableton Bar Headers (NO full-bar highlight boxes!)
     const firstVisBar = Math.max(0, Math.floor(cam.viewStartBar));
     const lastVisBar = Math.min(totalBars - 1, Math.ceil(cam.viewStartBar + cam.visBars));
+    const renderStartBar = Math.max(0, firstVisBar - 3);
     const showBeats = pxPerBar >= 52;
     const showSixteenths = pxPerBar >= 112;
+    const caretAbsSub =
+      snapshot.interaction.writeCursorBar * 16 + snapshot.interaction.writeCursorSubdiv;
 
     for (let barNum = firstVisBar; barNum <= lastVisBar; barNum++) {
       const x = barToX(barNum);
       const barSlot = snapshot.chords.bars[barNum];
-      const isCursorCol = snapshot.interaction.writeCursorBar === barNum;
-      const isPlayCol =
-        !snapshot.transport.playing &&
-        snapshot.transport.step === barNum &&
-        snapshot.transport.step !== snapshot.interaction.writeCursorBar;
+      const isCaretBar =
+        !snapshot.transport.playing && snapshot.interaction.writeCursorBar === barNum;
       const isOutsideLoop = loopEnabled && (barNum < loopStart || barNum >= loopEnd);
-      const assistGlow = snapshot.interaction.composeAssistActive;
       const isCustomMelBar = barSlot.melodyEvents !== undefined;
-
-      if (isCursorCol) {
-        ctx.fillStyle = isMelFocus
-          ? 'rgba(250, 204, 21, 0.10)'
-          : assistGlow
-            ? 'rgba(16, 185, 129, 0.14)'
-            : 'rgba(245, 158, 11, 0.12)';
-        ctx.fillRect(x, HEADER_H, pxPerBar, gridH);
-      }
-
-      if (isPlayCol) {
-        const playFn =
-          barSlot.voicingMidi.length > 0
-            ? HARMONIC_COLOR_HEX[getHarmonicColorFamily(barSlot.functionTag)]
-            : null;
-        const shellRgb = isMelFocus ? '250, 204, 21' : playFn ? playFn.rgb : '56, 189, 248';
-        const grad = ctx.createLinearGradient(x, HEADER_H, x, h);
-        grad.addColorStop(0, `rgba(${shellRgb}, 0.28)`);
-        grad.addColorStop(0.55, `rgba(${shellRgb}, 0.12)`);
-        grad.addColorStop(1, `rgba(${shellRgb}, 0.04)`);
-        ctx.fillStyle = grad;
-        ctx.fillRect(x, HEADER_H, pxPerBar, gridH);
-        ctx.save();
-        ctx.strokeStyle = `rgba(${shellRgb}, 0.72)`;
-        ctx.lineWidth = 1.15;
-        ctx.strokeRect(x + 0.6, HEADER_H + 0.6, pxPerBar - 1.2, gridH - 1.2);
-        ctx.restore();
-      }
 
       if (isOutsideLoop) {
         ctx.fillStyle = 'rgba(2, 5, 10, 0.42)';
@@ -762,26 +735,6 @@ export const PianoRoll16: React.FC<PianoRoll16Props> = ({ snapshot, dispatch }) 
       ctx.strokeStyle = barNum % 4 === 0 ? 'rgba(148, 163, 184, 0.30)' : 'rgba(148, 163, 184, 0.12)';
       ctx.stroke();
 
-      if (isCursorCol) {
-        ctx.save();
-        ctx.strokeStyle = isMelFocus
-          ? 'rgba(253, 224, 71, 0.68)'
-          : assistGlow
-            ? 'rgba(52, 211, 153, 0.65)'
-            : 'rgba(251, 191, 36, 0.65)';
-        ctx.lineWidth = 1.25;
-        ctx.strokeRect(x + 0.6, HEADER_H + 0.5, pxPerBar - 1.2, gridH - 1);
-
-        ctx.shadowColor = isMelFocus ? '#facc15' : assistGlow ? '#10b981' : '#f59e0b';
-        ctx.shadowBlur = 9;
-        ctx.fillStyle = isMelFocus ? '#fde047' : assistGlow ? '#34d399' : '#fbbf24';
-        ctx.fillRect(x + 1, LOOP_RAIL_H + 1, Math.max(8, pxPerBar - 2), BAR_HEADER_H - 2);
-        ctx.shadowBlur = 0;
-        ctx.fillStyle = isMelFocus ? '#fef9c3' : assistGlow ? '#d1fae5' : '#fef3c7';
-        ctx.fillRect(x + 1, LOOP_RAIL_H + 1, Math.max(8, pxPerBar - 2), 2);
-        ctx.restore();
-      }
-
       const hasNotes = barSlot.voicingMidi.length > 0 || (barSlot.noteEvents?.length ?? 0) > 0;
       const customDot = isCustomMelBar ? '✎ ' : '';
       const label = hasNotes ? `${customDot}${barNum + 1} ${barSlot.roman}` : `${customDot}${barNum + 1}`;
@@ -790,25 +743,29 @@ export const PianoRoll16: React.FC<PianoRoll16Props> = ({ snapshot, dispatch }) 
         ? HARMONIC_COLOR_HEX[getHarmonicColorFamily(barSlot.functionTag)].bright
         : '#7c8da6';
 
-      if (hasNotes && !isCursorCol && !isOutsideLoop) {
-        ctx.fillStyle = isCustomMelBar ? '#fde047' : barColor;
-        ctx.globalAlpha = isPlayCol || isCustomMelBar ? 0.92 : 0.45;
+      if ((hasNotes || isCaretBar) && !isOutsideLoop) {
+        ctx.fillStyle = isCustomMelBar
+          ? '#fde047'
+          : hasNotes
+            ? barColor
+            : snapshot.interaction.stepArmed
+              ? '#fb7185'
+              : '#38bdf8';
+        ctx.globalAlpha = isCaretBar || isCustomMelBar ? 0.92 : 0.48;
         ctx.fillRect(x + 2, HEADER_H - 2, Math.max(6, pxPerBar - 4), 1.5);
         ctx.globalAlpha = 1;
       }
 
-      ctx.font = `${isCursorCol || isPlayCol ? 800 : 600} ${fontSize}px "JetBrains Mono", monospace`;
-      ctx.fillStyle = isCursorCol
-        ? '#041218'
-        : isOutsideLoop
-          ? '#475569'
-          : isPlayCol
-            ? '#ffffff'
-            : isCustomMelBar
-              ? '#fef08a'
-              : hasNotes
-                ? barColor
-                : '#7c8da6';
+      ctx.font = `${isCaretBar ? 800 : 600} ${fontSize}px "JetBrains Mono", monospace`;
+      ctx.fillStyle = isOutsideLoop
+        ? '#475569'
+        : isCaretBar
+          ? '#f8fafc'
+          : isCustomMelBar
+            ? '#fef08a'
+            : hasNotes
+              ? barColor
+              : '#7c8da6';
       ctx.fillText(label, x + 3, LOOP_RAIL_H + 11.5, Math.max(10, pxPerBar - 5));
     }
 
@@ -833,33 +790,64 @@ export const PianoRoll16: React.FC<PianoRoll16Props> = ({ snapshot, dispatch }) 
       ctx.restore();
     }
 
-    // 3. Collect Interactive Note Hit-Test Boxes (drawn cleanly in layer order)
+    // 3. Collect Interactive Note Hit-Test Boxes (drawn cleanly in layer order, including cross-bar tails!)
     const nextBoxes: RenderedNoteBox[] = [];
 
-    // 3A. SATB CHORDS OR IMPORTED MIDI LAYER
+    // 3A. SATB CHORDS OR IMPORTED / SUB-BAR / CROSS-BAR MIDI LAYER
     // In Focused MEL mode: render SATB chord tones strictly as crisp NON-SELECTABLE translucent reference rails (Guardrail #5!)
-    for (let barNum = firstVisBar; barNum <= lastVisBar; barNum++) {
+    for (let barNum = renderStartBar; barNum <= lastVisBar; barNum++) {
       const slot = snapshot.chords.bars[barNum];
       const barX = barToX(barNum);
-      const isCurrentBar = !snapshot.transport.playing && snapshot.transport.step === barNum;
 
       if (isMelFocus) {
-        // Non-selectable SATB harmonic guide rails (plus octave-up ghost guides so melody targets pop!)
-        for (let v = 0; v < slot.voicingMidi.length; v++) {
-          const baseMidi = slot.voicingMidi[v];
-          const color = VOICE_COLORS[Math.min(v, VOICE_COLORS.length - 1)];
-          for (let oct = 0; oct <= 1; oct++) {
-            const m = baseMidi + oct * 12;
-            if (m < cam.minMidi || m > cam.maxMidi) continue;
-            const y = midiToY(m);
-            const railH = Math.max(2.6, Math.min(9, rowH * 0.85));
-            ctx.save();
-            ctx.fillStyle = color;
-            ctx.globalAlpha = oct === 0 ? 0.19 : 0.09;
-            ctx.fillRect(barX + 1, y + (rowH - railH) * 0.5, Math.max(4, pxPerBar - 2), railH);
-            ctx.globalAlpha = oct === 0 ? 0.42 : 0.22;
-            ctx.fillRect(barX + 1, y + (rowH - railH) * 0.5, 2.5, railH);
-            ctx.restore();
+        if (slot.noteEvents && slot.noteEvents.length > 0) {
+          for (let n = 0; n < slot.noteEvents.length; n++) {
+            const ev = slot.noteEvents[n];
+            const startFrac = (ev.startSubdiv + ev.subFrac) / 16;
+            const nx = barX + startFrac * pxPerBar;
+            const railW = Math.max(3, (ev.durSixteenths / 16) * pxPerBar);
+            if (nx + railW < KEYBOARD_W || nx > w) continue;
+            const color =
+              ev.midi < 48
+                ? VOICE_COLORS[0]
+                : ev.midi < 60
+                  ? VOICE_COLORS[1]
+                  : ev.midi < 72
+                    ? VOICE_COLORS[2]
+                    : VOICE_COLORS[3];
+            for (let oct = 0; oct <= 1; oct++) {
+              const m = ev.midi + oct * 12;
+              if (m < cam.minMidi || m > cam.maxMidi) continue;
+              const y = midiToY(m);
+              const railH = Math.max(2.6, Math.min(9, rowH * 0.85));
+              ctx.save();
+              ctx.fillStyle = color;
+              ctx.globalAlpha = oct === 0 ? 0.19 : 0.09;
+              ctx.fillRect(nx, y + (rowH - railH) * 0.5, railW, railH);
+              ctx.globalAlpha = oct === 0 ? 0.42 : 0.22;
+              ctx.fillRect(nx, y + (rowH - railH) * 0.5, 2.5, railH);
+              ctx.restore();
+            }
+          }
+        } else {
+          if (barNum < firstVisBar) continue;
+          // Non-selectable SATB harmonic guide rails (plus octave-up ghost guides so melody targets pop!)
+          for (let v = 0; v < slot.voicingMidi.length; v++) {
+            const baseMidi = slot.voicingMidi[v];
+            const color = VOICE_COLORS[Math.min(v, VOICE_COLORS.length - 1)];
+            for (let oct = 0; oct <= 1; oct++) {
+              const m = baseMidi + oct * 12;
+              if (m < cam.minMidi || m > cam.maxMidi) continue;
+              const y = midiToY(m);
+              const railH = Math.max(2.6, Math.min(9, rowH * 0.85));
+              ctx.save();
+              ctx.fillStyle = color;
+              ctx.globalAlpha = oct === 0 ? 0.19 : 0.09;
+              ctx.fillRect(barX + 1, y + (rowH - railH) * 0.5, Math.max(4, pxPerBar - 2), railH);
+              ctx.globalAlpha = oct === 0 ? 0.42 : 0.22;
+              ctx.fillRect(barX + 1, y + (rowH - railH) * 0.5, 2.5, railH);
+              ctx.restore();
+            }
           }
         }
         continue;
@@ -872,6 +860,7 @@ export const PianoRoll16: React.FC<PianoRoll16Props> = ({ snapshot, dispatch }) 
           const startFrac = (ev.startSubdiv + ev.subFrac) / 16;
           const nx = barX + startFrac * pxPerBar;
           const noteW = Math.max(3, (ev.durSixteenths / 16) * pxPerBar);
+          if (nx + noteW < KEYBOARD_W || nx > w) continue;
           const y = midiToY(ev.midi);
           const noteH = Math.max(4, Math.min(16, rowH * 1.55));
           const color =
@@ -884,15 +873,33 @@ export const PianoRoll16: React.FC<PianoRoll16Props> = ({ snapshot, dispatch }) 
                   : VOICE_COLORS[3];
           const id = makeNoteId('imported', barNum, n);
           const isSel = selectedIds.has(id);
+          const evAbsStart = barNum * 16 + ev.startSubdiv;
+          const evAbsEnd = evAbsStart + ev.durSixteenths;
+          const isAtCaret =
+            !snapshot.transport.playing &&
+            caretAbsSub >= evAbsStart &&
+            caretAbsSub < evAbsEnd - 0.02;
 
           ctx.save();
+          const ny = y - noteH * 0.18;
           ctx.fillStyle = color;
-          ctx.globalAlpha = isSel ? 1.0 : isCurrentBar ? 0.96 : 0.78;
-          ctx.fillRect(nx, y - noteH * 0.18, noteW, noteH);
+          ctx.globalAlpha = isSel ? 1.0 : isAtCaret ? 0.98 : 0.80;
+          ctx.fillRect(nx, ny, noteW, noteH);
+          if (isAtCaret && !isSel) {
+            ctx.fillStyle = '#ffffff';
+            ctx.globalAlpha = 0.55;
+            ctx.fillRect(nx, ny, noteW, 1.25);
+            ctx.strokeStyle = 'rgba(255, 255, 255, 0.45)';
+            ctx.lineWidth = 1;
+            ctx.strokeRect(nx + 0.5, ny + 0.5, Math.max(2, noteW - 1), Math.max(2, noteH - 1));
+          }
           if (isSel) {
+            ctx.globalAlpha = 1;
             ctx.strokeStyle = '#ffffff';
             ctx.lineWidth = 1.6;
-            ctx.strokeRect(nx + 0.5, y - noteH * 0.18 + 0.5, Math.max(2, noteW - 1), noteH - 1);
+            ctx.strokeRect(nx + 0.5, ny + 0.5, Math.max(2, noteW - 1), Math.max(2, noteH - 1));
+            ctx.fillStyle = '#38bdf8';
+            ctx.fillRect(nx + noteW - 2.5, ny + 1, 2.5, Math.max(2, noteH - 2));
           }
           ctx.restore();
 
@@ -907,15 +914,22 @@ export const PianoRoll16: React.FC<PianoRoll16Props> = ({ snapshot, dispatch }) 
             durSixteenths: ev.durSixteenths,
             velocity: ev.velocity,
             x: nx,
-            y: y - noteH * 0.18,
+            y: ny,
             w: noteW,
             h: noteH,
           });
         }
       } else {
-        const barDurFrac = durationRatioToSixteenths(slot.duration ?? globalDur) / 16;
+        const barDur16 = durationRatioToSixteenths(slot.duration ?? globalDur);
+        const barDurFrac = barDur16 / 16;
         const nx = barX + 1.5;
         const noteW = Math.max(3.5, (pxPerBar - 3) * Math.min(0.96, barDurFrac));
+        if (nx + noteW < KEYBOARD_W || nx > w) continue;
+        const evAbsStart = barNum * 16;
+        const isAtCaret =
+          !snapshot.transport.playing &&
+          caretAbsSub >= evAbsStart &&
+          caretAbsSub < evAbsStart + Math.max(1, barDur16);
 
         for (let v = 0; v < slot.voicingMidi.length; v++) {
           const midi = slot.voicingMidi[v];
@@ -925,21 +939,25 @@ export const PianoRoll16: React.FC<PianoRoll16Props> = ({ snapshot, dispatch }) 
           const color = VOICE_COLORS[Math.min(v, VOICE_COLORS.length - 1)];
           const id = makeNoteId('chord', barNum, v);
           const isSel = selectedIds.has(id);
+          const ny = y - noteH * 0.22;
 
           ctx.save();
           ctx.fillStyle = color;
-          ctx.globalAlpha = isSel ? 1.0 : isCurrentBar ? 0.96 : 0.72;
-          ctx.fillRect(nx, y - noteH * 0.22, noteW, noteH);
-          if (isCurrentBar && !isSel) {
+          ctx.globalAlpha = isSel ? 1.0 : isAtCaret ? 0.98 : 0.74;
+          ctx.fillRect(nx, ny, noteW, noteH);
+          if (isAtCaret && !isSel) {
             ctx.fillStyle = '#ffffff';
-            ctx.globalAlpha = 0.35;
-            ctx.fillRect(nx, y - noteH * 0.22, noteW, 1.15);
+            ctx.globalAlpha = 0.50;
+            ctx.fillRect(nx, ny, noteW, 1.25);
+            ctx.strokeStyle = 'rgba(255, 255, 255, 0.38)';
+            ctx.lineWidth = 1;
+            ctx.strokeRect(nx + 0.5, ny + 0.5, Math.max(2, noteW - 1), Math.max(2, noteH - 1));
           }
           if (isSel) {
             ctx.globalAlpha = 1;
             ctx.strokeStyle = '#ffffff';
             ctx.lineWidth = 1.6;
-            ctx.strokeRect(nx + 0.5, y - noteH * 0.22 + 0.5, Math.max(2, noteW - 1), noteH - 1);
+            ctx.strokeRect(nx + 0.5, ny + 0.5, Math.max(2, noteW - 1), Math.max(2, noteH - 1));
           }
           ctx.restore();
 
@@ -951,10 +969,10 @@ export const PianoRoll16: React.FC<PianoRoll16Props> = ({ snapshot, dispatch }) 
             midi,
             startSubdiv: 0,
             subFrac: 0,
-            durSixteenths: Math.round(barDurFrac * 16),
+            durSixteenths: Math.round(barDur16),
             velocity: 92,
             x: nx,
-            y: y - noteH * 0.22,
+            y: ny,
             w: noteW,
             h: noteH,
           });
@@ -1005,10 +1023,9 @@ export const PianoRoll16: React.FC<PianoRoll16Props> = ({ snapshot, dispatch }) 
       let prevCenterY: number | null = null;
       let prevAbsEndSub = -999;
 
-      for (let barNum = firstVisBar; barNum <= lastVisBar; barNum++) {
+      for (let barNum = renderStartBar; barNum <= lastVisBar; barNum++) {
         const { isCustom, items } = getEffectiveBarMelody(snapshot, barNum, globalDur);
         const barX = barToX(barNum);
-        const isCurrentBar = !snapshot.transport.playing && snapshot.transport.step === barNum;
 
         for (let m = 0; m < items.length; m++) {
           const ev = items[m];
@@ -1016,6 +1033,7 @@ export const PianoRoll16: React.FC<PianoRoll16Props> = ({ snapshot, dispatch }) 
           const startFrac = (ev.startSubdiv + ev.subFrac) / 16;
           const nx = barX + startFrac * pxPerBar;
           const noteW = Math.max(4, (ev.durSixteenths / 16) * pxPerBar);
+          if (nx + noteW < KEYBOARD_W || nx > w) continue;
           const y = midiToY(ev.midi);
           const velNorm = Math.max(0.25, Math.min(1, ev.velocity / 122));
           const noteH = isMelFocus
@@ -1025,6 +1043,10 @@ export const PianoRoll16: React.FC<PianoRoll16Props> = ({ snapshot, dispatch }) 
           const absSub = barNum * 16 + ev.startSubdiv;
           const id = makeNoteId('melody', barNum, m);
           const isSel = selectedIds.has(id);
+          const isAtCaret =
+            !snapshot.transport.playing &&
+            caretAbsSub >= absSub &&
+            caretAbsSub < absSub + ev.durSixteenths;
 
           // Singing legato phrase line
           if (prevCenterX !== null && prevCenterY !== null && absSub - prevAbsEndSub <= 5) {
@@ -1046,7 +1068,7 @@ export const PianoRoll16: React.FC<PianoRoll16Props> = ({ snapshot, dispatch }) 
 
           ctx.save();
           const ny = y - noteH * 0.24;
-          if (isCurrentBar || isSel) {
+          if (isAtCaret || isSel) {
             ctx.fillStyle = isSel ? 'rgba(255, 255, 255, 0.22)' : isSus ? 'rgba(251, 113, 133, 0.24)' : 'rgba(251, 191, 36, 0.24)';
             ctx.fillRect(nx - 1.5, ny - 1.5, noteW + 3, noteH + 3);
           }
@@ -1061,12 +1083,12 @@ export const PianoRoll16: React.FC<PianoRoll16Props> = ({ snapshot, dispatch }) 
                   : isOrnament
                     ? '#fcd34d'
                     : '#fde68a';
-          ctx.globalAlpha = isSel || isCurrentBar ? 1.0 : 0.68 + velNorm * 0.30;
+          ctx.globalAlpha = isSel || isAtCaret ? 1.0 : 0.68 + velNorm * 0.30;
           ctx.fillRect(nx, ny, noteW, noteH);
 
           // Specular top edge
           ctx.fillStyle = '#ffffff';
-          ctx.globalAlpha = isSel || isCurrentBar ? 0.92 : 0.40 + ev.swellNorm * 0.42;
+          ctx.globalAlpha = isSel || isAtCaret ? 0.92 : 0.40 + ev.swellNorm * 0.42;
           ctx.fillRect(nx, ny, noteW, 1.15);
 
           // Pitch label inside wide zoomed-in melody notes
@@ -1182,39 +1204,6 @@ export const PianoRoll16: React.FC<PianoRoll16Props> = ({ snapshot, dispatch }) 
       }
     }
 
-    // 6. Exact 1/16th Step-Arm Caret (crimson-red pin when ● ARM ON; subtle cyan hairline when safely navigating)
-    const caretBarFrac =
-      snapshot.interaction.writeCursorBar + snapshot.interaction.writeCursorSubdiv / 16;
-    const caretX = barToX(caretBarFrac);
-    if (
-      !snapshot.transport.playing &&
-      caretX >= KEYBOARD_W &&
-      caretX <= w &&
-      (snapshot.interaction.stepArmed || snapshot.interaction.writeCursorSubdiv > 0)
-    ) {
-      const armed = snapshot.interaction.stepArmed;
-      ctx.save();
-      ctx.strokeStyle = armed ? '#fb7185' : 'rgba(56, 189, 248, 0.88)';
-      ctx.lineWidth = armed ? 2 : 1.4;
-      ctx.shadowColor = armed ? '#f43f5e' : '#38bdf8';
-      ctx.shadowBlur = armed ? 8 : 4;
-      if (!armed) ctx.setLineDash([4, 3]);
-      ctx.beginPath();
-      ctx.moveTo(caretX, LOOP_RAIL_H);
-      ctx.lineTo(caretX, h);
-      ctx.stroke();
-      ctx.setLineDash([]);
-      // Top diamond/pin marker on Bar Header so you see exact 1/16th slot instantly
-      ctx.fillStyle = armed ? '#ffe4e6' : '#bae6fd';
-      ctx.beginPath();
-      ctx.moveTo(caretX - 4.5, LOOP_RAIL_H);
-      ctx.lineTo(caretX + 4.5, LOOP_RAIL_H);
-      ctx.lineTo(caretX, LOOP_RAIL_H + 6);
-      ctx.closePath();
-      ctx.fill();
-      ctx.restore();
-    }
-
     ctx.restore(); // unclip horizontal grid
     ctx.restore();
   }, [
@@ -1247,11 +1236,11 @@ export const PianoRoll16: React.FC<PianoRoll16Props> = ({ snapshot, dispatch }) 
     sizeTick,
   ]);
 
-  // Dedicated featherweight 60-FPS Playhead + Active Bar Wash Overlay driven by hardware AudioContext.currentTime!
-  // Zero base-canvas redraws during playback, zero getBoundingClientRect() reflows, zero CPU shadowBlur!
+  // Dedicated featherweight 60-FPS Ableton Playhead / Insert Marker Overlay driven by hardware AudioContext.currentTime!
+  // Zero full-bar highlight boxes, zero base-canvas redraws during playback, zero getBoundingClientRect() reflows!
   const stoppedPlayheadKey = snapshot.transport.playing
     ? 'PLAYING'
-    : `${snapshot.transport.step}:${snapshot.transport.beat}:${snapshot.transport.subTick}:${snapshot.interaction.stepArmed ? 1 : 0}`;
+    : `${snapshot.interaction.writeCursorBar}:${snapshot.interaction.writeCursorSubdiv}:${snapshot.interaction.stepArmed ? 1 : 0}:${snapshot.transport.step}:${snapshot.transport.beat}:${snapshot.transport.subTick}`;
 
   useEffect(() => {
     if (isArpOnly) return;
@@ -1290,71 +1279,56 @@ export const PianoRoll16: React.FC<PianoRoll16Props> = ({ snapshot, dispatch }) 
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.clearRect(0, 0, w, h);
 
-      const livePos = snap.transport.playing ? unifiedScheduler.getLivePlayheadBarPos() : null;
-      const playBarFrac =
-        livePos !== null
+      const isPlaying = snap.transport.playing;
+      const livePos = isPlaying ? unifiedScheduler.getLivePlayheadBarPos() : null;
+      const playBarFrac = isPlaying
+        ? livePos !== null
           ? livePos
-          : snap.transport.step + (snap.transport.beat - 1) / 4 + snap.transport.subTick / 400;
+          : snap.transport.step + (snap.transport.beat - 1) / 4 + snap.transport.subTick / 400
+        : snap.interaction.writeCursorBar + snap.interaction.writeCursorSubdiv / 16;
 
       const gridW = Math.max(60, w - KEYBOARD_W);
-      const gridH = Math.max(40, h - HEADER_H);
       const pxPerBar = gridW / cam.visBars;
-
-      // Active playing bar luminous column highlight drawn right on the 60-FPS overlay (0 base-canvas redraws!)
-      if (snap.transport.playing) {
-        const curBarNum = Math.max(0, Math.min(snap.chords.bars.length - 1, Math.floor(playBarFrac)));
-        const barX = KEYBOARD_W + (curBarNum - cam.viewStartBar) * pxPerBar;
-        if (barX + pxPerBar >= KEYBOARD_W && barX <= w) {
-          const barSlot = snap.chords.bars[curBarNum];
-          const playFn =
-            barSlot && barSlot.voicingMidi.length > 0
-              ? HARMONIC_COLOR_HEX[getHarmonicColorFamily(barSlot.functionTag)]
-              : null;
-          const shellRgb = isMelFocus ? '250, 204, 21' : playFn ? playFn.rgb : '56, 189, 248';
-          const clipL = Math.max(KEYBOARD_W, barX);
-          const clipR = Math.min(w, barX + pxPerBar);
-          if (clipR > clipL) {
-            ctx.fillStyle = `rgba(${shellRgb}, 0.14)`;
-            ctx.fillRect(clipL, HEADER_H, clipR - clipL, gridH);
-            ctx.strokeStyle = `rgba(${shellRgb}, 0.70)`;
-            ctx.lineWidth = 1.15;
-            ctx.strokeRect(clipL + 0.6, HEADER_H + 0.6, Math.max(1, clipR - clipL - 1.2), gridH - 1.2);
-          }
-        }
-      }
-
       const playX = KEYBOARD_W + (playBarFrac - cam.viewStartBar) * pxPerBar;
-      const showLine =
-        snap.transport.playing ||
-        (!snap.interaction.stepArmed && (snap.transport.beat > 1 || snap.transport.subTick > 0));
 
-      if (showLine && playX >= KEYBOARD_W && playX <= w) {
-        // 2-pass luminous needle (zero CPU shadowBlur!)
-        ctx.strokeStyle = 'rgba(245, 158, 11, 0.28)';
-        ctx.lineWidth = 5;
+      if (playX >= KEYBOARD_W && playX <= w) {
+        const armed = snap.interaction.stepArmed;
+        const haloStroke = isPlaying
+          ? 'rgba(245, 158, 11, 0.28)'
+          : armed
+            ? 'rgba(244, 63, 94, 0.24)'
+            : 'rgba(56, 189, 248, 0.22)';
+        const coreStroke = isPlaying ? '#fbbf24' : armed ? '#fb7185' : '#38bdf8';
+        const capFill = isPlaying ? '#fef08a' : armed ? '#ffe4e6' : '#bae6fd';
+
+        // 2-pass luminous Ableton vertical Playhead / Insert Marker line (zero CPU shadowBlur!)
+        ctx.strokeStyle = haloStroke;
+        ctx.lineWidth = 4.5;
         ctx.beginPath();
         ctx.moveTo(playX, LOOP_RAIL_H);
         ctx.lineTo(playX, h);
         ctx.stroke();
 
-        ctx.strokeStyle = '#fbbf24';
-        ctx.lineWidth = 1.6;
+        ctx.strokeStyle = coreStroke;
+        ctx.lineWidth = isPlaying ? 1.65 : 1.55;
+        if (!isPlaying && !armed) ctx.setLineDash([4, 3]);
         ctx.beginPath();
         ctx.moveTo(playX, LOOP_RAIL_H);
         ctx.lineTo(playX, h);
         ctx.stroke();
+        if (!isPlaying && !armed) ctx.setLineDash([]);
 
-        // Crisp downward playhead cap in bar header
-        ctx.fillStyle = '#fef08a';
+        // Crisp downward Ableton Insert Marker / Playhead triangle in bar header
+        ctx.fillStyle = capFill;
         ctx.beginPath();
-        ctx.moveTo(playX - 4, LOOP_RAIL_H);
-        ctx.lineTo(playX + 4, LOOP_RAIL_H);
-        ctx.lineTo(playX, LOOP_RAIL_H + 5);
+        ctx.moveTo(playX - 4.2, LOOP_RAIL_H);
+        ctx.lineTo(playX + 4.2, LOOP_RAIL_H);
+        ctx.lineTo(playX, LOOP_RAIL_H + 5.5);
         ctx.closePath();
         ctx.fill();
       }
 
-      if (snap.transport.playing) {
+      if (isPlaying) {
         rafId = window.requestAnimationFrame(drawPlayhead);
       }
     };
@@ -1692,7 +1666,8 @@ export const PianoRoll16: React.FC<PianoRoll16Props> = ({ snapshot, dispatch }) 
         const dx = e.clientX - drag.startX;
         if (Math.abs(dx) > 3) drag.moved = true;
         const dSubs = Math.round((dx / pxPerBar) * 16);
-        const nextDur = Math.max(0.5, Math.min(16 - drag.note.startSubdiv, drag.note.durSixteenths + dSubs));
+        const maxTimelineDur = Math.min(64, Math.max(1, (totalBars - drag.note.barIdx) * 16 - drag.note.startSubdiv));
+        const nextDur = Math.max(0.5, Math.min(maxTimelineDur, drag.note.durSixteenths + dSubs));
         if (nextDur !== drag.newDurSixteenths) {
           drag.newDurSixteenths = nextDur;
           setInteractionTick((t) => t + 1);
@@ -1748,12 +1723,17 @@ export const PianoRoll16: React.FC<PianoRoll16Props> = ({ snapshot, dispatch }) 
 
     if (drag.kind === 'ruler') {
       if (!drag.moved) {
+        const rect = e.currentTarget.getBoundingClientRect();
+        const gridW = Math.max(60, rect.width - KEYBOARD_W);
+        const pxPerBar = gridW / cam.visBars;
         const targetBar = Math.max(0, Math.min(totalBars - 1, Math.floor(drag.anchorBar)));
-        dispatch({ type: 'SET_WRITE_CURSOR', barIdx: targetBar });
+        const rawSub = Math.max(0, Math.min(15, Math.floor((drag.anchorBar - targetBar) * 16)));
+        const snappedSub = pxPerBar >= 112 ? rawSub : pxPerBar >= 52 ? (rawSub >> 2) * 4 : 0;
+        dispatch({ type: 'SET_WRITE_CURSOR', barIdx: targetBar, subdiv: snappedSub });
         if (snapshot.transport.playing) {
-          unifiedScheduler.jumpToBar(targetBar, 0);
+          unifiedScheduler.jumpToBar(targetBar, snappedSub);
         } else {
-          dispatch({ type: 'SEEK_POSITION', barIdx: targetBar, subdiv: 0 });
+          dispatch({ type: 'SEEK_POSITION', barIdx: targetBar, subdiv: snappedSub });
         }
       }
       return;
@@ -1761,14 +1741,18 @@ export const PianoRoll16: React.FC<PianoRoll16Props> = ({ snapshot, dispatch }) 
 
     if (drag.kind === 'marquee') {
       if (!drag.moved) {
-        // Simple click on empty grid: arm that bar cleanly
+        // Simple click on empty grid: place Ableton Insert Marker cleanly (snaps to beat/16th when zoomed in, or bar downbeat at 16-bar overview)
         const rect = e.currentTarget.getBoundingClientRect();
         const gridW = Math.max(60, rect.width - KEYBOARD_W);
-        const clickedBar = Math.max(
+        const pxPerBar = gridW / cam.visBars;
+        const barFrac = Math.max(
           0,
-          Math.min(totalBars - 1, Math.floor(cam.viewStartBar + ((drag.startX - KEYBOARD_W) / gridW) * cam.visBars))
+          Math.min(totalBars - 0.001, cam.viewStartBar + ((drag.startX - KEYBOARD_W) / gridW) * cam.visBars)
         );
-        dispatch({ type: 'SET_WRITE_CURSOR', barIdx: clickedBar });
+        const clickedBar = Math.max(0, Math.min(totalBars - 1, Math.floor(barFrac)));
+        const rawSub = Math.max(0, Math.min(15, Math.floor((barFrac - clickedBar) * 16)));
+        const snappedSub = pxPerBar >= 112 ? rawSub : pxPerBar >= 52 ? (rawSub >> 2) * 4 : 0;
+        dispatch({ type: 'SET_WRITE_CURSOR', barIdx: clickedBar, subdiv: snappedSub });
       }
       setInteractionTick((t) => t + 1);
       return;
@@ -1818,12 +1802,13 @@ export const PianoRoll16: React.FC<PianoRoll16Props> = ({ snapshot, dispatch }) 
             const absSub = Math.max(0, Math.min(totalBars * 16 - 1, n.barIdx * 16 + n.startSubdiv + drag.deltaSubs));
             const dstBar = Math.floor(absSub / 16);
             const dstSub = absSub % 16;
+            const maxTimelineDur = Math.max(1, (totalBars - dstBar) * 16 - dstSub);
             const dstArr = ensureMelBar(dstBar);
             dstArr.push({
               midi: Math.max(ABS_MIN_MIDI, Math.min(ABS_MAX_MIDI, n.midi + drag.deltaSemis)),
               startSubdiv: dstSub,
               subFrac: n.subFrac,
-              durSixteenths: Math.min(16 - dstSub, n.durSixteenths),
+              durSixteenths: Math.min(maxTimelineDur, n.durSixteenths),
               velocity: n.velocity,
             });
           }
@@ -1853,7 +1838,7 @@ export const PianoRoll16: React.FC<PianoRoll16Props> = ({ snapshot, dispatch }) 
           });
         }
 
-        // Move imported MIDI notes (pitch + time)
+        // Move imported / sub-bar / cross-bar MIDI notes (pitch + time, preserving cross-bar duration!)
         const movedImp = drag.notes.filter((n) => n.kind === 'imported');
         if (movedImp.length > 0) {
           const removeIdxByBar = new Map<number, Set<number>>();
@@ -1884,12 +1869,13 @@ export const PianoRoll16: React.FC<PianoRoll16Props> = ({ snapshot, dispatch }) 
             const absSub = Math.max(0, Math.min(totalBars * 16 - 1, n.barIdx * 16 + n.startSubdiv + drag.deltaSubs));
             const dstBar = Math.floor(absSub / 16);
             const dstSub = absSub % 16;
+            const maxTimelineDur = Math.max(1, (totalBars - dstBar) * 16 - dstSub);
             const dstArr = ensureImpBar(dstBar);
             dstArr.push({
               midi: Math.max(ABS_MIN_MIDI, Math.min(ABS_MAX_MIDI, n.midi + drag.deltaSemis)),
               startSubdiv: dstSub,
               subFrac: n.subFrac,
-              durSixteenths: Math.min(16 - dstSub, n.durSixteenths),
+              durSixteenths: Math.min(maxTimelineDur, n.durSixteenths),
               velocity: n.velocity,
             });
           }
@@ -1969,6 +1955,7 @@ export const PianoRoll16: React.FC<PianoRoll16Props> = ({ snapshot, dispatch }) 
     const barFrac = Math.max(0, Math.min(totalBars - 0.01, cam.viewStartBar + ((px - KEYBOARD_W) / gridW) * cam.visBars));
     const barIdx = Math.floor(barFrac);
     const startSubdiv = Math.max(0, Math.min(15, Math.floor((barFrac - barIdx) * 16)));
+    const maxTimelineDur = Math.max(1, (totalBars - barIdx) * 16 - startSubdiv);
     const midi = Math.max(
       ABS_MIN_MIDI,
       Math.min(ABS_MAX_MIDI, Math.round(cam.maxMidi - ((py - HEADER_H) / gridH) * totalPitchRows))
@@ -1981,7 +1968,7 @@ export const PianoRoll16: React.FC<PianoRoll16Props> = ({ snapshot, dispatch }) 
         midi,
         startSubdiv,
         subFrac: 0,
-        durSixteenths: Math.min(2, 16 - startSubdiv),
+        durSixteenths: Math.min(2, maxTimelineDur),
         velocity: 96,
       });
       dispatch({ type: 'BATCH_EDIT_NOTES', edits: [{ barIdx, melodyEvents: nextEvs }] });
@@ -1992,7 +1979,7 @@ export const PianoRoll16: React.FC<PianoRoll16Props> = ({ snapshot, dispatch }) 
       if (bar.noteEvents && bar.noteEvents.length > 0) {
         const nextEvs = [
           ...bar.noteEvents,
-          { midi, startSubdiv, subFrac: 0, durSixteenths: Math.min(2, 16 - startSubdiv), velocity: 92 },
+          { midi, startSubdiv, subFrac: 0, durSixteenths: Math.min(2, maxTimelineDur), velocity: 92 },
         ];
         dispatch({ type: 'BATCH_EDIT_NOTES', edits: [{ barIdx, noteEvents: nextEvs }] });
       } else {
@@ -2542,18 +2529,29 @@ export const PianoRoll16: React.FC<PianoRoll16Props> = ({ snapshot, dispatch }) 
 
       {/* Screen C: Live Harmonic Audit & Persistent Illuminated Composer Assistant (locked vertically to COMPOSE dock) */}
       {(() => {
+        const curBarIdx = activeBar.barIdx;
+        const curSub = snapshot.transport.playing ? 0 : snapshot.interaction.writeCursorSubdiv;
+        const hasChordAtCaret =
+          activeBar.noteEvents && activeBar.noteEvents.length > 0
+            ? activeBar.noteEvents.some((ev) => ev.startSubdiv === curSub)
+            : curSub === 0 && activeBar.voicingMidi.length > 0;
         const isBarEmpty =
           activeBar.voicingMidi.length === 0 && (activeBar.noteEvents?.length ?? 0) === 0;
-        const assistLive = snapshot.interaction.composeAssistActive || isBarEmpty;
+        const isSlotEmpty = snapshot.transport.playing ? isBarEmpty : !hasChordAtCaret;
+        const assistLive = snapshot.interaction.composeAssistActive || isSlotEmpty;
         const tonicName = NOTE_NAMES[snapshot.key.tonicPc & 11];
         const rootRoman = snapshot.key.mode === 'major' ? 'I' : 'i';
-        const prevBarSlot =
-          activeBar.barIdx > 0 ? snapshot.chords.bars[activeBar.barIdx - 1] : null;
-        const prevHasNotes = Boolean(prevBarSlot && prevBarSlot.voicingMidi.length > 0);
-        const refDeg = !isBarEmpty
+        const prevRef = findPrecedingChordRef(
+          snapshot.chords.bars,
+          curBarIdx,
+          curSub,
+          snapshot.key.tonicPc,
+          snapshot.key.mode === 'major'
+        );
+        const refDeg = !isSlotEmpty
           ? activeBar.degreeIdx
-          : prevHasNotes && prevBarSlot
-            ? prevBarSlot.degreeIdx
+          : prevRef
+            ? prevRef.degreeIdx
             : 0;
         const romanFor = (deg: number) => {
           const tpl = DEGREE_TEMPLATES[deg & 7];
@@ -2567,18 +2565,20 @@ export const PianoRoll16: React.FC<PianoRoll16Props> = ({ snapshot, dispatch }) 
           seenLabels.add(lbl);
           return true;
         });
-        const isCadenceNext = ((activeBar.barIdx + (isBarEmpty ? 0 : 1)) & 3) === 3;
+        const isCadenceNext = ((activeBar.barIdx + (isSlotEmpty ? 0 : 1)) & 3) === 3;
         const writtenCount = snapshot.chords.bars.reduce(
           (acc, b) => acc + (b.voicingMidi.length > 0 || (b.noteEvents?.length ?? 0) > 0 ? 1 : 0),
           0
         );
+        const posLabel =
+          !snapshot.transport.playing && curSub > 0
+            ? `POS ${curBarIdx + 1}.${(curSub >> 2) + 1}${curSub & 3 ? `.${(curSub & 3) + 1}` : ''}/${totalBars}`
+            : `BAR ${curBarIdx + 1}/${totalBars}`;
 
         return (
           <aside className={`oled-side-panel is-right ${assistLive ? 'is-assistant-live' : ''}`}>
             <div className="oled-panel-head oled-panel-head-row">
-              <span>
-                BAR {activeBar.barIdx + 1}/{totalBars}
-              </span>
+              <span>{posLabel}</span>
               {totalPages > 1 ? (
                 <div className="oled-page-nav" title="Page through 16-bar song banks">
                   <button
@@ -2626,9 +2626,9 @@ export const PianoRoll16: React.FC<PianoRoll16Props> = ({ snapshot, dispatch }) 
               )}
             </div>
 
-            {!isBarEmpty && (() => {
+            {!isSlotEmpty && !isBarEmpty && (() => {
               const fnFamily = getHarmonicColorFamily(activeBar.functionTag);
-              const voiceTags = ['B', 'T', 'A', 'S', '5'];
+              const voiceTags = ['B', 'T', 'A', 'S', '9', '13'];
               const icvDigits = activeBar.icv
                 .replace(/[^0-9]/g, '')
                 .split('')
@@ -2644,15 +2644,11 @@ export const PianoRoll16: React.FC<PianoRoll16Props> = ({ snapshot, dispatch }) 
                 snapshot.key.mode,
                 snapshot.key.minorVariant
               );
-              const prevBar =
-                activeBar.barIdx > 0 ? snapshot.chords.bars[activeBar.barIdx - 1] : null;
               const prevEdge =
-                prevBar && prevBar.voicingMidi.length > 0
-                  ? lookupTransitionEdge(prevBar.degreeIdx, activeBar.degreeIdx)
-                  : null;
+                prevRef ? lookupTransitionEdge(prevRef.degreeIdx, activeBar.degreeIdx) : null;
               const prevSummary =
-                prevBar && prevBar.voicingMidi.length > 0
-                  ? `${prevBar.roman}→${activeBar.roman}${prevEdge?.cadenceType ? ` · ${prevEdge.cadenceType}` : ''}`
+                prevRef
+                  ? `${prevRef.barSlot.roman}→${activeBar.roman}${prevEdge?.cadenceType ? ` · ${prevEdge.cadenceType}` : ''}`
                   : `${snapshot.voiceLeading.motion}`;
 
               return (
@@ -2674,11 +2670,11 @@ export const PianoRoll16: React.FC<PianoRoll16Props> = ({ snapshot, dispatch }) 
                       <span
                         key={idx}
                         className="oled-voice-cell"
-                        style={{ borderColor: `${VOICE_COLORS[Math.min(idx, 4)]}88` }}
+                        style={{ borderColor: `${VOICE_COLORS[Math.min(idx, 5)]}88` }}
                       >
                         <span
                           className="oled-voice-tag"
-                          style={{ color: VOICE_COLORS[Math.min(idx, 4)] }}
+                          style={{ color: VOICE_COLORS[Math.min(idx, 5)] }}
                         >
                           {voiceTags[idx]}
                         </span>
@@ -2722,34 +2718,33 @@ export const PianoRoll16: React.FC<PianoRoll16Props> = ({ snapshot, dispatch }) 
             })()}
 
             {assistLive ? (
-              isBarEmpty && writtenCount === 0 ? (
+              isSlotEmpty && writtenCount === 0 ? (
                 <div className="oled-guide-list">
                   <div className="oled-guide-step">
                     <span className="oled-step-num">1</span>
                     <div className="oled-step-body">
-                      <strong>CHOOSE BAR:</strong> Click 1–16 on roll (<strong>Bar {activeBar.barIdx + 1}</strong> armed).
+                      <strong>DROP CHORD:</strong> Tap <span className="hl-cyan">C3 → R</span> ({rootRoman}) to place{' '}
+                      <strong>{tonicName}</strong> at playhead.
                     </div>
                   </div>
                   <div className="oled-guide-step">
                     <span className="oled-step-num">2</span>
                     <div className="oled-step-body">
-                      <strong>MOTION (Left):</strong> Pick voice flow —{' '}
-                      <span className="hl-cyan">{snapshot.voiceLeading.motion}</span>.
+                      <strong>SCULPT IRT:</strong> Shape <strong>DURATION</strong>, <strong>SPREAD</strong>,{' '}
+                      <strong>DISS</strong> &amp; <span className="hl-cyan">{snapshot.voiceLeading.motion}</span> live.
                     </div>
                   </div>
                   <div className="oled-guide-step">
                     <span className="oled-step-num">3</span>
                     <div className="oled-step-body">
-                      <strong>KNOBS (Down Left):</strong> Set <strong>DURATION</strong> (1/16–1/1),{' '}
-                      <strong>SPREAD</strong>, <strong>CADENCE</strong> &amp; <strong>DISS</strong>.
+                      <strong>STEP ▶ (DUR):</strong> Jump to end of placed MIDI note to light the{' '}
+                      <span className="hl-green">Future Chord Map</span>!
                     </div>
                   </div>
                   <div className="oled-guide-step is-final">
                     <span className="oled-step-num">4</span>
                     <div className="oled-step-body">
-                      <strong>TAP <span className="hl-cyan">C3 → R</span> ({rootRoman}):</strong> Drops{' '}
-                      <strong>{tonicName}</strong> root — then follow{' '}
-                      <span className="hl-green">lit corridors</span>!
+                      <strong>SMART AUTO:</strong> Hit <strong>AUTO</strong> anytime to fill empty or loop-bracketed bars.
                     </div>
                   </div>
                 </div>
@@ -2758,8 +2753,8 @@ export const PianoRoll16: React.FC<PianoRoll16Props> = ({ snapshot, dispatch }) 
                   <div className="oled-assist-status">
                     <span className="oled-assist-dot" />
                     <span>
-                      {isBarEmpty
-                        ? `BAR ${activeBar.barIdx + 1} ARMED (${writtenCount}/16 WRITTEN)`
+                      {isSlotEmpty
+                        ? `${posLabel} ARMED (${writtenCount}/${totalBars} WRITTEN)`
                         : isCadenceNext
                           ? `CADENCE NEXT • BAR ${Math.min(totalBars, activeBar.barIdx + 2)}`
                           : `ASSISTANT LIVE • ${writtenCount}/${totalBars} BARS`}
@@ -2767,23 +2762,20 @@ export const PianoRoll16: React.FC<PianoRoll16Props> = ({ snapshot, dispatch }) 
                   </div>
 
                   <div className="oled-assist-tip">
-                    {isBarEmpty ? (
+                    {isSlotEmpty ? (
                       <>
-                        Tap a <span className="hl-green">lit corridor</span> below for{' '}
-                        <strong>Bar {activeBar.barIdx + 1}</strong>, tweak{' '}
-                        <span className="hl-cyan">SPREAD/DISS</span>, or hit <strong>▶</strong>.
+                        Future map live from <strong>{romanFor(refDeg)}</strong> — tap a{' '}
+                        <span className="hl-green">lit corridor</span> below or hit <strong>AUTO</strong>!
                       </>
                     ) : isCadenceNext ? (
                       <>
-                        Phrase ending ahead — land on <strong style={{ color: '#fb7185' }}>V7</strong> or resolve to{' '}
-                        <span className="hl-green">{rootRoman}</span> for a textbook cadence!
+                        Phrase ending ahead — step <strong>▶</strong> then land on{' '}
+                        <strong style={{ color: '#fb7185' }}>V7</strong> or <span className="hl-green">{rootRoman}</span>!
                       </>
                     ) : (
                       <>
-                        Follow <span className="hl-green">T</span> ·{' '}
-                        <strong style={{ color: '#fde047' }}>SD</strong> ·{' '}
-                        <strong style={{ color: '#fb7185' }}>D</strong> tension corridors — or press{' '}
-                        <strong>▶</strong>!
+                        Sculpt <span className="hl-cyan">DURATION/SPREAD/DISS/MOTION</span> live — then press{' '}
+                        <strong>▶</strong> for future map!
                       </>
                     )}
                   </div>
@@ -2795,7 +2787,7 @@ export const PianoRoll16: React.FC<PianoRoll16Props> = ({ snapshot, dispatch }) 
                     <div className="oled-vector-list">
                       {strictNext.slice(0, 3).map((edge) => {
                         const info = getEdgeFlightWhy(
-                          activeBar.degreeIdx,
+                          refDeg,
                           edge.toDegree,
                           snapshot.key.tonicPc,
                           snapshot.key.mode,
@@ -2828,7 +2820,7 @@ export const PianoRoll16: React.FC<PianoRoll16Props> = ({ snapshot, dispatch }) 
                 <div className="oled-vector-list">
                   {strictNext.slice(0, 4).map((edge) => {
                     const info = getEdgeFlightWhy(
-                      activeBar.degreeIdx,
+                      refDeg,
                       edge.toDegree,
                       snapshot.key.tonicPc,
                       snapshot.key.mode,

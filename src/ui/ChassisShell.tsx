@@ -66,15 +66,24 @@ export const ChassisShell: React.FC = () => {
   }, []);
 
   const dispatch = useCallback((cmd: InessaCommand) => {
+    const prevSnap = inessaStore.getSnapshot();
+    const nextSnap = inessaStore.dispatch(cmd);
     if (
-      cmd.type === 'COMPOSE_FRESH' ||
-      cmd.type === 'COMPOSE_AUTO' ||
-      cmd.type === 'CLEAR_PHRASE' ||
-      cmd.type === 'LOAD_PROJECT_STATE'
+      nextSnap !== prevSnap &&
+      (cmd.type === 'COMPOSE_FRESH' ||
+        cmd.type === 'COMPOSE_AUTO' ||
+        cmd.type === 'CLEAR_PHRASE' ||
+        cmd.type === 'LOAD_REPERTOIRE' ||
+        cmd.type === 'CYCLE_REPERTOIRE' ||
+        cmd.type === 'IMPORT_MIDI_PHRASE' ||
+        cmd.type === 'LOAD_PROJECT_STATE')
     ) {
-      unifiedScheduler.flushMidiOnLiveEdit();
+      if (nextSnap.transport.playing) {
+        unifiedScheduler.jumpToBar(nextSnap.transport.step, 0);
+      } else {
+        unifiedScheduler.flushMidiOnLiveEdit();
+      }
     }
-    inessaStore.dispatch(cmd);
     if (
       cmd.type === 'TRIGGER_PAD' ||
       cmd.type === 'TOGGLE_CELL_MODIFIER' ||
@@ -259,7 +268,7 @@ export const ChassisShell: React.FC = () => {
     try {
       const buf = await file.arrayBuffer();
       const parsed = parseMidiFileToPhrase(buf, file.name);
-      inessaStore.dispatch({
+      const nextSnap = inessaStore.dispatch({
         type: 'IMPORT_MIDI_PHRASE',
         title: parsed.title,
         bpm: parsed.bpm,
@@ -267,8 +276,11 @@ export const ChassisShell: React.FC = () => {
         mode: parsed.mode,
         bars: parsed.bars,
       });
-      // Audition Bar 1 immediately through zero-crossing Salamander Grand
-      unifiedScheduler.triggerImmediateChord(parsed.bars[0].voicingMidi, 0.85);
+      if (nextSnap.transport.playing) {
+        unifiedScheduler.jumpToBar(nextSnap.transport.step, 0);
+      } else if (parsed.bars[0].voicingMidi.length > 0) {
+        unifiedScheduler.triggerImmediateChord(parsed.bars[0].voicingMidi, 0.85);
+      }
     } catch (err) {
       console.warn('MIDI import failed:', err);
     }
@@ -282,11 +294,18 @@ export const ChassisShell: React.FC = () => {
         console.warn('Inessa project load rejected:', res.error);
         return;
       }
-      unifiedScheduler.flushMidiOnLiveEdit();
       const nextSnap = inessaStore.dispatch({ type: 'LOAD_PROJECT_STATE', project: res.project });
-      const b0 = nextSnap.chords.bars[nextSnap.transport.step] ?? nextSnap.chords.bars[0];
-      if (b0 && b0.voicingMidi.length > 0) {
-        unifiedScheduler.triggerImmediateChord(b0.voicingMidi, b0.duration ?? nextSnap.modMatrix.duration.effective);
+      if (nextSnap.transport.playing) {
+        unifiedScheduler.jumpToBar(nextSnap.transport.step, 0);
+      } else {
+        unifiedScheduler.flushMidiOnLiveEdit();
+        const b0 = nextSnap.chords.bars[nextSnap.transport.step] ?? nextSnap.chords.bars[0];
+        if (b0 && b0.voicingMidi.length > 0) {
+          unifiedScheduler.triggerImmediateChord(
+            b0.voicingMidi,
+            b0.duration ?? nextSnap.modMatrix.duration.effective
+          );
+        }
       }
     } catch (err) {
       console.warn('Inessa project load failed:', err);

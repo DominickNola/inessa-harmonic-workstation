@@ -15,6 +15,7 @@ import {
   EXT_7TH,
   EXT_9TH,
   EXT_11TH,
+  EXT_13TH,
   EXT_ALT,
   REGISTER_BASE_MIDI,
   TRANSITION_LUT,
@@ -314,9 +315,22 @@ export function solveVoicingNumericO1(
   const prevTenor = hasPrev ? prevVoicing[1] : Math.round(bass + (sopTarget - bass) * 0.42);
   const prevAlto = hasPrev ? prevVoicing[2] : Math.round(bass + (sopTarget - bass) * 0.72);
   const solvedBassPc = bass % 12;
-  const leadingTonePc = (tonicPc + 11) % 12;
+  const normTonicPc = ((tonicPc % 12) + 12) % 12;
+  const leadingTonePc = (normTonicPc + 11) % 12;
+  const b6Pc = (normTonicPc + 8) % 12;
+  const isHarmonicMinor = !isMajor && !isNaturalMinor;
   const isDominantClass = degreeIdx === 4 || degreeIdx === 6;
   const enforceStrictParallels = effMotion !== 2; // Explicit PARALLEL mode permits parallel motion
+  const prevWasDom = hasPrev && (prevDegree === 4 || prevDegree === 6) && (isMajor || !isNaturalMinor);
+  const resolvesDomToTonic = prevWasDom && (degreeIdx === 0 || degreeIdx === 7);
+  const resolvesDomToDecep = prevWasDom && degreeIdx === 5;
+  const prevDomSeventhPc =
+    prevDegree === 4
+      ? (normTonicPc + 5) % 12
+      : (normTonicPc + (isMajor ? 9 : 8)) % 12;
+  const prevSopPc = hasPrev ? ((prevSop % 12) + 12) % 12 : -1;
+  const prevAltoPc = hasPrev ? ((prevAlto % 12) + 12) % 12 : -1;
+  const prevTenorPc = hasPrev ? ((prevTenor % 12) + 12) % 12 : -1;
   const coreCheckCount = pcCount < 4 ? pcCount : 4;
   const searchPcs = pcCount < 4 ? pcCount : 4;
 
@@ -339,6 +353,23 @@ export function solveVoicingNumericO1(
     if ((effMotion === 2 || effMotion === 3) && sopDelta * motionDir < 0) sCost += 10;
     if (si === 1 || si === 3) sCost -= 1.0;
 
+    // Soprano tendency-tone & melodic augmented-2nd discipline (Burstein & Straus)
+    if (hasPrev && enforceStrictParallels) {
+      if (
+        isHarmonicMinor &&
+        Math.abs(sopDelta) === 3 &&
+        ((prevSopPc === leadingTonePc && sPc === b6Pc) || (prevSopPc === b6Pc && sPc === leadingTonePc))
+      ) {
+        sCost += 85;
+      }
+      if (resolvesDomToTonic || resolvesDomToDecep) {
+        if (prevSopPc === leadingTonePc && candSop !== prevSop + 1) sCost += 62;
+        if (prevSopPc === prevDomSeventhPc && candSop !== prevSop - 1 && candSop !== prevSop - 2) {
+          sCost += 54;
+        }
+      }
+    }
+
     const bsPar =
       hasPrev && enforceStrictParallels && hasParallelPerfect(prevBass, prevSop, bass, candSop)
         ? 140
@@ -349,6 +380,31 @@ export function solveVoicingNumericO1(
       const aPc = PCS_SCRATCH[ai];
       const candAlto = nearestPitchForPc(aPc, aIdeal, bass + 4, candSop - 1);
       if (candAlto >= candSop || candAlto <= bass + 3) continue;
+
+      let aTendCost = 0;
+      if (hasPrev && enforceStrictParallels) {
+        const altoDelta = candAlto - prevAlto;
+        if (
+          isHarmonicMinor &&
+          Math.abs(altoDelta) === 3 &&
+          ((prevAltoPc === leadingTonePc && aPc === b6Pc) || (prevAltoPc === b6Pc && aPc === leadingTonePc))
+        ) {
+          aTendCost += 85;
+        }
+        if (resolvesDomToDecep) {
+          if (prevAltoPc === leadingTonePc && candAlto !== prevAlto + 1) aTendCost += 54;
+          if (prevAltoPc === prevDomSeventhPc && candAlto !== prevAlto - 1 && candAlto !== prevAlto - 2) {
+            aTendCost += 38;
+          }
+        } else if (resolvesDomToTonic) {
+          if (prevAltoPc === leadingTonePc && candAlto !== prevAlto + 1 && candAlto !== prevAlto - 4) {
+            aTendCost += 42;
+          }
+          if (prevAltoPc === prevDomSeventhPc && candAlto !== prevAlto - 1 && candAlto !== prevAlto - 2) {
+            aTendCost += 38;
+          }
+        }
+      }
 
       const baPar =
         hasPrev && enforceStrictParallels && hasParallelPerfect(prevBass, prevAlto, bass, candAlto)
@@ -365,13 +421,35 @@ export function solveVoicingNumericO1(
         const candTenor = nearestPitchForPc(tPc, tIdeal, bass + 2, candAlto - 1);
         if (candTenor >= candAlto || candTenor <= bass) continue;
 
-        let cost = sCost + bsPar + baPar + asPar;
+        let cost = sCost + aTendCost + bsPar + baPar + asPar;
 
-        // Remaining 3 SATB voice-pair parallel checks: B-T, T-A, T-S!
+        // Remaining 3 SATB voice-pair parallel checks: B-T, T-A, T-S + Tenor tendency-tone checks!
         if (hasPrev && enforceStrictParallels) {
           if (hasParallelPerfect(prevBass, prevTenor, bass, candTenor)) cost += 140;
           if (hasParallelPerfect(prevTenor, prevAlto, candTenor, candAlto)) cost += 140;
           if (hasParallelPerfect(prevTenor, prevSop, candTenor, candSop)) cost += 140;
+
+          const tenorDelta = candTenor - prevTenor;
+          if (
+            isHarmonicMinor &&
+            Math.abs(tenorDelta) === 3 &&
+            ((prevTenorPc === leadingTonePc && tPc === b6Pc) || (prevTenorPc === b6Pc && tPc === leadingTonePc))
+          ) {
+            cost += 85;
+          }
+          if (resolvesDomToDecep) {
+            if (prevTenorPc === leadingTonePc && candTenor !== prevTenor + 1) cost += 54;
+            if (prevTenorPc === prevDomSeventhPc && candTenor !== prevTenor - 1 && candTenor !== prevTenor - 2) {
+              cost += 38;
+            }
+          } else if (resolvesDomToTonic) {
+            if (prevTenorPc === leadingTonePc && candTenor !== prevTenor + 1 && candTenor !== prevTenor - 4) {
+              cost += 42;
+            }
+            if (prevTenorPc === prevDomSeventhPc && candTenor !== prevTenor - 1 && candTenor !== prevTenor - 2) {
+              cost += 38;
+            }
+          }
         }
 
         // Core chord-tone coverage (must contain root, 3rd, 5th, and 7th if 4-note chord!)
@@ -381,6 +459,21 @@ export function solveVoicingNumericO1(
             // Missing 5th is tolerable in complete 7th chords; missing root/3rd/7th is heavily penalized
             cost += c === 2 && coreCheckCount >= 4 ? 12 : 48;
           }
+        }
+
+        // Deceptive cadence (V7 -> VI/vi): reward textbook doubled 3rd (^1 = normTonicPc)
+        if (resolvesDomToDecep && enforceStrictParallels) {
+          let thirdCount = 0;
+          if (solvedBassPc === normTonicPc) thirdCount++;
+          if (tPc === normTonicPc) thirdCount++;
+          if (aPc === normTonicPc) thirdCount++;
+          if (sPc === normTonicPc) thirdCount++;
+          if (thirdCount < 2) cost += 24;
+        }
+
+        // Second-inversion triads (6/4): gently prefer textbook doubled bass (5th of chord)
+        if (inversionCode === 2 && coreCheckCount === 3) {
+          if (tPc === solvedBassPc || aPc === solvedBassPc || sPc === solvedBassPc) cost -= 4;
         }
 
         // Never double the leading tone (^7) on Dominant / Leading-tone chords!
@@ -419,17 +512,19 @@ export function solveVoicingNumericO1(
 
   let usedPcMask = (1 << solvedBassPc) | (1 << (bestTenor % 12)) | (1 << (bestAlto % 12)) | (1 << (bestSop % 12));
 
-  // Add 5th color extension voice ABOVE bestSop (9th/11th/alt) so SATB voices [0..3] never shift & introduce parallels!
-  if (pcCount >= 5 && vCount < 5) {
-    for (let i = 4; i < pcCount && vCount < 5; i++) {
+  // Add 5th & 6th color extension voices ABOVE bestSop (9th/11th/13th/alt) so SATB voices [0..3] never shift!
+  if (pcCount >= 5 && vCount < 6) {
+    let ceilingBase = bestSop;
+    for (let i = 4; i < pcCount && vCount < 6; i++) {
       const extPc = PCS_SCRATCH[i];
       if ((usedPcMask & (1 << extPc)) === 0) {
         const extNote =
-          bestSop + 1 <= 86
-            ? nearestPitchForPc(extPc, Math.min(86, bestSop + 3), bestSop + 1, 86)
-            : nearestPitchForPc(extPc, Math.min(84, bestAlto + 5), bass + 6, 84);
+          ceilingBase + 1 <= 88
+            ? nearestPitchForPc(extPc, Math.min(88, ceilingBase + 3), ceilingBase + 1, 88)
+            : nearestPitchForPc(extPc, Math.min(86, bestAlto + 5), bass + 6, 86);
         vCount = pushUniqueUint8(notes, vCount, extNote);
         usedPcMask |= 1 << (extNote % 12);
+        if (extNote > ceilingBase) ceilingBase = extNote;
       }
     }
   }
@@ -505,6 +600,7 @@ function decodeExtMask(mask: number): ExtensionModifier[] {
   if (mask & EXT_7TH) out.push('7th');
   if (mask & EXT_9TH) out.push('9th');
   if (mask & EXT_11TH) out.push('11th');
+  if (mask & EXT_13TH) out.push('13th');
   if (mask & EXT_ALT) out.push('alt');
   return out;
 }

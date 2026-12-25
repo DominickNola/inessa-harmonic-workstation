@@ -432,35 +432,60 @@ export const TransportStrip: React.FC<TransportStripProps> = ({
         })()}
 
         {/* BRIGHT GRAPHICAL COMPOSE MODULE (aligned dead-flush with Screen C above!) */}
-        <div
-          className={`ssl-compose-box ${snapshot.interaction.composeAssistActive ? 'is-assistant-live' : ''}`}
-          aria-label="Compose Fresh or Auto MIDI Progression"
-        >
-          <div className="ssl-compose-head">
-            <svg viewBox="0 0 14 14" className="ssl-compose-icon" aria-hidden="true">
-              <path d="M7 1 L8.5 5.2 L13 6.8 L8.5 8.4 L7 13 L5.5 8.4 L1 6.8 L5.5 5.2 Z" />
-            </svg>
-            <span>COMPOSE ASSISTANT</span>
-          </div>
-          <div className="ssl-compose-btns">
-            <button
-              type="button"
-              className="ssl-compose-sub is-fresh"
-              onClick={() => dispatch({ type: 'COMPOSE_FRESH' })}
-              title="FRESH: Reset board to a blank 16-bar roll on Bar 1 and wake the Compose Assistant (Undoable)"
+        {(() => {
+          const performLocked = transport.playing && !snapshot.interaction.stepArmed;
+          const totalBars = chords.bars.length;
+          const writtenBars = chords.bars.reduce(
+            (acc, b) => acc + (b.voicingMidi.length > 0 || (b.noteEvents?.length ?? 0) > 0 ? 1 : 0),
+            0
+          );
+          const isSubLoop =
+            transport.loopEnabled && (transport.loopStart > 0 || transport.loopEnd < totalBars);
+          const autoTip = performLocked
+            ? 'Perform Lock active (● ARM is OFF while playing) — turn ● ARM ON or stop playback to use Smart AUTO'
+            : isSubLoop
+              ? `SMART AUTO (Loop Bracket ${transport.loopStart + 1}–${transport.loopEnd}): Punch-in regenerate ONLY inside loop bracket, preserving outside bars (Undoable)`
+              : writtenBars > 0 && writtenBars < totalBars
+                ? `SMART AUTO (Co-Composer): Fill ONLY the ${totalBars - writtenBars} empty bars, preserving your ${writtenBars} composed bar(s) (Undoable)`
+                : 'SMART AUTO: Generate a brand-new strictly voice-led 16-bar progression (Undoable)';
+          const freshTip = performLocked
+            ? 'Perform Lock active (● ARM is OFF while playing) — turn ● ARM ON or stop playback to clear deck'
+            : 'FRESH: Reset board to a blank 16-bar roll on Bar 1 and wake the Compose Assistant (Undoable)';
+
+          return (
+            <div
+              className={`ssl-compose-box ${snapshot.interaction.composeAssistActive ? 'is-assistant-live' : ''}`}
+              aria-label="Compose Fresh or Smart Auto MIDI Progression"
             >
-              FRESH
-            </button>
-            <button
-              type="button"
-              className="ssl-compose-sub is-auto"
-              onClick={() => dispatch({ type: 'COMPOSE_AUTO' })}
-              title="AUTO: Generate a brand-new strictly voice-led 16-bar progression with Compose Assistant active (Undoable)"
-            >
-              AUTO
-            </button>
-          </div>
-        </div>
+              <div className="ssl-compose-head">
+                <svg viewBox="0 0 14 14" className="ssl-compose-icon" aria-hidden="true">
+                  <path d="M7 1 L8.5 5.2 L13 6.8 L8.5 8.4 L7 13 L5.5 8.4 L1 6.8 L5.5 5.2 Z" />
+                </svg>
+                <span>COMPOSE ASSISTANT</span>
+              </div>
+              <div className="ssl-compose-btns">
+                <button
+                  type="button"
+                  className="ssl-compose-sub is-fresh"
+                  disabled={performLocked}
+                  onClick={() => dispatch({ type: 'COMPOSE_FRESH' })}
+                  title={freshTip}
+                >
+                  FRESH
+                </button>
+                <button
+                  type="button"
+                  className="ssl-compose-sub is-auto"
+                  disabled={performLocked}
+                  onClick={() => dispatch({ type: 'COMPOSE_AUTO' })}
+                  title={autoTip}
+                >
+                  AUTO
+                </button>
+              </div>
+            </div>
+          );
+        })()}
       </div>
     </div>
   );
