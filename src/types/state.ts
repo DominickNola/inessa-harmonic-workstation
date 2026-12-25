@@ -68,7 +68,7 @@ export interface SatbPatterns {
 export type ViewportMode = 'roll' | 'corridor';
 export type RollViewMode = 'ROLL' | 'SPLIT' | 'MEL' | 'ARP';
 export type SplitOrientation = 'SIDE' | 'STACK';
-export type StepGridSize = 1 | 2 | 4 | 16; // 1=1/16, 2=1/8, 4=1/4, 16=1B
+export type StepGridSize = 0 | 1 | 2 | 4 | 16; // 0=DUR (chord duration), 1=1/16, 2=1/8, 4=1/4, 16=1B
 export type CameraPreset = 1 | 2 | 3;
 
 export interface ModSlot {

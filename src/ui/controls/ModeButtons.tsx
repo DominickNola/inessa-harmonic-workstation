@@ -30,7 +30,7 @@ interface LeftModeStackProps {
   motionDir: MotionDirection;
   dynamic: DynamicLevel;
   stepArmed: boolean;
-  stepGrid: 1 | 2 | 4 | 16;
+  stepGrid: 0 | 1 | 2 | 4 | 16;
   hasCapture: boolean;
   captureLabel: string;
   captureTooltip: string;
@@ -38,8 +38,10 @@ interface LeftModeStackProps {
   dispatch: (cmd: InessaCommand) => void;
 }
 
-function formatStepGridLabel(grid: 1 | 2 | 4 | 16): string {
+function formatStepGridLabel(grid: 0 | 1 | 2 | 4 | 16): string {
   switch (grid) {
+    case 0:
+      return 'DUR';
     case 1:
       return '1/16';
     case 2:
@@ -150,7 +152,7 @@ export const LeftModeStack: React.FC<LeftModeStackProps> = ({
           type="button"
           className="hw-step-btn is-grid"
           onClick={() => dispatch({ type: 'CYCLE_STEP_GRID' })}
-          title={`Step Grid Resolution: ${formatStepGridLabel(stepGrid)} — Click to cycle 1/16 → 1/8 → 1/4 → 1B`}
+          title={`Step Grid: ${formatStepGridLabel(stepGrid)} — DUR jumps by the active chord's duration • Click to cycle DUR → 1/16 → 1/8 → 1/4 → 1B`}
         >
           {formatStepGridLabel(stepGrid)}
         </button>

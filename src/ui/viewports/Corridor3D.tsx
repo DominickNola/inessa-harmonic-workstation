@@ -215,7 +215,7 @@ export const Corridor3D: React.FC<Corridor3DProps> = ({
               mode: snap.key.mode,
               minorVariant: snap.key.minorVariant,
               barDurRatio: slot.duration ?? globalDur,
-              dissonanceEff: slot.dissonance ?? modMatrix.dissonance.effective,
+              dissonanceEff: slot.disTarget ?? slot.dissonance ?? modMatrix.dissonance.effective,
               dynamic: slot.dynamic ?? voiceLeading.dynamic,
             });
             if (evs.length > 0) {

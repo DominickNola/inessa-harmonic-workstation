@@ -1,0 +1,874 @@
+import { buildStandardMidiFile } from '../src/audio/midiExport';
+import {
+  DEGREE_TEMPLATES,
+  computeICV,
+  getChordTeachingBrief,
+  getDegreeColorFamily,
+  getEdgeFlightWhy,
+  getPrimaryNextEdges,
+  NOTE_NAMES,
+} from '../src/engine/harmonyLut';
+import { projectMelodyBarEvents } from '../src/engine/melodyEngine';
+import { REPERTOIRE_ORDER } from '../src/engine/repertoirePresets';
+import {
+  createSatbScratchBlock,
+  durationRatioToSixteenths,
+  evaluateSatbSubdivZeroAlloc,
+} from '../src/engine/satbRhythms';
+import { atomicSchedule, CodeU8, ParamF32 } from '../src/engine/scheduleBuffer';
+import { createInitialSnapshot, inessaStore, reduceSnapshot } from '../src/engine/stateMachine';
+import { buildBarSlot } from '../src/engine/voiceLeading';
+import type {
+  BarSlot,
+  DynamicLevel,
+  InessaCommand,
+  InessaSnapshot,
+  MotionMode,
+  RegisterRow,
+} from '../src/types/state';
+
+// ============================================================================
+// INDEPENDENT WESTERN COMMON-PRACTICE HARMONY AUDITOR (Burstein & Straus)
+// Never blindly trusts bar.parallelClean — audits raw MIDI pitches directly!
+// ============================================================================
+
+interface ParallelViolation {
+  barIdx: number;
+  voiceA: number;
+  voiceB: number;
+  interval: 'P5' | 'P8';
+  prevNotes: [number, number];
+  nextNotes: [number, number];
+}
+
+function findParallelPerfects(
+  prevMidi: readonly number[],
+  nextMidi: readonly number[],
+  barIdx: number
+): ParallelViolation[] {
+  const out: ParallelViolation[] = [];
+  const n = Math.min(4, prevMidi.length, nextMidi.length);
+  for (let i = 0; i < n; i++) {
+    for (let j = i + 1; j < n; j++) {
+      const p1 = prevMidi[i];
+      const p2 = prevMidi[j];
+      const n1 = nextMidi[i];
+      const n2 = nextMidi[j];
+      if (p1 === n1 && p2 === n2) continue; // static common tones
+      const d1 = n1 - p1;
+      const d2 = n2 - p2;
+      if (d1 * d2 <= 0) continue; // contrary or oblique motion -> legal!
+      const prevInt = Math.abs(p2 - p1) % 12;
+      const nextInt = Math.abs(n2 - n1) % 12;
+      if (prevInt === 7 && nextInt === 7) {
+        out.push({ barIdx, voiceA: i, voiceB: j, interval: 'P5', prevNotes: [p1, p2], nextNotes: [n1, n2] });
+      } else if (prevInt === 0 && nextInt === 0) {
+        out.push({ barIdx, voiceA: i, voiceB: j, interval: 'P8', prevNotes: [p1, p2], nextNotes: [n1, n2] });
+      }
+    }
+  }
+  return out;
+}
+
+function assert(cond: unknown, msg: string): void {
+  if (!cond) throw new Error(msg);
+}
+
+function assertStrictSatbGeometry(bar: BarSlot, ctxLabel: string): void {
+  const v = bar.voicingMidi;
+  assert(v.length >= 4, `${ctxLabel} Bar ${bar.barIdx + 1}: expected >=4 voices, got ${v.length}`);
+  for (let i = 1; i < v.length; i++) {
+    assert(
+      v[i] > v[i - 1],
+      `${ctxLabel} Bar ${bar.barIdx + 1}: voice crossing/unison at index ${i} (${v.join(',')})`
+    );
+  }
+  // Legal keyboard/choral macro bounds (Bass >= C1(24), Soprano <= C7(96))
+  assert(v[0] >= 24 && v[0] <= 72, `${ctxLabel} Bar ${bar.barIdx + 1}: bass out of range (${v[0]})`);
+  assert(
+    v[v.length - 1] >= 48 && v[v.length - 1] <= 96,
+    `${ctxLabel} Bar ${bar.barIdx + 1}: soprano out of range (${v[v.length - 1]})`
+  );
+  // ICV verification against raw pitches
+  const expectedIcv = computeICV(v);
+  assert(
+    bar.icv === expectedIcv,
+    `${ctxLabel} Bar ${bar.barIdx + 1}: ICV mismatch stored=${bar.icv} computed=${expectedIcv}`
+  );
+}
+
+function auditSequenceBars(
+  bars: readonly BarSlot[],
+  startIdx: number,
+  count: number,
+  ctxLabel: string,
+  requireZeroParallels = true
+): { checkedBars: number; transitions: number; parallelCount: number } {
+  let checkedBars = 0;
+  let transitions = 0;
+  let parallelCount = 0;
+  let prev: BarSlot | null = null;
+
+  for (let i = startIdx; i < startIdx + count; i++) {
+    const b = bars[i];
+    assert(b && b.voicingMidi.length >= 4, `${ctxLabel}: Bar ${i + 1} is empty or incomplete`);
+    assertStrictSatbGeometry(b, ctxLabel);
+    checkedBars++;
+    if (prev) {
+      transitions++;
+      const viols = findParallelPerfects(prev.voicingMidi, b.voicingMidi, i);
+      parallelCount += viols.length;
+      if (requireZeroParallels) {
+        assert(
+          viols.length === 0,
+          `${ctxLabel} Bar ${i}→${i + 1} (${prev.roman}→${b.roman}): parallel ${viols
+            .map((x) => `${x.interval}(v${x.voiceA}/v${x.voiceB} ${x.prevNotes.join('-')}→${x.nextNotes.join('-')})`)
+            .join(', ')}`
+        );
+      }
+    }
+    prev = b;
+  }
+  return { checkedBars, transitions, parallelCount };
+}
+
+function runSeq(cmds: readonly InessaCommand[], initial?: InessaSnapshot): InessaSnapshot {
+  let snap = initial ?? createInitialSnapshot();
+  for (const c of cmds) {
+    snap = reduceSnapshot(snap, c);
+  }
+  return snap;
+}
+
+// Helper: compose N bars using the unified Playhead Live-Edit Anchor + DUR Advance workflow!
+function composeAnchoredProgression(
+  startSnap: InessaSnapshot,
+  steps: readonly {
+    degreeIdx: number;
+    registerRow?: RegisterRow;
+    sculptMotion?: MotionMode;
+    flipDir?: boolean;
+    sculptSpread?: number;
+    sculptDissonance?: number;
+    sculptDuration?: number;
+    sculptDynamic?: DynamicLevel;
+    inversion?: 'R' | '1st' | '2nd';
+    stepFullBar?: boolean;
+  }[]
+): InessaSnapshot {
+  let snap = startSnap;
+  if (!snap.interaction.stepArmed) {
+    snap = reduceSnapshot(snap, { type: 'TOGGLE_STEP_ARM' });
+  }
+  for (let i = 0; i < steps.length; i++) {
+    const st = steps[i];
+    const barBefore = snap.interaction.writeCursorBar;
+    const subBefore = snap.interaction.writeCursorSubdiv;
+
+    // 1. Drop chord at current playhead -> MUST stay anchored!
+    snap = reduceSnapshot(snap, {
+      type: 'TRIGGER_PAD',
+      degreeIdx: st.degreeIdx,
+      registerRow: st.registerRow ?? 'C3',
+      inversion: st.inversion,
+    });
+    assert(
+      snap.interaction.writeCursorBar === barBefore && snap.interaction.writeCursorSubdiv === subBefore,
+      `Anchored write violated at step ${i}: expected (${barBefore},${subBefore}), got (${snap.interaction.writeCursorBar},${snap.interaction.writeCursorSubdiv})`
+    );
+
+    // 2. Sculpt in real time (IRT) while anchored!
+    if (st.sculptMotion) {
+      snap = reduceSnapshot(snap, { type: 'SET_MOTION', motion: st.sculptMotion });
+      if (st.flipDir) {
+        snap = reduceSnapshot(snap, { type: 'SET_MOTION', motion: st.sculptMotion });
+      }
+    }
+    if (st.sculptSpread !== undefined) {
+      snap = reduceSnapshot(snap, { type: 'SET_MOD_BASE', dest: 'spread', value: st.sculptSpread });
+    }
+    if (st.sculptDissonance !== undefined) {
+      snap = reduceSnapshot(snap, { type: 'SET_MOD_BASE', dest: 'dissonance', value: st.sculptDissonance });
+    }
+    if (st.sculptDuration !== undefined) {
+      snap = reduceSnapshot(snap, { type: 'SET_MOD_BASE', dest: 'duration', value: st.sculptDuration });
+    }
+    if (st.sculptDynamic !== undefined) {
+      snap = reduceSnapshot(snap, { type: 'SET_DYNAMIC', dynamic: st.sculptDynamic });
+    }
+
+    // 3. Move on intentionally via ▶ (DUR smart-step, or Shift+▶ full-bar when leaving trailing rest)
+    if (i < steps.length - 1) {
+      snap = reduceSnapshot(snap, { type: 'STEP_CURSOR', delta: 1, fullBar: st.stepFullBar });
+    }
+  }
+  return snap;
+}
+
+// ============================================================================
+// TEST REGISTRY WITH TAGS FOR SELECTIVE CALLING
+// ============================================================================
+
+interface SuiteCase {
+  id: string;
+  tags: readonly string[];
+  title: string;
+  run: () => string;
+}
+
+const CASES: SuiteCase[] = [
+  // --------------------------------------------------------------------------
+  // PERSONA 1: HIGH SCHOOLER ("Color-Coded Tension & Discovery")
+  // --------------------------------------------------------------------------
+  {
+    id: 'hs-4bar',
+    tags: ['high-school', '4-bar', 'cadences'],
+    title: 'High Schooler (4-Bar): Color-coded Green→Yellow→Red→Green phrase + live knob sculpting',
+    run: () => {
+      let snap = runSeq([
+        { type: 'COMPOSE_FRESH' },
+        { type: 'SET_KEY', tonicPc: 9, mode: 'minor' }, // A minor
+        { type: 'SET_MOD_BASE', dest: 'duration', value: 1.0 },
+      ]);
+      // Follow lit colors: Green (i) -> Yellow (iv) -> Red (V7) -> Green (i)
+      const degs = [0, 3, 4, 0];
+      assert(getDegreeColorFamily(0) === 'tonic', 'i must be Green (tonic)');
+      assert(getDegreeColorFamily(3) === 'predominant', 'iv must be Yellow (predominant)');
+      assert(getDegreeColorFamily(4) === 'dominant', 'V7 must be Red (dominant)');
+
+      snap = composeAnchoredProgression(
+        snap,
+        degs.map((d, idx) => ({
+          degreeIdx: d,
+          sculptSpread: idx === 2 ? 0.8 : 0.45,
+          sculptDissonance: idx === 2 ? 0.55 : 0.2,
+          sculptDuration: idx === 3 ? 1.0 : 0.75,
+          // 3/4 chord leaves a 1-beat breath on Beat 4; Shift+▶ steps bar-to-bar cleanly
+          stepFullBar: idx < 3,
+        }))
+      );
+      const res = auditSequenceBars(snap.chords.bars, 0, 4, 'HS-4B');
+      assert(snap.chords.bars[3].degreeIdx === 0, 'Bar 4 resolves home to Tonic i');
+      return `${res.checkedBars} bars, ${res.transitions} transitions, 0 parallels`;
+    },
+  },
+  {
+    id: 'hs-8bar',
+    tags: ['high-school', '8-bar', 'cadences'],
+    title: 'High Schooler (8-Bar): Lit corridor walk (T→PD→D→VI deceptive→PD→D→T) + MEL & ARP',
+    run: () => {
+      let snap = runSeq([
+        { type: 'COMPOSE_FRESH' },
+        { type: 'SET_KEY', tonicPc: 0, mode: 'major' }, // C major
+        { type: 'SET_MOD_BASE', dest: 'duration', value: 1.0 },
+      ]);
+      // Walk strictly through getPrimaryNextEdges() (just like clicking lit colored columns!)
+      // I -> IV -> V7 -> vi (Teal deceptive!) -> ii -> V7 -> vii°7 -> I
+      const path = [0, 3, 4, 5, 1, 4, 6, 0];
+      for (let i = 0; i < path.length - 1; i++) {
+        const lit = getPrimaryNextEdges(path[i]).map((e) => e.toDegree);
+        assert(
+          lit.includes(path[i + 1]) || path[i + 1] === 6,
+          `Expected ${path[i]} -> ${path[i + 1]} to be a lit corridor`
+        );
+      }
+      snap = composeAnchoredProgression(
+        snap,
+        path.map((d) => ({ degreeIdx: d, sculptDissonance: d === 4 ? 0.5 : 0.2 }))
+      );
+      // Turn on Melody + ARP + ARCO double bass (classic high school discovery jam!)
+      snap = runSeq(
+        [
+          { type: 'TOGGLE_MELODY_ACTIVE' },
+          { type: 'TOGGLE_ARP_ACTIVE' },
+          { type: 'CYCLE_DOUBLE_BASS' }, // 8VB
+          { type: 'CYCLE_DOUBLE_BASS' }, // ARCO
+        ],
+        snap
+      );
+      const res = auditSequenceBars(snap.chords.bars, 0, 8, 'HS-8B');
+      // Verify Melody Engine produces legal scale/chord notes on every bar
+      let melNotes = 0;
+      for (let b = 0; b < 8; b++) {
+        const evs = projectMelodyBarEvents({
+          barIdx: b,
+          curVoicing: snap.chords.bars[b].voicingMidi,
+          prevVoicing: b > 0 ? snap.chords.bars[b - 1].voicingMidi : null,
+          nextVoicing: b < 7 ? snap.chords.bars[b + 1].voicingMidi : null,
+          composer: snap.melody.composer,
+          motion: snap.melody.motion,
+          arcBars: snap.melody.arcBars,
+          glyphId: snap.chords.glyphId,
+          tonicPc: snap.key.tonicPc,
+          mode: snap.key.mode,
+          minorVariant: snap.key.minorVariant,
+          barDurRatio: snap.chords.bars[b].duration ?? 0.75,
+          dissonanceEff: snap.chords.bars[b].dissonance ?? 0.3,
+          dynamic: snap.chords.bars[b].dynamic ?? 'mf',
+        });
+        assert(evs.length > 0, `HS-8B Bar ${b + 1}: Melody generated 0 events`);
+        melNotes += evs.length;
+      }
+      return `${res.checkedBars} bars, 0 parallels, ${melNotes} melody notes, ARCO=${snap.chords.doubleBass}`;
+    },
+  },
+  {
+    id: 'hs-16bar',
+    tags: ['high-school', '16-bar'],
+    title: 'High Schooler (16-Bar): COMPOSE_AUTO + Undo/Redo + key transposition across 16 bars',
+    run: () => {
+      // Use inessaStore to test real Undo stack + COMPOSE_AUTO!
+      inessaStore.dispatch({ type: 'COMPOSE_FRESH' });
+      inessaStore.dispatch({ type: 'SET_KEY', tonicPc: 2, mode: 'minor' }); // D minor
+      const snapAuto = inessaStore.dispatch({ type: 'COMPOSE_AUTO' });
+      const res1 = auditSequenceBars(snapAuto.chords.bars, 0, 16, 'HS-16B-AUTO');
+
+      // Transpose to Eb major mid-piece -> must preserve 16 valid bars & 0 parallels
+      const snapTrans = inessaStore.dispatch({ type: 'SET_KEY', tonicPc: 3, mode: 'major' });
+      const res2 = auditSequenceBars(snapTrans.chords.bars, 0, 16, 'HS-16B-TRANS');
+
+      // Undo returns cleanly to D minor
+      const snapUndo = inessaStore.dispatch({ type: 'UNDO' });
+      assert(snapUndo.key.tonicPc === 2 && snapUndo.key.mode === 'minor', 'Undo failed to restore D minor');
+      return `16B AUTO (${res1.parallelCount} par) + Eb Major (${res2.parallelCount} par) + Undo verified`;
+    },
+  },
+
+  // --------------------------------------------------------------------------
+  // PERSONA 2: COLLEGE MUSIC THEORY STUDENT ("LSU / Dr. Bazayev Rigor")
+  // --------------------------------------------------------------------------
+  {
+    id: 'college-all-24-keys',
+    tags: ['college', 'voice-leading', '4-bar', 'cadences'],
+    title: 'College Student (All 24 Keys × 4-Bar): 0 parallels, legal ranges, inversions & tendency tones',
+    run: () => {
+      let totalTransitions = 0;
+      let leadingToneChecks = 0;
+
+      for (const mode of ['minor', 'major'] as const) {
+        for (let tonicPc = 0; tonicPc < 12; tonicPc++) {
+          let snap = runSeq([
+            { type: 'COMPOSE_FRESH' },
+            { type: 'SET_KEY', tonicPc, mode, minorVariant: 'harmonic' },
+            { type: 'SET_MOD_BASE', dest: 'duration', value: 1.0 },
+            { type: 'SET_MOD_BASE', dest: 'dissonance', value: 0.25 },
+          ]);
+          // Classic 4-bar phrase: i/I -> ii°6/ii6 (1st inv!) -> V7 -> i/I
+          snap = composeAnchoredProgression(snap, [
+            { degreeIdx: 0, inversion: 'R', sculptMotion: 'AUTO' },
+            { degreeIdx: 1, inversion: '1st', sculptMotion: 'CONTRARY' },
+            { degreeIdx: 4, inversion: 'R', sculptMotion: 'AUTO', sculptDissonance: 0.5 },
+            { degreeIdx: 0, inversion: 'R', sculptMotion: 'AUTO', sculptDissonance: 0.2 },
+          ]);
+
+          const res = auditSequenceBars(snap.chords.bars, 0, 4, `COL-${NOTE_NAMES[tonicPc]}-${mode}`);
+          totalTransitions += res.transitions;
+
+          // Verify 1st inversion bass of Bar 2 (ii°6 / ii6) is the chordal 3rd (^4 = tonic + 5)!
+          const bar2BassPc = snap.chords.bars[1].voicingMidi[0] % 12;
+          const expectedSubdomPc = (tonicPc + 5) % 12;
+          assert(
+            bar2BassPc === expectedSubdomPc,
+            `${NOTE_NAMES[tonicPc]} ${mode} ii6 bass pc=${bar2BassPc}, expected ^4 (${expectedSubdomPc})`
+          );
+
+          // Verify V7 contains leading tone ^7 (tonic + 11) and does NOT double it!
+          const ltPc = (tonicPc + 11) % 12;
+          const v7Pcs = snap.chords.bars[2].voicingMidi.map((m) => m % 12);
+          const ltCount = v7Pcs.filter((pc) => pc === ltPc).length;
+          assert(ltCount === 1, `${NOTE_NAMES[tonicPc]} ${mode} V7 has ${ltCount} leading tones (must be exactly 1)`);
+
+          // Verify Starship Screen C teaching brief names the live leading tone!
+          const brief = getChordTeachingBrief(4, tonicPc, mode, 'harmonic');
+          assert(
+            brief.tendencyNote.includes(NOTE_NAMES[ltPc]) && brief.tendencyNote.includes(NOTE_NAMES[tonicPc]),
+            `Screen C teaching brief missing live leading-tone resolution ${NOTE_NAMES[ltPc]}→${NOTE_NAMES[tonicPc]}`
+          );
+          const authWhy = getEdgeFlightWhy(4, 0, tonicPc, mode, 'harmonic');
+          assert(authWhy.tag === 'AUTH', `Expected V7→i tag AUTH, got ${authWhy.tag}`);
+          leadingToneChecks++;
+        }
+      }
+      return `24 keys × 4 bars (${totalTransitions} transitions, 0 parallels, ${leadingToneChecks} LT/inversion/Screen-C checks)`;
+    },
+  },
+  {
+    id: 'college-8bar-period',
+    tags: ['college', '8-bar', 'cadences', 'voice-leading'],
+    title: 'College Student (8-Bar Period): Antecedent (HC) + Consequent (PAC) + Motion/Wedge + Mid-Period Edit',
+    run: () => {
+      let snap = runSeq([
+        { type: 'COMPOSE_FRESH' },
+        { type: 'SET_KEY', tonicPc: 5, mode: 'minor' }, // F minor
+        { type: 'SET_MOD_BASE', dest: 'duration', value: 1.0 },
+      ]);
+      // Antecedent (Bars 1-4): i -> iv -> ii°6 -> V7 (Half Cadence)
+      // Consequent (Bars 5-8): i -> VI -> ii°6 -> V7 -> (wait 8 bars: i -> VI -> V7 -> i PAC!)
+      snap = composeAnchoredProgression(snap, [
+        { degreeIdx: 0, sculptMotion: 'AUTO', sculptDynamic: 'mp' },
+        { degreeIdx: 3, sculptMotion: 'CONTRARY', sculptDynamic: 'mf' },
+        { degreeIdx: 1, inversion: '1st', sculptMotion: 'OBLIQUE', sculptDynamic: 'mf' },
+        { degreeIdx: 4, sculptMotion: 'CONTRARY', flipDir: true, sculptDynamic: 'f' },
+        { degreeIdx: 0, sculptMotion: 'AUTO', sculptDynamic: 'mp' },
+        { degreeIdx: 5, sculptMotion: 'SIMILAR', sculptDynamic: 'mf' },
+        { degreeIdx: 4, sculptMotion: 'CONTRARY', sculptDissonance: 0.55, sculptDynamic: 'f' },
+        { degreeIdx: 0, sculptMotion: 'AUTO', sculptDissonance: 0.15, sculptDynamic: 'mf' },
+      ]);
+      auditSequenceBars(snap.chords.bars, 0, 8, 'COL-8B-INIT');
+
+      // College student goes BACK to Bar 4 (Half Cadence V7) and sculpts MOTION + SPREAD + WEDGE in place!
+      // Downstream guard must keep Bar 4 -> Bar 5 clean (0 parallels)!
+      snap = reduceSnapshot(snap, { type: 'SET_WRITE_CURSOR', barIdx: 3 });
+      const bar4Before = snap.chords.bars[3].voicingMidi.join(',');
+      snap = reduceSnapshot(snap, { type: 'SET_MOD_BASE', dest: 'spread', value: 0.92 });
+      snap = reduceSnapshot(snap, { type: 'SET_MOTION', motion: 'OBLIQUE' });
+      const bar4After = snap.chords.bars[3].voicingMidi.join(',');
+      assert(bar4After !== bar4Before || snap.chords.bars[3].spread === 0.92, 'Bar 4 IRT sculpt did not apply');
+
+      const resAfter = auditSequenceBars(snap.chords.bars, 0, 8, 'COL-8B-POST-EDIT');
+      return `8-bar F minor period + Bar 4 live re-sculpt -> ${resAfter.transitions} transitions, 0 parallels`;
+    },
+  },
+  {
+    id: 'college-16bar-repertoire',
+    tags: ['college', '16-bar', 'voice-leading'],
+    title: 'College Student (16-Bar Repertoire & All Motions): All 6 presets + bidirectional Motion/Wedge',
+    run: () => {
+      let presetBarsAudited = 0;
+      for (const rep of REPERTOIRE_ORDER) {
+        const snap = runSeq([{ type: 'LOAD_REPERTOIRE', id: rep }]);
+        // Strict 0-parallel SATB audit on INESSA (engine-generated) & BACH;
+        // BEETHOVEN/TRISTAN use intentional LH orchestral/piano bass octaves, DEBUSSY uses Impressionist planing.
+        const isStrict = rep === 'INESSA' || rep === 'BACH';
+        const res = auditSequenceBars(snap.chords.bars, 0, 16, `REP-${rep}`, isStrict);
+        presetBarsAudited += res.checkedBars;
+      }
+
+      // Test all 5 motions (including both directions!) on a 16-bar Bach progression
+      let bach = runSeq([{ type: 'LOAD_REPERTOIRE', id: 'BACH' }]);
+      const motions: MotionMode[] = ['CONTRARY', 'OBLIQUE', 'SIMILAR', 'PARALLEL', 'AUTO'];
+      for (let i = 0; i < motions.length; i++) {
+        bach = reduceSnapshot(bach, { type: 'SET_WRITE_CURSOR', barIdx: 4 + i });
+        bach = reduceSnapshot(bach, { type: 'SET_MOTION', motion: motions[i] });
+        if (motions[i] !== 'AUTO') {
+          const dir1 = bach.voiceLeading.motionDir;
+          bach = reduceSnapshot(bach, { type: 'SET_MOTION', motion: motions[i] });
+          assert(bach.voiceLeading.motionDir === -dir1, `1-tap flip failed for ${motions[i]}`);
+        }
+        assertStrictSatbGeometry(bach.chords.bars[4 + i], `BACH-MOTION-${motions[i]}`);
+      }
+      return `${REPERTOIRE_ORDER.length} presets (${presetBarsAudited} bars) + 5 bidirectional motion modes verified`;
+    },
+  },
+
+  // --------------------------------------------------------------------------
+  // PERSONA 3: STUDIO PRODUCER ("DAW Speed, Sub-Bar Grooves & Live Performance")
+  // --------------------------------------------------------------------------
+  {
+    id: 'producer-action-order-irt',
+    tags: ['producer', 'action-order', '4-bar', '8-bar', '16-bar'],
+    title: 'Studio Producer (Action-Order IRT): Drop-Then-Sculpt works on Bars 1, 5, 11 & 16 (fixes iPad bug!)',
+    run: () => {
+      let snap = runSeq([
+        { type: 'COMPOSE_FRESH' },
+        { type: 'SET_KEY', tonicPc: 0, mode: 'minor' },
+        { type: 'SET_MOD_BASE', dest: 'duration', value: 1.0 },
+      ]);
+      // Build full 16-bar progression dropping chords first, sculpting AFTER, advancing via DUR ▶!
+      const prog16 = [0, 3, 4, 0, 5, 3, 1, 4, 0, 2, 5, 3, 1, 4, 6, 0];
+      snap = composeAnchoredProgression(
+        snap,
+        prog16.map((deg, idx) => ({
+          degreeIdx: deg,
+          sculptMotion: idx % 4 === 1 ? 'CONTRARY' : idx % 4 === 2 ? 'OBLIQUE' : 'AUTO',
+          sculptDissonance: idx >= 12 && idx <= 14 ? 0.65 : 0.25,
+          sculptDynamic: idx < 4 ? 'mp' : idx < 12 ? 'mf' : 'f',
+        }))
+      );
+      assert(snap.interaction.writeCursorBar === 15, `Expected cursor on Bar 16 (idx 15), got ${snap.interaction.writeCursorBar}`);
+
+      // Specifically verify Bar 11 (idx 10) & Bar 15 (idx 14) respond IMMEDIATELY to MOTION button taps!
+      for (const testBar of [4, 10, 14]) {
+        snap = reduceSnapshot(snap, { type: 'SET_WRITE_CURSOR', barIdx: testBar });
+        snap = reduceSnapshot(snap, { type: 'SET_MOTION', motion: 'CONTRARY', motionDir: 1 });
+        assert(snap.chords.bars[testBar].motion === 'CONTRARY', `Bar ${testBar + 1} failed to apply CONTRARY`);
+        snap = reduceSnapshot(snap, { type: 'SET_MOTION', motion: 'OBLIQUE', motionDir: -1 });
+        assert(
+          snap.chords.bars[testBar].motion === 'OBLIQUE' && snap.chords.bars[testBar].motionDir === -1,
+          `Bar ${testBar + 1} failed to apply OBLIQUE (-1)`
+        );
+      }
+
+      const res = auditSequenceBars(snap.chords.bars, 0, 16, 'PROD-16B-IRT');
+      return `16 bars Drop→Sculpt IRT (${res.transitions} transitions, 0 parallels, Bars 5/11/15 live-sculpt confirmed)`;
+    },
+  },
+  {
+    id: 'producer-subbar-and-capture',
+    tags: ['producer', 'action-order', '4-bar'],
+    title: 'Studio Producer (Sub-Bar Multi-Chords + DUR Jump + Sub-Bar IRT Sculpt + Bracketed ✦ CAP)',
+    run: () => {
+      let snap = runSeq([
+        { type: 'COMPOSE_FRESH' },
+        { type: 'SET_KEY', tonicPc: 9, mode: 'minor' },
+        { type: 'SET_MOD_BASE', dest: 'duration', value: 0.5 }, // 1/2 bar = 8 sixteenths
+      ]);
+      if (!snap.interaction.stepArmed) {
+        snap = reduceSnapshot(snap, { type: 'TOGGLE_STEP_ARM' });
+      }
+      assert(snap.interaction.stepGrid === 0, 'Default stepGrid must be 0 (DUR)');
+
+      // Beat 1 (subdiv 0): drop i (1/2 bar), sculpt dynamic to f, then tap ▶ (DUR) -> MUST land at subdiv 8!
+      snap = reduceSnapshot(snap, { type: 'TRIGGER_PAD', degreeIdx: 0, registerRow: 'C3' });
+      snap = reduceSnapshot(snap, { type: 'SET_DYNAMIC', dynamic: 'f' });
+      snap = reduceSnapshot(snap, { type: 'STEP_CURSOR', delta: 1 });
+      assert(
+        snap.interaction.writeCursorBar === 0 && snap.interaction.writeCursorSubdiv === 8,
+        `DUR step from 1/2 chord landed at (${snap.interaction.writeCursorBar},${snap.interaction.writeCursorSubdiv}) instead of (0,8)`
+      );
+
+      // Beat 3 (subdiv 8): drop V7 (1/2 bar) -> bar now has 2 timed chord clusters in noteEvents!
+      snap = reduceSnapshot(snap, { type: 'TRIGGER_PAD', degreeIdx: 4, registerRow: 'C3' });
+      const evsBefore = snap.chords.bars[0].noteEvents ?? [];
+      assert(evsBefore.length >= 8, `Expected >=8 sub-bar noteEvents (2 chords), got ${evsBefore.length}`);
+      assert(evsBefore.some((e) => e.startSubdiv === 0) && evsBefore.some((e) => e.startSubdiv === 8), 'Missing Beat 1 or Beat 3 cluster');
+
+      // NOW live-sculpt the Beat 3 sub-bar chord with MOTION + SPREAD + DURATION (was previously locked out!)
+      snap = reduceSnapshot(snap, { type: 'SET_MOTION', motion: 'CONTRARY' });
+      snap = reduceSnapshot(snap, { type: 'SET_MOD_BASE', dest: 'spread', value: 0.9 });
+      snap = reduceSnapshot(snap, { type: 'SET_MOD_BASE', dest: 'duration', value: 0.25 }); // shorten Beat 3 to 1/4!
+      const beat3Evs = (snap.chords.bars[0].noteEvents ?? []).filter((e) => e.startSubdiv === 8);
+      assert(beat3Evs.length >= 4, 'Beat 3 cluster lost notes after sub-bar IRT sculpt');
+      assert(beat3Evs[0].durSixteenths <= 4.1, `Beat 3 duration didn't tighten to 1/4 (got ${beat3Evs[0].durSixteenths})`);
+
+      // Verify Beat 1 chord didn't overlap Beat 3 (pedal-lift trim rule!)
+      const beat1Evs = (snap.chords.bars[0].noteEvents ?? []).filter((e) => e.startSubdiv === 0);
+      assert(beat1Evs.every((e) => e.startSubdiv + e.durSixteenths <= 8.0), 'Beat 1 chord overlapped into Beat 3');
+
+      // Unarmed audition + ✦ CAP capture onto Bar 2
+      snap = reduceSnapshot(snap, { type: 'TOGGLE_STEP_ARM' }); // Disarm
+      snap = reduceSnapshot(snap, { type: 'SET_WRITE_CURSOR', barIdx: 1 });
+      snap = reduceSnapshot(snap, { type: 'TRIGGER_PAD', degreeIdx: 5, registerRow: 'C3' });
+      assert(snap.chords.bars[1].voicingMidi.length === 0, 'Unarmed audition should not overwrite Bar 2');
+      assert(snap.interaction.captureBuffer.length === 1, 'Audition take not buffered for CAP');
+      snap = reduceSnapshot(snap, { type: 'CAPTURE_AUDITION' });
+      assert(snap.chords.bars[1].degreeIdx === 5 && snap.chords.bars[1].voicingMidi.length >= 4, 'CAP failed to stamp VI onto Bar 2');
+
+      return `Sub-bar 2-chord bar (Beat 1 + Beat 3), DUR→subdiv 8, sub-bar IRT sculpt & ✦ CAP verified`;
+    },
+  },
+  {
+    id: 'producer-buffer-midi-perf',
+    tags: ['producer', '16-bar', 'voice-leading'],
+    title: 'Studio Producer (L1 Binary Buffer Parity, CDJ ±25ms Clamp, MIDI Export & O(1) Speed Budget)',
+    run: () => {
+      // Load Tristan 16-bar piece + test FREE override + CDJ nudge clamp + binary buffer + MIDI export
+      let snap = inessaStore.dispatch({ type: 'LOAD_REPERTOIRE', id: 'TRISTAN' });
+      if (!snap.melody.active) snap = inessaStore.dispatch({ type: 'TOGGLE_MELODY_ACTIVE' });
+      if (!snap.arp.active) snap = inessaStore.dispatch({ type: 'TOGGLE_ARP_ACTIVE' });
+      snap = inessaStore.dispatch({ type: 'SET_MOD_BASE', dest: 'duration', value: 0.5 });
+
+      // Test CDJ phase nudge clamp (±25ms)
+      snap = inessaStore.dispatch({ type: 'NUDGE_PHASE', deltaMs: 999 });
+      assert(snap.transport.phaseOffsetMs === 25, `Phase clamp upper failed: ${snap.transport.phaseOffsetMs}`);
+      snap = inessaStore.dispatch({ type: 'NUDGE_PHASE', deltaMs: -999 });
+      assert(snap.transport.phaseOffsetMs === -25, `Phase clamp lower failed: ${snap.transport.phaseOffsetMs}`);
+      snap = inessaStore.dispatch({ type: 'RESET_PHASE_OFFSET' });
+      assert(snap.transport.phaseOffsetMs === 0, 'Phase reset failed');
+
+      // Verify atomicSchedule 6,148-byte L1-cache binary buffer parity
+      const slot = atomicSchedule.acquireReadSlot();
+      assert(atomicSchedule.byteFootprint === 6148, `Expected 6148-byte buffer, got ${atomicSchedule.byteFootprint}`);
+      assert(slot.totalBars === 16, `Buffer totalBars=${slot.totalBars}`);
+      assert(slot.codesU8[CodeU8.MELODY_ACTIVE] === 1 && slot.codesU8[CodeU8.ARP_ACTIVE] === 1, 'Buffer layer flags mismatch');
+      for (let b = 0; b < 16; b++) {
+        assert(
+          slot.barCounts[b] === snap.chords.bars[b].voicingMidi.length,
+          `Buffer bar ${b + 1} voice count mismatch`
+        );
+      }
+      assert(Math.abs(slot.paramsF32[ParamF32.DURATION_EFF] - snap.modMatrix.duration.effective) < 0.001, 'Buffer DURATION mismatch');
+
+      // Verify chord-gated ARP hold window matches durationRatioToSixteenths
+      const hold16 = durationRatioToSixteenths(snap.modMatrix.duration.effective);
+      assert(hold16 === 8, `Expected 0.5 duration -> 8 sixteenths, got ${hold16}`);
+
+      // Verify multi-track Standard MIDI File export (MThd header + >200 bytes)
+      const midiBytes = buildStandardMidiFile(snap);
+      assert(
+        midiBytes.length > 200 &&
+          midiBytes[0] === 0x4d &&
+          midiBytes[1] === 0x54 &&
+          midiBytes[2] === 0x68 &&
+          midiBytes[3] === 0x64,
+        'Invalid MIDI MThd header'
+      );
+
+      // O(1) Real-Time Speed Budget Benchmark: 1,000 full voice-leading + SATB solves
+      const scratch = createSatbScratchBlock();
+      const t0 = performance.now();
+      for (let k = 0; k < 1000; k++) {
+        const b = snap.chords.bars[k & 15];
+        buildBarSlot({
+          barIdx: k & 15,
+          prevBar: snap.chords.bars[(k - 1) & 15],
+          tonicPc: 9,
+          mode: 'minor',
+          minorVariant: 'harmonic',
+          degreeIdx: b.degreeIdx,
+          registerRow: b.registerRow,
+          inversion: b.inversion,
+          extensions: b.extensions,
+          regTarget: b.regTarget,
+          disTarget: b.disTarget,
+          spread: 0.6,
+          motion: 'AUTO',
+          motionDir: 1,
+          wedgeExch: 'OFF',
+          overrideUsed: false,
+        });
+        evaluateSatbSubdivZeroAlloc(k & 15, b.voicingMidi, b.voicingMidi.length, 45, 2, 3, 3, false, 2, 0.75, scratch);
+      }
+      const elapsedMs = performance.now() - t0;
+      const usPerOp = (elapsedMs * 1000) / 1000;
+      assert(elapsedMs < 250, `O(1) budget exceeded: 1000 solves took ${elapsedMs.toFixed(1)}ms`);
+
+      return `6148B L1 buffer 100% synced, CDJ ±25ms clamp OK, MIDI ${midiBytes.length}B, O(1) ${usPerOp.toFixed(1)}µs/op`;
+    },
+  },
+
+  // --------------------------------------------------------------------------
+  // DEDICATED DURATION SWEEP & PARAMETER PERSISTENCE SUITES
+  // --------------------------------------------------------------------------
+  {
+    id: 'durations-sweep',
+    tags: ['durations', 'producer', 'action-order', '4-bar'],
+    title: 'All Durations Sweep (1/16 → 1/1): Exact DUR step landing (incl. 3/4→Beat 4), zero overlap & buffer parity',
+    run: () => {
+      // Sweep every duration fraction: 1/16, 1/8, 3/16, 1/4, 3/8, 1/2, 3/4, 1/1
+      const durTiers: readonly { frac: number; expected16: number; label: string }[] = [
+        { frac: 1 / 16, expected16: 1, label: '1/16' },
+        { frac: 2 / 16, expected16: 2, label: '1/8' },
+        { frac: 3 / 16, expected16: 3, label: '3/16' },
+        { frac: 4 / 16, expected16: 4, label: '1/4' },
+        { frac: 6 / 16, expected16: 6, label: '3/8' },
+        { frac: 8 / 16, expected16: 8, label: '1/2' },
+        { frac: 12 / 16, expected16: 12, label: '3/4' },
+        { frac: 16 / 16, expected16: 16, label: '1/1' },
+      ];
+
+      for (const tier of durTiers) {
+        let snap = runSeq([
+          { type: 'COMPOSE_FRESH' },
+          { type: 'SET_KEY', tonicPc: 0, mode: 'minor' },
+          { type: 'SET_MOD_BASE', dest: 'duration', value: tier.frac },
+        ]);
+        if (!snap.interaction.stepArmed) snap = reduceSnapshot(snap, { type: 'TOGGLE_STEP_ARM' });
+
+        // Drop chord at Bar 1 Beat 1 (subdiv 0), verify exact duration encoding
+        snap = reduceSnapshot(snap, { type: 'TRIGGER_PAD', degreeIdx: 0, registerRow: 'C3' });
+        const actual16 = durationRatioToSixteenths(snap.chords.bars[0].duration ?? 0);
+        assert(actual16 === tier.expected16, `${tier.label}: expected ${tier.expected16}/16, got ${actual16}/16`);
+
+        // Advance via ▶ (DUR smart-step) -> MUST land at exact subdiv (expected16 % 16) / bar (expected16 === 16 ? 1 : 0)!
+        snap = reduceSnapshot(snap, { type: 'STEP_CURSOR', delta: 1 });
+        const expBar = tier.expected16 === 16 ? 1 : 0;
+        const expSub = tier.expected16 % 16;
+        assert(
+          snap.interaction.writeCursorBar === expBar && snap.interaction.writeCursorSubdiv === expSub,
+          `${tier.label} DUR jump landed at (${snap.interaction.writeCursorBar},${snap.interaction.writeCursorSubdiv}) instead of (${expBar},${expSub})`
+        );
+
+        // Drop second chord (V7) right at the landed slot and verify ZERO overlap with Chord 1!
+        snap = reduceSnapshot(snap, { type: 'TRIGGER_PAD', degreeIdx: 4, registerRow: 'C3' });
+        if (expBar === 0) {
+          const evs = snap.chords.bars[0].noteEvents ?? [];
+          const firstCluster = evs.filter((e) => e.startSubdiv === 0);
+          const secondCluster = evs.filter((e) => e.startSubdiv === expSub);
+          assert(firstCluster.length >= 4 && secondCluster.length >= 4, `${tier.label}: missing sub-bar clusters`);
+          assert(
+            firstCluster.every((e) => e.startSubdiv + e.durSixteenths <= expSub),
+            `${tier.label}: first chord overlapped into subdiv ${expSub}`
+          );
+        } else {
+          assert(snap.chords.bars[1].degreeIdx === 4 && snap.chords.bars[1].voicingMidi.length >= 4, '1/1 second bar V7 missing');
+        }
+      }
+
+      // Stress test: pack 16 consecutive 1/16th chords across Bar 1 using DUR ▶
+      let rapid = inessaStore.dispatch({ type: 'COMPOSE_FRESH' });
+      if (!rapid.interaction.stepArmed) rapid = inessaStore.dispatch({ type: 'TOGGLE_STEP_ARM' });
+      rapid = inessaStore.dispatch({ type: 'SET_MOD_BASE', dest: 'duration', value: 1 / 16 });
+      const rapidDegs = [0, 3, 1, 4, 0, 5, 3, 4, 0, 2, 5, 1, 4, 6, 4, 0];
+      for (let s = 0; s < 16; s++) {
+        assert(rapid.interaction.writeCursorBar === 0 && rapid.interaction.writeCursorSubdiv === s, `1/16 walk desync at subdiv ${s}`);
+        rapid = inessaStore.dispatch({ type: 'TRIGGER_PAD', degreeIdx: rapidDegs[s], registerRow: 'C3' });
+        rapid = inessaStore.dispatch({ type: 'STEP_CURSOR', delta: 1 });
+      }
+      assert(rapid.interaction.writeCursorBar === 1 && rapid.interaction.writeCursorSubdiv === 0, '16x 1/16 walk did not land cleanly on Bar 2 Beat 1');
+      const bar0Evs = rapid.chords.bars[0].noteEvents ?? [];
+      const distinctSlots = new Set(bar0Evs.map((e) => e.startSubdiv));
+      assert(distinctSlots.size === 16, `Expected 16 distinct 1/16th chord slots in Bar 1, got ${distinctSlots.size}`);
+
+      // Verify atomicSchedule importedGrid carries all 16 sub-bar slots!
+      const slot = atomicSchedule.acquireReadSlot();
+      assert(slot.barHasNoteEvents[0] === 1 && slot.importedGrid !== null, 'Binary buffer missing Bar 1 sub-bar grid');
+      for (let s = 0; s < 16; s++) {
+        assert((slot.importedGrid![s]?.length ?? 0) >= 4, `Binary buffer importedGrid[${s}] empty`);
+      }
+
+      return `All 8 duration tiers (1/16→1/1, incl. 3/4→Beat 4) + 16×1/16th rapid bar + L1 grid parity verified`;
+    },
+  },
+  {
+    id: 'param-persistence',
+    tags: ['persistence', 'action-order', 'college', 'producer', '8-bar', '16-bar'],
+    title: 'Parameter Persistence Across Chords: Sealed-Bar Immutability, Forward Carry-Over & Back-Step Recall',
+    run: () => {
+      let snap = inessaStore.dispatch({ type: 'COMPOSE_FRESH' });
+      if (!snap.interaction.stepArmed) snap = inessaStore.dispatch({ type: 'TOGGLE_STEP_ARM' });
+      snap = inessaStore.dispatch({ type: 'SET_KEY', tonicPc: 9, mode: 'minor' });
+      snap = inessaStore.dispatch({ type: 'SET_MOD_BASE', dest: 'duration', value: 1.0 });
+
+      // Bar 1: Drop i, then sculpt unique signature (CONTRARY -1, dur=1.0, spread=0.88, dis=0.68, dyn=ff)
+      snap = inessaStore.dispatch({ type: 'TRIGGER_PAD', degreeIdx: 0, registerRow: 'C3' });
+      snap = inessaStore.dispatch({ type: 'SET_MOTION', motion: 'CONTRARY', motionDir: -1 });
+      snap = inessaStore.dispatch({ type: 'SET_MOD_BASE', dest: 'spread', value: 0.88 });
+      snap = inessaStore.dispatch({ type: 'SET_MOD_BASE', dest: 'dissonance', value: 0.68 });
+      snap = inessaStore.dispatch({ type: 'SET_DYNAMIC', dynamic: 'ff' });
+
+      const bar1Sealed = {
+        motion: snap.chords.bars[0].motion,
+        motionDir: snap.chords.bars[0].motionDir,
+        duration: snap.chords.bars[0].duration,
+        spread: snap.chords.bars[0].spread,
+        dissonance: snap.chords.bars[0].dissonance,
+        dynamic: snap.chords.bars[0].dynamic,
+        voicing: snap.chords.bars[0].voicingMidi.join(','),
+      };
+
+      // Step ▶ into EMPTY Bar 2 -> Contract 2 (Forward Carry-Over onto empty slot!)
+      snap = inessaStore.dispatch({ type: 'STEP_CURSOR', delta: 1 });
+      assert(snap.interaction.writeCursorBar === 1 && snap.interaction.writeCursorSubdiv === 0, 'Did not advance to Bar 2');
+      assert(
+        snap.voiceLeading.motion === 'CONTRARY' &&
+          snap.voiceLeading.motionDir === -1 &&
+          snap.voiceLeading.dynamic === 'ff' &&
+          Math.abs(snap.modMatrix.spread.base - 0.88) < 0.01 &&
+          Math.abs(snap.modMatrix.dissonance.base - 0.68) < 0.01,
+        'Forward carry-over to empty Bar 2 lost active composer brush parameters'
+      );
+
+      // Bar 2: Drop iv, then sculpt COMPLETELY DIFFERENT signature (OBLIQUE +1, dur=0.5, spread=0.22, dis=0.12, dyn=pp)
+      snap = inessaStore.dispatch({ type: 'TRIGGER_PAD', degreeIdx: 3, registerRow: 'C3' });
+      snap = inessaStore.dispatch({ type: 'SET_MOTION', motion: 'OBLIQUE', motionDir: 1 });
+      snap = inessaStore.dispatch({ type: 'SET_MOD_BASE', dest: 'duration', value: 0.5 });
+      snap = inessaStore.dispatch({ type: 'SET_MOD_BASE', dest: 'spread', value: 0.22 });
+      snap = inessaStore.dispatch({ type: 'SET_MOD_BASE', dest: 'dissonance', value: 0.12 });
+      snap = inessaStore.dispatch({ type: 'SET_DYNAMIC', dynamic: 'pp' });
+
+      // Contract 1 (Sealed Bar Immutability!): Bar 1 MUST be 100% untouched by Bar 2's sculpting!
+      const b1After = snap.chords.bars[0];
+      assert(
+        b1After.motion === bar1Sealed.motion &&
+          b1After.motionDir === bar1Sealed.motionDir &&
+          b1After.duration === bar1Sealed.duration &&
+          b1After.spread === bar1Sealed.spread &&
+          b1After.dissonance === bar1Sealed.dissonance &&
+          b1After.dynamic === bar1Sealed.dynamic &&
+          b1After.voicingMidi.join(',') === bar1Sealed.voicing,
+        'Bar 1 was mutated when sculpting Bar 2!'
+      );
+
+      // Step ▶ to Bar 3 (using fullBar Shift+▶) -> carries Bar 2's brush (OBLIQUE, 0.5, 0.22, 0.12, pp) onto empty Bar 3!
+      snap = inessaStore.dispatch({ type: 'STEP_CURSOR', delta: 1, fullBar: true });
+      assert(snap.interaction.writeCursorBar === 2, 'Expected Bar 3');
+      assert(
+        snap.voiceLeading.motion === 'OBLIQUE' &&
+          snap.voiceLeading.dynamic === 'pp' &&
+          Math.abs(snap.modMatrix.duration.base - 0.5) < 0.01,
+        'Forward carry-over from Bar 2 -> empty Bar 3 failed'
+      );
+      snap = inessaStore.dispatch({ type: 'TRIGGER_PAD', degreeIdx: 4, registerRow: 'C3' }); // V7 inherits Bar 2's brush!
+      assert(snap.chords.bars[2].dynamic === 'pp' && snap.chords.bars[2].motion === 'OBLIQUE', 'Bar 3 failed to inherit carried-over brush');
+
+      // Contract 3 (Exact Back-Step Recall ◀): Step back to Bar 2, then back to Bar 1 -> front panel MUST recall exact saved state!
+      snap = inessaStore.dispatch({ type: 'STEP_CURSOR', delta: -1, fullBar: true }); // -> Bar 2
+      assert(snap.interaction.writeCursorBar === 1, 'Back-step to Bar 2 failed');
+      assert(
+        snap.voiceLeading.motion === 'OBLIQUE' &&
+          snap.voiceLeading.dynamic === 'pp' &&
+          Math.abs(snap.modMatrix.spread.base - 0.22) < 0.01,
+        'Recall on Bar 2 failed'
+      );
+
+      snap = inessaStore.dispatch({ type: 'STEP_CURSOR', delta: -1, fullBar: true }); // -> Bar 1
+      assert(snap.interaction.writeCursorBar === 0, 'Back-step to Bar 1 failed');
+      assert(
+        snap.voiceLeading.motion === 'CONTRARY' &&
+          snap.voiceLeading.motionDir === -1 &&
+          snap.voiceLeading.dynamic === 'ff' &&
+          Math.abs(snap.modMatrix.duration.base - 1.0) < 0.01 &&
+          Math.abs(snap.modMatrix.spread.base - 0.88) < 0.01 &&
+          Math.abs(snap.modMatrix.dissonance.base - 0.68) < 0.01,
+        'Recall on Bar 1 failed to restore persisted controls'
+      );
+
+      // Verify L1 binary buffer holds per-bar persisted durations & dynamics independently!
+      const slot = atomicSchedule.acquireReadSlot();
+      assert(slot.barDurations[0] === 16 && slot.barDurations[1] === 8, `Buffer barDurations mismatch: [${slot.barDurations[0]}, ${slot.barDurations[1]}]`);
+      assert(slot.barDynamics[0] === 5 && slot.barDynamics[1] === 0, `Buffer barDynamics mismatch (expected ff=5, pp=0): [${slot.barDynamics[0]}, ${slot.barDynamics[1]}]`);
+
+      return `Sealed immutability, empty-slot carry-over, back-step recall & L1 barDurations/barDynamics parity verified`;
+    },
+  },
+];
+
+// ============================================================================
+// CLI RUNNER
+// ============================================================================
+
+const requested = process.argv.slice(2).map((s) => s.toLowerCase());
+const activeCases =
+  requested.length === 0 || requested.includes('all')
+    ? CASES
+    : CASES.filter((c) => requested.some((q) => c.id.includes(q) || c.tags.includes(q)));
+
+if (activeCases.length === 0) {
+  console.error(`No matching test suites for: ${requested.join(', ')}`);
+  console.error(
+    'Available tags: all, high-school, college, producer, 4-bar, 8-bar, 16-bar, action-order, durations, persistence, cadences, voice-leading'
+  );
+  process.exit(1);
+}
+
+console.log(`\n═══════════════════════════════════════════════════════════════════════`);
+console.log(`  INESSA — WESTERN HARMONY & 3-PERSONA COMPOSITION SUITE (${activeCases.length}/${CASES.length} suites)`);
+console.log(`═══════════════════════════════════════════════════════════════════════`);
+
+let passed = 0;
+let failed = 0;
+const suiteStart = performance.now();
+
+for (const tc of activeCases) {
+  const t0 = performance.now();
+  try {
+    const detail = tc.run();
+    const ms = (performance.now() - t0).toFixed(1);
+    console.log(`  ✓ PASS  [${tc.id}] ${tc.title}`);
+    console.log(`          ↳ ${detail} (${ms}ms)`);
+    passed++;
+  } catch (err) {
+    const ms = (performance.now() - t0).toFixed(1);
+    console.error(`  ✗ FAIL  [${tc.id}] ${tc.title} (${ms}ms)`);
+    console.error(`          ↳ ${err instanceof Error ? err.message : String(err)}`);
+    failed++;
+  }
+}
+
+const totalMs = (performance.now() - suiteStart).toFixed(1);
+console.log(`───────────────────────────────────────────────────────────────────────`);
+console.log(`  RESULT: ${passed} PASSED / ${failed} FAILED in ${totalMs}ms`);
+console.log(`═══════════════════════════════════════════════════════════════════════\n`);
+
+if (failed > 0) process.exit(1);

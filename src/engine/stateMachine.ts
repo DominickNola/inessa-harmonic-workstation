@@ -36,7 +36,7 @@ import { buildBarSlot, selectNextDegreeO1 } from './voiceLeading';
 
 const MAX_HISTORY = 64;
 const MAX_CAPTURE_BUFFER = 64;
-const STEP_GRID_ORDER: readonly StepGridSize[] = Object.freeze([1, 2, 4, 16]);
+const STEP_GRID_ORDER: readonly StepGridSize[] = Object.freeze([0, 1, 2, 4, 16]);
 
 function subdivToBeatSubTick(subdiv: number): { beat: number; subTick: number } {
   const safe = Math.max(0, Math.min(15, Math.floor(subdiv)));
@@ -310,7 +310,12 @@ function reprojectAllBars(state: InessaSnapshot, regenerateDegrees = false): rea
   return Object.freeze(bars);
 }
 
-/** Re-voices and stamps ONLY a single armed bar — leaving every other bar 100% frozen! */
+/**
+ * Re-voices or updates ONLY the active chord at (targetIdx, writeCursorSubdiv) in real time (IRT) —
+ * supporting BOTH native full-bar chords AND sub-bar multi-chord noteEvents!
+ * Also re-audits the immediately following written bar (targetIdx + 1) when voice-leading changes
+ * so editing Bar N never silently creates parallel 5ths/8ves into Bar N+1.
+ */
 function rebuildSingleBar(
   state: InessaSnapshot,
   targetIdx: number,
@@ -319,22 +324,68 @@ function rebuildSingleBar(
   const existing = state.chords.bars[targetIdx];
   if (!existing) return state.chords.bars;
   const hasNoteEvents = Boolean(existing.noteEvents && existing.noteEvents.length > 0);
-  if (existing.voicingMidi.length === 0 || hasNoteEvents) {
+  if (existing.voicingMidi.length === 0 && !hasNoteEvents) {
     return state.chords.bars;
   }
 
   const durEff = state.modMatrix.duration.effective;
   const spreadEff = state.modMatrix.spread.effective;
-  const cadEff = state.modMatrix.cadence.effective;
   const disEff = state.modMatrix.dissonance.effective;
+  const durBase = state.modMatrix.duration.base;
+  const spreadBase = state.modMatrix.spread.base;
+  const cadBase = state.modMatrix.cadence.base;
+  const disBase = state.modMatrix.dissonance.base;
+  const targetSub = Math.max(0, Math.min(15, state.interaction.writeCursorSubdiv));
 
-  // Fast path: DURATION, CADENCE, or DYNAMIC change on an existing bar only stamps that parameter (voicing untouched!)
+  // Locate the active sub-bar chord cluster startSubdiv if this bar holds timed noteEvents
+  let activeSubStart = 0;
+  if (hasNoteEvents && existing.noteEvents) {
+    let bestStart = -1;
+    for (let i = 0; i < existing.noteEvents.length; i++) {
+      const s = existing.noteEvents[i].startSubdiv;
+      if (s <= targetSub && s > bestStart) bestStart = s;
+    }
+    if (bestStart < 0) {
+      bestStart = existing.noteEvents[0].startSubdiv;
+    }
+    activeSubStart = bestStart;
+  }
+
+  // Fast path: DURATION, CADENCE, or DYNAMIC change on an existing bar/sub-bar chord
   if (changedDest === 'duration' || changedDest === 'cadence' || changedDest === 'dynamic') {
     const nextBars = [...state.chords.bars];
+    if (hasNoteEvents && existing.noteEvents && (changedDest === 'duration' || changedDest === 'dynamic')) {
+      const nextDur16 = durationRatioToSixteenths(durEff);
+      const nextDynCode = encodeDynamicLevel(state.voiceLeading.dynamic);
+      // Find earliest chord strictly after activeSubStart so we never smear into the next chord
+      let nextOnset = 16;
+      for (let i = 0; i < existing.noteEvents.length; i++) {
+        const s = existing.noteEvents[i].startSubdiv;
+        if (s > activeSubStart && s < nextOnset) nextOnset = s;
+      }
+      const clippedDur = Math.max(0.5, Math.min(nextDur16, nextOnset - activeSubStart - (nextOnset < 16 ? 0.08 : 0)));
+      const updatedEvs: MidiNoteEvent[] = existing.noteEvents.map((ev) => {
+        if (ev.startSubdiv !== activeSubStart) return ev;
+        return Object.freeze({
+          ...ev,
+          durSixteenths: changedDest === 'duration' ? clippedDur : ev.durSixteenths,
+          velocity: changedDest === 'dynamic' ? scaleVelocityByDynamic(94, nextDynCode) : ev.velocity,
+        });
+      });
+      nextBars[targetIdx] = Object.freeze({
+        ...existing,
+        duration: changedDest === 'duration' ? durBase : (existing.duration ?? durBase),
+        cadence: existing.cadence ?? cadBase,
+        dynamic: changedDest === 'dynamic' ? state.voiceLeading.dynamic : (existing.dynamic ?? state.voiceLeading.dynamic),
+        noteEvents: Object.freeze(updatedEvs),
+      });
+      return Object.freeze(nextBars);
+    }
+
     nextBars[targetIdx] = Object.freeze({
       ...existing,
-      duration: changedDest === 'duration' ? durEff : (existing.duration ?? durEff),
-      cadence: changedDest === 'cadence' ? cadEff : (existing.cadence ?? cadEff),
+      duration: changedDest === 'duration' ? durBase : (existing.duration ?? durBase),
+      cadence: changedDest === 'cadence' ? cadBase : (existing.cadence ?? cadBase),
       dynamic: changedDest === 'dynamic' ? state.voiceLeading.dynamic : (existing.dynamic ?? state.voiceLeading.dynamic),
     });
     return Object.freeze(nextBars);
@@ -357,7 +408,9 @@ function rebuildSingleBar(
     else nextExtensions = ['7th', '9th', 'alt'];
   }
 
-  const rebuilt = buildBarSlot({
+  const persistedSpread = changedDest === 'spread' ? spreadBase : (existing.spread ?? spreadBase);
+  const persistedDis = changedDest === 'dissonance' ? disBase : (existing.dissonance ?? disBase);
+  const builtRaw = buildBarSlot({
     barIdx: targetIdx,
     prevBar: prevNonEmpty,
     tonicPc: state.key.tonicPc,
@@ -368,22 +421,78 @@ function rebuildSingleBar(
     inversion: existing.inversion,
     extensions: nextExtensions,
     regTarget: existing.regTarget,
-    disTarget: changedDest === 'dissonance' ? disEff : (existing.dissonance ?? existing.disTarget),
+    disTarget: changedDest === 'dissonance' ? disEff : existing.disTarget,
     spread: changedDest === 'spread' ? spreadEff : (existing.spread ?? spreadEff),
     motion: changedDest === 'motion' ? state.voiceLeading.motion : (existing.motion ?? state.voiceLeading.motion),
     motionDir: changedDest === 'motion' ? state.voiceLeading.motionDir : (existing.motionDir ?? state.voiceLeading.motionDir),
     wedgeExch: state.voiceLeading.wedgeExch,
     overrideUsed: existing.overrideUsed || nextExtensions.includes('alt'),
-    duration: existing.duration ?? durEff,
-    cadence: existing.cadence ?? cadEff,
-    dissonance: changedDest === 'dissonance' ? disEff : (existing.dissonance ?? disEff),
+    duration: existing.duration ?? durBase,
+    cadence: existing.cadence ?? cadBase,
+    dissonance: persistedDis,
     dynamic: existing.dynamic ?? state.voiceLeading.dynamic,
   });
+  const rebuilt: BarSlot =
+    builtRaw.spread !== persistedSpread
+      ? Object.freeze({ ...builtRaw, spread: persistedSpread })
+      : builtRaw;
 
   const nextBars = [...state.chords.bars];
-  nextBars[targetIdx] = existing.melodyEvents !== undefined
-    ? Object.freeze({ ...rebuilt, melodyEvents: existing.melodyEvents })
-    : rebuilt;
+  if (hasNoteEvents && existing.noteEvents) {
+    // Re-stamp ONLY the active sub-bar chord cluster with the newly sculpted voicing!
+    const clusterEv = existing.noteEvents.find((e) => e.startSubdiv === activeSubStart);
+    const clusterDur16 = clusterEv ? clusterEv.durSixteenths : durationRatioToSixteenths(existing.duration ?? durEff);
+    nextBars[targetIdx] = stampChordSlotAtSubdiv(
+      existing,
+      rebuilt,
+      activeSubStart,
+      clusterDur16,
+      existing.duration ?? durBase,
+      existing.dynamic ?? state.voiceLeading.dynamic
+    );
+  } else {
+    nextBars[targetIdx] = existing.melodyEvents !== undefined
+      ? Object.freeze({ ...rebuilt, melodyEvents: existing.melodyEvents })
+      : rebuilt;
+  }
+
+  // Downstream Western Harmony Guard: if Bar N+1 is already written (native) and our edit would introduce
+  // parallel 5ths/8ves into Bar N+1 while in AUTO/Strict harmony, cleanly re-voice Bar N+1 against the new Bar N!
+  const nextIdx = targetIdx + 1;
+  const follow = nextBars[nextIdx];
+  if (
+    follow &&
+    follow.voicingMidi.length > 0 &&
+    !(follow.noteEvents && follow.noteEvents.length > 0) &&
+    state.voiceLeading.autoFree === 'AUTO'
+  ) {
+    const recheckedFollow = buildBarSlot({
+      barIdx: nextIdx,
+      prevBar: nextBars[targetIdx],
+      tonicPc: state.key.tonicPc,
+      mode: state.key.mode,
+      minorVariant: state.key.minorVariant,
+      degreeIdx: follow.degreeIdx,
+      registerRow: follow.registerRow,
+      inversion: follow.inversion,
+      extensions: follow.extensions,
+      regTarget: follow.regTarget,
+      disTarget: follow.disTarget,
+      spread: follow.spread ?? spreadBase,
+      motion: follow.motion ?? state.voiceLeading.motion,
+      motionDir: follow.motionDir ?? state.voiceLeading.motionDir,
+      wedgeExch: state.voiceLeading.wedgeExch,
+      overrideUsed: follow.overrideUsed,
+      duration: follow.duration ?? durBase,
+      cadence: follow.cadence ?? cadBase,
+      dissonance: follow.dissonance ?? follow.disTarget,
+      dynamic: follow.dynamic ?? state.voiceLeading.dynamic,
+    });
+    nextBars[nextIdx] = follow.melodyEvents !== undefined
+      ? Object.freeze({ ...recheckedFollow, melodyEvents: follow.melodyEvents })
+      : recheckedFollow;
+  }
+
   return Object.freeze(nextBars);
 }
 
@@ -538,7 +647,7 @@ export function createInitialSnapshot(): InessaSnapshot {
       armedDestination: null,
       writeCursorBar: 0,
       writeCursorSubdiv: 0,
-      stepGrid: 1,
+      stepGrid: 0,
       stepArmed: false,
       captureBuffer: Object.freeze([]),
       lastTriggerBar: 0,
@@ -667,7 +776,6 @@ export function reduceSnapshot(state: InessaSnapshot, cmd: InessaCommand): Iness
     case 'STEP_CURSOR': {
       const totalBars = Math.max(1, state.chords.bars.length);
       const totalSubs = totalBars * 16;
-      const stepDelta = (cmd.fullBar ? 16 : state.interaction.stepGrid) * cmd.delta;
       // Anchor on live playhead when playing, else exact caret (bar, subdiv)
       const curBar = state.transport.playing
         ? state.transport.step
@@ -675,6 +783,34 @@ export function reduceSnapshot(state: InessaSnapshot, cmd: InessaCommand): Iness
       const curSub = state.transport.playing
         ? Math.max(0, Math.min(15, (state.transport.beat - 1) * 4 + Math.floor(state.transport.subTick / 25)))
         : state.interaction.writeCursorSubdiv;
+
+      let stepUnit: number;
+      if (cmd.fullBar) {
+        stepUnit = 16;
+      } else if (state.interaction.stepGrid === 0) {
+        // DUR smart-step: advance by the exact duration of the chord at the current playhead!
+        const curSlot = state.chords.bars[curBar];
+        const clusterEv =
+          curSlot?.noteEvents && curSlot.noteEvents.length > 0
+            ? curSlot.noteEvents.find((e) => e.startSubdiv === curSub)
+            : undefined;
+        if (clusterEv) {
+          stepUnit = Math.max(1, Math.min(16, Math.round(clusterEv.durSixteenths)));
+        } else if (curSlot && curSlot.voicingMidi.length > 0) {
+          const barDur16 = durationRatioToSixteenths(
+            curSlot.duration ?? state.modMatrix.duration.effective
+          );
+          // Exact DUR jump: 1/16->1, 1/8->2, 1/4->4, 1/2->8, 3/4->12 (Beat 4!), 1/1->16 (next bar).
+          stepUnit = cmd.delta < 0 && curSub === 0 ? 16 : Math.max(1, barDur16);
+        } else {
+          const fallback16 = durationRatioToSixteenths(state.modMatrix.duration.effective);
+          stepUnit = cmd.delta < 0 && curSub === 0 ? 16 : Math.max(1, fallback16);
+        }
+      } else {
+        stepUnit = state.interaction.stepGrid;
+      }
+
+      const stepDelta = stepUnit * cmd.delta;
       const curAbs = curBar * 16 + curSub;
       const nextAbs = ((curAbs + stepDelta) % totalSubs + totalSubs) % totalSubs;
       const nextBar = Math.floor(nextAbs / 16);
@@ -1086,6 +1222,7 @@ export function reduceSnapshot(state: InessaSnapshot, cmd: InessaCommand): Iness
       const isPerBar =
         !state.transport.playing ||
         state.interaction.composeAssistActive ||
+        state.interaction.stepArmed ||
         Boolean(targetBar && targetBar.voicingMidi.length === 0);
       const bars = isPerBar
         ? rebuildSingleBar(draft, targetIdx, 'motion')
@@ -1103,10 +1240,16 @@ export function reduceSnapshot(state: InessaSnapshot, cmd: InessaCommand): Iness
             },
             false
           );
-      const cur = bars[Math.min(draft.transport.step, bars.length - 1)];
+      const curIdx = isPerBar ? targetIdx : Math.min(draft.transport.step, bars.length - 1);
+      const cur = bars[curIdx];
       return Object.freeze({
         ...draft,
-        chords: Object.freeze({ ...draft.chords, voicingMidi: cur.voicingMidi, bars }),
+        chords: Object.freeze({
+          ...draft.chords,
+          activeRoman: cur.roman,
+          voicingMidi: cur.voicingMidi,
+          bars,
+        }),
       });
     }
 
@@ -2001,10 +2144,10 @@ export function reduceSnapshot(state: InessaSnapshot, cmd: InessaCommand): Iness
 
       const newSlot: BarSlot = Object.freeze({
         ...builtSlot,
-        duration: durEff,
-        spread: state.modMatrix.spread.effective,
-        cadence: state.modMatrix.cadence.effective,
-        dissonance: disTarget,
+        duration: state.modMatrix.duration.base,
+        spread: state.modMatrix.spread.base,
+        cadence: state.modMatrix.cadence.base,
+        dissonance: state.modMatrix.dissonance.base,
         motion: state.voiceLeading.motion,
         motionDir: state.voiceLeading.motionDir,
         dynamic: state.voiceLeading.dynamic,
@@ -2026,24 +2169,47 @@ export function reduceSnapshot(state: InessaSnapshot, cmd: InessaCommand): Iness
           state.voiceLeading.dynamic
         );
 
-        const advanceCursor =
-          state.voiceLeading.latchPrev !== 'LATCH' &&
-          !state.transport.playing &&
-          cmd.inversion === undefined &&
-          !cmd.toggleExtension;
-
-        let nextCursorBar = targetBarIdx;
-        let nextCursorSubdiv = targetSubdiv;
-        if (advanceCursor) {
-          const stepAdvance =
-            targetSubdiv === 0 && durSixteenths >= 12
-              ? 16
-              : Math.max(state.interaction.stepGrid, durSixteenths);
-          const totalSubs = totalBars * 16;
-          const nextAbs = (targetBarIdx * 16 + targetSubdiv + stepAdvance) % totalSubs;
-          nextCursorBar = Math.floor(nextAbs / 16);
-          nextCursorSubdiv = nextAbs & 15;
+        // Downstream Western Harmony Guard: if Bar N+1 is already written (native) in AUTO mode,
+        // cleanly re-voice Bar N+1 against the newly stamped Bar N so 0 parallels holds across edits!
+        const followIdx = targetBarIdx + 1;
+        const followBar = nextBars[followIdx];
+        if (
+          followBar &&
+          followBar.voicingMidi.length > 0 &&
+          !(followBar.noteEvents && followBar.noteEvents.length > 0) &&
+          state.voiceLeading.autoFree === 'AUTO'
+        ) {
+          const recheckedFollow = buildBarSlot({
+            barIdx: followIdx,
+            prevBar: nextBars[targetBarIdx],
+            tonicPc: state.key.tonicPc,
+            mode: state.key.mode,
+            minorVariant: state.key.minorVariant,
+            degreeIdx: followBar.degreeIdx,
+            registerRow: followBar.registerRow,
+            inversion: followBar.inversion,
+            extensions: followBar.extensions,
+            regTarget: followBar.regTarget,
+            disTarget: followBar.dissonance ?? followBar.disTarget,
+            spread: followBar.spread ?? state.modMatrix.spread.effective,
+            motion: followBar.motion ?? state.voiceLeading.motion,
+            motionDir: followBar.motionDir ?? state.voiceLeading.motionDir,
+            wedgeExch: state.voiceLeading.wedgeExch,
+            overrideUsed: followBar.overrideUsed,
+            duration: followBar.duration ?? durEff,
+            cadence: followBar.cadence ?? state.modMatrix.cadence.effective,
+            dissonance: followBar.dissonance ?? followBar.disTarget,
+            dynamic: followBar.dynamic ?? state.voiceLeading.dynamic,
+          });
+          nextBars[followIdx] = followBar.melodyEvents !== undefined
+            ? Object.freeze({ ...recheckedFollow, melodyEvents: followBar.melodyEvents })
+            : recheckedFollow;
         }
+
+        // Playhead = Live Edit Anchor: stay right on the dropped chord so MOTION, SPREAD,
+        // DISSONANCE, DURATION, and pp-ff sculpt this chord in real time until the user steps forward (▶)!
+        const nextCursorBar = targetBarIdx;
+        const nextCursorSubdiv = targetSubdiv;
         const { beat, subTick } = subdivToBeatSubTick(nextCursorSubdiv);
 
         return Object.freeze({
