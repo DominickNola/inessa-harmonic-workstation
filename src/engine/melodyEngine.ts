@@ -703,12 +703,24 @@ export function evaluateMelodySubdivZeroAlloc(
 
   let chosenMidi: number;
   if (sub === 0 && isFinalCadenceBar && isTonicHarmony && tonicPc >= 0) {
-    // Perfect Authentic Cadence (PAC): resolve squarely onto singing Tonic ^1!
-    const pacNote = pickSpecificPcNear(tonicPc, targetMidi, minMidi, maxMidi);
-    chosenMidi =
-      prevVoicing && prevCount > 0 && hasMelodyBassParallel(prevBass, prevMelApprox, bass, pacNote)
-        ? pickChordToneAvoidingBassParallel(curVoicing, curCount, targetMidi, minMidi, maxMidi, prevBass, prevMelApprox, bass)
-        : pacNote;
+    // Perfect Authentic Cadence (PAC): resolve squarely onto singing Tonic ^1 (span >= 12st so ^1 always exists!)
+    const pacMax = Math.max(maxMidi, minMidi + 12);
+    const pacNote = pickSpecificPcNear(tonicPc, targetMidi, minMidi, pacMax);
+    const sameDirParallel =
+      prevVoicing &&
+      prevCount > 0 &&
+      (bass - prevBass) * (pacNote - prevMelApprox) > 0 &&
+      hasMelodyBassParallel(prevBass, prevMelApprox, bass, pacNote);
+    if (sameDirParallel) {
+      const altOct = bass > prevBass ? pacNote - 12 : pacNote + 12;
+      const altMin = Math.max(55, bass + 12);
+      chosenMidi =
+        altOct >= altMin && altOct <= pacMax && !hasMelodyBassParallel(prevBass, prevMelApprox, bass, altOct)
+          ? altOct
+          : pickChordToneAvoidingBassParallel(curVoicing, curCount, targetMidi, minMidi, pacMax, prevBass, prevMelApprox, bass);
+    } else {
+      chosenMidi = pacNote;
+    }
   } else if (sub === 0 && isHalfCadenceBar && isDomHarmony && tonicPc >= 0) {
     // Half Cadence (HC): land open on ^2 or ^5 for classical questioning repose!
     const candSup = voicingHasPc(curVoicing, curCount, supPc)

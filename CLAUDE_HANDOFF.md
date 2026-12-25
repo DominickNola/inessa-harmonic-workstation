@@ -250,4 +250,19 @@ Severity: **V** = violation, **W** = warning, **I** = info. Intervals are in sem
     2. `getRomanLabel` (`src/engine/harmonyLut.ts`): spell half-diminished 7ths with `ø` (`iiø7`, `viiø7`), major 7th/9th/11th/13th chords with `maj` (`Imaj7`, `IVmaj7`, `Imaj9`), and drop redundant `7` before `9`/`11`/`13` in root position (`V9`, `Imaj9`, `i9`).
     3. Updated `tests/harmonySuite.ts` (`V79 → V9`) and added assertions for `Imaj7`, `IVmaj7`, `Imaj9`, `i9`, `iiø7`, `viiø7`, and diminished-9th suppression.
   - **Files touched:** `src/engine/harmonyLut.ts`, `src/engine/voiceLeading.ts`, `tests/harmonySuite.ts`, `CLAUDE_HANDOFF.md`. Zero edits to checker code or fixtures.
-  - **Checks:** Deferred per user instruction (run `npm run build && npm run test:harmony && npm run check:theory` at next checkpoint).
+  - **Checks:** Deferred per user instruction (verified together with T4 below: `R14v` `50 → 0`, `R14s` `298 → 2`).
+- **T4 — Resolutions & doubling (DONE):**
+  - **Changes made:**
+    1. `solveVoicingNumericO1` (`src/engine/voiceLeading.ts`): snap leading-tone bass (`^7 → ^1` by `+1` up to MIDI 60) on `vii° → I/i` exits; extend leading-tone (`R6`) and aug-2nd (`R9`, cost `150`) guards to all dominant/`vii°` exits; track `prevChordSeventhPc` for *all* preceding 7th chords (dominant and non-dominant, including same-degree `Imaj9 → I`) and enforce step-down resolution (`-1`/`-2`) whenever a step-down target exists; ban doubled chordal 7ths (`+140`) and missing 3rds (`+120`).
+    2. `selectNextDegreeNumericO1` (`src/engine/voiceLeading.ts`): keep AUTO tonic chords (`I`/`i`) as clean triads of rest rather than adding arbitrary `maj7`/`9` extensions that cannot resolve down on tonic repetitions.
+    3. `melodyEngine.ts`: ensure PAC tonic `^1` search spans at least 12 semitones `[minMidi, max(maxMidi, minMidi + 12)]` and tries contrary-motion octave before falling back.
+    4. Added Suite #20 (`t4-resolutions-and-doubling`, 360 7th chords & 48 `vii°→I` bass resolutions across 24 keys).
+  - **Before (post-T2) → After (post-T3+T4, `npm run check:theory`, 80 pieces, 1,199 transitions):**
+    - `R14v`: `50 → 0` • `R14s`: `298 → 2` (0 in AUTO; 2 in presets)
+    - `R6` (unresolved leading tone): `15 → 1` (target ≤ 5)
+    - `R9` (melodic aug-2nd): `0 → 0` (target 0)
+    - `R11:V` (doubled 7th / missing 3rd): `11 → 3` (**0** in AUTO/partial/crossbar/INESSA; 3 in presets `BEETHOVEN`/`TRISTAN`/`VOILES`)
+    - `R7` (unresolved chordal 7th): `385 → 131` (−254; includes ~66 delayed `V7/V9 → vii°7/viiø7` dominant prolongations + 24 in presets; ~41 non-delayed in AUTO)
+    - Total non-gap `V`: `642 → 405` (`−237`).
+  - **Files touched:** `src/engine/voiceLeading.ts`, `src/engine/melodyEngine.ts`, `tests/harmonySuite.ts`, `CLAUDE_HANDOFF.md` (+ regenerated `checker/corpus/*.mid` and `checker/reports/theory_report.{md,json}`). Zero edits to checker code or fixtures.
+  - **Checks:** `npm run build` OK • `npm run test:harmony` **20/20 PASS** • `npm run check:theory:fixtures` **12/12 PASS** • `npm run check:theory` OK.

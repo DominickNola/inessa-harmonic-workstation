@@ -1945,6 +1945,66 @@ const CASES: SuiteCase[] = [
       return `100% honest chord pitch-class sets across ${barsChecked} AUTO bars (0 stray pitches, 0 split-3rds, 0 dropped 7ths)`;
     },
   },
+  {
+    id: 't4-resolutions-and-doubling',
+    title: 'T4: Resolutions & Doubling (0 Doubled Chordal 7ths, vii° Bass ^7↑^1, All 24 Keys)',
+    tags: ['voice-leading', 'all', '16-bar'],
+    run: () => {
+      const modes: Array<'major' | 'minor'> = ['major', 'minor'];
+      let seventhChords = 0;
+      let viiBassResolutions = 0;
+
+      for (let tonicPc = 0; tonicPc < 12; tonicPc++) {
+        for (const mode of modes) {
+          let snap = runSeq([
+            { type: 'TOGGLE_STEP_ARM', armed: true },
+            { type: 'SET_KEY', tonicPc, mode },
+            { type: 'SET_AUTO_FREE', mode: 'AUTO' },
+          ]);
+          const isMajor = mode === 'major';
+          const isNat = snap.chords.minorVariant === 'natural';
+          const ltPc = (tonicPc + 11) % 12;
+
+          for (let take = 0; take < 3; take++) {
+            snap = runSeq([{ type: take === 0 ? 'COMPOSE_FRESH' : 'COMPOSE_AUTO' }], snap);
+            for (let b = 0; b < snap.chords.bars.length; b++) {
+              const cur = snap.chords.bars[b];
+              const is7th = cur.extensions.includes('7th') || cur.degreeIdx === 4 || (cur.degreeIdx === 6 && (isMajor || !isNat));
+              if (is7th) {
+                const scratch = fillChordPitchClassesO1(tonicPc, isMajor, isNat, cur.degreeIdx, 1);
+                const sevPc = scratch.pcs[3];
+                let sevCount = 0;
+                for (let k = 0; k < Math.min(4, cur.voicingMidi.length); k++) {
+                  if (((cur.voicingMidi[k] % 12) + 12) % 12 === sevPc) sevCount++;
+                }
+                assert(
+                  sevCount <= 1,
+                  `Key ${tonicPc}/${mode} take ${take + 1} bar ${b + 1} (${cur.roman}): doubled 7th pc=${sevPc} in [${cur.voicingMidi.join(',')}]`
+                );
+                seventhChords++;
+              }
+              if (b > 0) {
+                const prev = snap.chords.bars[b - 1];
+                if (
+                  prev.degreeIdx === 6 &&
+                  (cur.degreeIdx === 0 || cur.degreeIdx === 7) &&
+                  ((prev.voicingMidi[0] % 12) + 12) % 12 === ltPc
+                ) {
+                  assert(
+                    cur.voicingMidi[0] === prev.voicingMidi[0] + 1,
+                    `Key ${tonicPc}/${mode} bar ${b + 1}: vii° bass ^7 (${prev.voicingMidi[0]}) did not resolve +1 to ^1 (${cur.voicingMidi[0]})`
+                  );
+                  viiBassResolutions++;
+                }
+              }
+            }
+          }
+        }
+      }
+
+      return `0 doubled 7ths across ${seventhChords} 7th chords; ${viiBassResolutions} vii°→I bass ^7↑^1 resolutions verified`;
+    },
+  },
 ];
 
 // ============================================================================

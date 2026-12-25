@@ -211,10 +211,11 @@ export function selectNextDegreeNumericO1(
     }
   }
 
+  const isTonicDeg = bestDeg === 0 || bestDeg === 7;
   let extMask = 0;
-  if (bestDeg === 4 || bestDeg === 6 || disTarget > 0.45) extMask |= EXT_7TH;
-  if (bestDeg !== 6 && disTarget > 0.62) extMask |= EXT_9TH;
-  if (bestDeg !== 6 && disTarget > 0.78) extMask |= EXT_11TH;
+  if (bestDeg === 4 || bestDeg === 6 || (!isTonicDeg && disTarget > 0.45)) extMask |= EXT_7TH;
+  if (!isTonicDeg && bestDeg !== 6 && disTarget > 0.62) extMask |= EXT_9TH;
+  if (!isTonicDeg && bestDeg !== 6 && disTarget > 0.78) extMask |= EXT_11TH;
   if (disTarget > 0.90 && (override || isFree)) extMask |= EXT_ALT;
 
   out.degreeIdx = bestDeg;
@@ -288,7 +289,18 @@ export function solveVoicingNumericO1(
       bassTarget = prevBass - motionDir * 3;
     }
   }
-  const bass = nearestPitchForPc(bassPc, bassTarget, 36, 58);
+  const normTonicPc = ((tonicPc % 12) + 12) % 12;
+  const leadingTonePc = (normTonicPc + 11) % 12;
+  const prevBassPc = hasPrev ? ((prevBass % 12) + 12) % 12 : -1;
+  // T4: Leading-tone bass (^7 on vii° -> I/i) must resolve UP by +1 semitone, never drop an octave!
+  const resolvesLtBass =
+    hasPrev &&
+    (prevDegree === 4 || prevDegree === 6) &&
+    (isMajor || !isNaturalMinor) &&
+    prevBassPc === leadingTonePc &&
+    bassPc === normTonicPc &&
+    prevBass + 1 <= 60;
+  const bass = resolvesLtBass ? prevBass + 1 : nearestPitchForPc(bassPc, bassTarget, 36, 58);
   const bassDelta = bass - prevBass;
   const absBassDelta = bassDelta < 0 ? -bassDelta : bassDelta;
 
@@ -348,8 +360,6 @@ export function solveVoicingNumericO1(
   const prevTenor = hasPrev ? prevVoicing[1] : Math.round(bass + (sopTarget - bass) * 0.42);
   const prevAlto = hasPrev ? prevVoicing[2] : Math.round(bass + (sopTarget - bass) * 0.72);
   const solvedBassPc = bass % 12;
-  const normTonicPc = ((tonicPc % 12) + 12) % 12;
-  const leadingTonePc = (normTonicPc + 11) % 12;
   const b6Pc = (normTonicPc + 8) % 12;
   const isHarmonicMinor = !isMajor && !isNaturalMinor;
   const isDominantClass = degreeIdx === 4 || degreeIdx === 6;
@@ -357,13 +367,41 @@ export function solveVoicingNumericO1(
   const prevWasDom = hasPrev && (prevDegree === 4 || prevDegree === 6) && (isMajor || !isNaturalMinor);
   const resolvesDomToTonic = prevWasDom && (degreeIdx === 0 || degreeIdx === 7);
   const resolvesDomToDecep = prevWasDom && degreeIdx === 5;
-  const prevDomSeventhPc =
-    prevDegree === 4
-      ? (normTonicPc + 5) % 12
-      : (normTonicPc + (isMajor ? 9 : 8)) % 12;
+  const resolvesLtAnyExit = prevWasDom && degreeIdx !== prevDegree && (pcMask & (1 << leadingTonePc)) === 0;
+
+  // T4: Track the chordal 7th pitch class of ANY preceding 7th chord (dominant OR non-dominant!)
   const prevSopPc = hasPrev ? ((prevSop % 12) + 12) % 12 : -1;
   const prevAltoPc = hasPrev ? ((prevAlto % 12) + 12) % 12 : -1;
   const prevTenorPc = hasPrev ? ((prevTenor % 12) + 12) % 12 : -1;
+  let prevChordSeventhPc = -1;
+  if (hasPrev && prevDegree >= 0) {
+    const pTpl = DEGREE_TEMPLATES[prevDegree & 7];
+    const pRootOff = isMajor
+      ? pTpl.rootOffsetMajor
+      : prevDegree === 6 && isNaturalMinor
+        ? 10
+        : pTpl.rootOffsetMinor;
+    const pSevInt = isMajor
+      ? pTpl.seventhMajor
+      : isNaturalMinor
+        ? pTpl.seventhMinorNat
+        : pTpl.seventhMinorHarm;
+    const candPrevSevPc = (normTonicPc + pRootOff + pSevInt) % 12;
+    if (
+      prevBassPc === candPrevSevPc ||
+      prevTenorPc === candPrevSevPc ||
+      prevAltoPc === candPrevSevPc ||
+      prevSopPc === candPrevSevPc
+    ) {
+      prevChordSeventhPc = candPrevSevPc;
+    }
+  }
+  const prevSeventhHasStepDown =
+    prevChordSeventhPc >= 0 &&
+    (pcMask & ((1 << ((prevChordSeventhPc + 11) % 12)) | (1 << ((prevChordSeventhPc + 10) % 12)))) !== 0;
+  const prevSeventhHoldAllowed =
+    prevChordSeventhPc >= 0 && !prevSeventhHasStepDown && (pcMask & (1 << prevChordSeventhPc)) !== 0;
+
   const coreCheckCount = pcCount < 4 ? pcCount : 4;
   const searchPcs = pcCount < 4 ? pcCount : 4;
 
@@ -386,20 +424,26 @@ export function solveVoicingNumericO1(
     if ((effMotion === 2 || effMotion === 3) && sopDelta * motionDir < 0) sCost += 10;
     if (si === 1 || si === 3) sCost -= 1.0;
 
-    // Soprano tendency-tone & melodic augmented-2nd discipline (Burstein & Straus)
+    // Soprano tendency-tone, all-7th resolution (R7), & melodic augmented-2nd discipline (R9)
     if (hasPrev && enforceStrictParallels) {
       if (
         isHarmonicMinor &&
         Math.abs(sopDelta) === 3 &&
         ((prevSopPc === leadingTonePc && sPc === b6Pc) || (prevSopPc === b6Pc && sPc === leadingTonePc))
       ) {
-        sCost += 85;
+        sCost += 150;
       }
-      if (resolvesDomToTonic || resolvesDomToDecep) {
-        if (prevSopPc === leadingTonePc && candSop !== prevSop + 1) sCost += 62;
-        if (prevSopPc === prevDomSeventhPc && candSop !== prevSop - 1 && candSop !== prevSop - 2) {
-          sCost += 54;
-        }
+      if ((resolvesDomToTonic || resolvesDomToDecep || resolvesLtAnyExit) && prevSopPc === leadingTonePc && candSop !== prevSop + 1) {
+        sCost += 72;
+      }
+      if (
+        prevChordSeventhPc >= 0 &&
+        prevSopPc === prevChordSeventhPc &&
+        candSop !== prevSop - 1 &&
+        candSop !== prevSop - 2 &&
+        !(candSop === prevSop && prevSeventhHoldAllowed)
+      ) {
+        sCost += 68;
       }
     }
 
@@ -422,20 +466,23 @@ export function solveVoicingNumericO1(
           Math.abs(altoDelta) === 3 &&
           ((prevAltoPc === leadingTonePc && aPc === b6Pc) || (prevAltoPc === b6Pc && aPc === leadingTonePc))
         ) {
-          aTendCost += 85;
+          aTendCost += 150;
         }
         if (resolvesDomToDecep) {
           if (prevAltoPc === leadingTonePc && candAlto !== prevAlto + 1) aTendCost += 54;
-          if (prevAltoPc === prevDomSeventhPc && candAlto !== prevAlto - 1 && candAlto !== prevAlto - 2) {
-            aTendCost += 38;
-          }
-        } else if (resolvesDomToTonic) {
+        } else if (resolvesDomToTonic || resolvesLtAnyExit) {
           if (prevAltoPc === leadingTonePc && candAlto !== prevAlto + 1 && candAlto !== prevAlto - 4) {
-            aTendCost += 42;
+            aTendCost += 46;
           }
-          if (prevAltoPc === prevDomSeventhPc && candAlto !== prevAlto - 1 && candAlto !== prevAlto - 2) {
-            aTendCost += 38;
-          }
+        }
+        if (
+          prevChordSeventhPc >= 0 &&
+          prevAltoPc === prevChordSeventhPc &&
+          candAlto !== prevAlto - 1 &&
+          candAlto !== prevAlto - 2 &&
+          !(candAlto === prevAlto && prevSeventhHoldAllowed)
+        ) {
+          aTendCost += 56;
         }
       }
 
@@ -468,20 +515,23 @@ export function solveVoicingNumericO1(
             Math.abs(tenorDelta) === 3 &&
             ((prevTenorPc === leadingTonePc && tPc === b6Pc) || (prevTenorPc === b6Pc && tPc === leadingTonePc))
           ) {
-            cost += 85;
+            cost += 150;
           }
           if (resolvesDomToDecep) {
             if (prevTenorPc === leadingTonePc && candTenor !== prevTenor + 1) cost += 54;
-            if (prevTenorPc === prevDomSeventhPc && candTenor !== prevTenor - 1 && candTenor !== prevTenor - 2) {
-              cost += 38;
-            }
-          } else if (resolvesDomToTonic) {
+          } else if (resolvesDomToTonic || resolvesLtAnyExit) {
             if (prevTenorPc === leadingTonePc && candTenor !== prevTenor + 1 && candTenor !== prevTenor - 4) {
-              cost += 42;
+              cost += 46;
             }
-            if (prevTenorPc === prevDomSeventhPc && candTenor !== prevTenor - 1 && candTenor !== prevTenor - 2) {
-              cost += 38;
-            }
+          }
+          if (
+            prevChordSeventhPc >= 0 &&
+            prevTenorPc === prevChordSeventhPc &&
+            candTenor !== prevTenor - 1 &&
+            candTenor !== prevTenor - 2 &&
+            !(candTenor === prevTenor && prevSeventhHoldAllowed)
+          ) {
+            cost += 56;
           }
         }
 
@@ -489,9 +539,20 @@ export function solveVoicingNumericO1(
         const mask = (1 << solvedBassPc) | (1 << tPc) | (1 << aPc) | (1 << sPc);
         for (let c = 0; c < coreCheckCount; c++) {
           if ((mask & (1 << PCS_SCRATCH[c])) === 0) {
-            // Missing 5th is tolerable in complete 7th chords; missing root/3rd/7th is heavily penalized
-            cost += c === 2 && coreCheckCount >= 4 ? 12 : 48;
+            // Missing 5th is tolerable in complete 7th chords; missing 3rd is strictly penalized (R11:V)
+            cost += c === 2 && coreCheckCount >= 4 ? 12 : c === 1 ? 120 : 54;
           }
+        }
+
+        // T4: Never double a chordal 7th (R11:V)!
+        if (coreCheckCount >= 4) {
+          const curSeventhPc = PCS_SCRATCH[3];
+          let sevCount = 0;
+          if (solvedBassPc === curSeventhPc) sevCount++;
+          if (tPc === curSeventhPc) sevCount++;
+          if (aPc === curSeventhPc) sevCount++;
+          if (sPc === curSeventhPc) sevCount++;
+          if (sevCount > 1) cost += 140 * (sevCount - 1);
         }
 
         // Deceptive cadence (V7 -> VI/vi): reward textbook doubled 3rd (^1 = normTonicPc)
