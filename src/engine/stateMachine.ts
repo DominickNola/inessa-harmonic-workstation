@@ -697,6 +697,7 @@ function isUndoableCommand(cmd: InessaCommand, prevSnap?: InessaSnapshot): boole
     case 'SET_KEY':
     case 'BATCH_EDIT_NOTES':
     case 'RESET_BAR_MELODY':
+    case 'LOAD_PROJECT_STATE':
       return true;
     default:
       return false;
@@ -3086,6 +3087,125 @@ export function reduceSnapshot(state: InessaSnapshot, cmd: InessaCommand): Iness
         interaction: Object.freeze({
           ...state.interaction,
           activeComboIdx: null,
+        }),
+      });
+    }
+
+    case 'LOAD_PROJECT_STATE': {
+      const p = cmd.project;
+      const bars = p.chords.bars;
+      const totalBars = Math.max(1, bars.length);
+      const safeStart = Math.max(0, Math.min(totalBars - 1, p.transport.loopStart));
+      const safeEnd = Math.max(safeStart + 1, Math.min(totalBars, p.transport.loopEnd));
+      const b0 = bars[safeStart] ?? bars[0];
+
+      return Object.freeze({
+        ...state,
+        version: nextVer,
+        key: Object.freeze({
+          tonicPc: p.key.tonicPc,
+          tonicName: NOTE_NAMES[p.key.tonicPc] ?? 'C',
+          mode: p.key.mode,
+          minorVariant: p.key.minorVariant,
+        }),
+        transport: Object.freeze({
+          ...state.transport,
+          recording: false,
+          bpm: p.transport.bpm,
+          ppmFine: p.transport.ppmFine,
+          phaseOffsetMs: p.transport.phaseOffsetMs,
+          nudgeBend: 0,
+          bar: safeStart + 1,
+          beat: 1,
+          subTick: 0,
+          step: safeStart,
+          loopStart: safeStart,
+          loopEnd: safeEnd,
+          loopEnabled: p.transport.loopEnabled,
+        }),
+        chords: Object.freeze({
+          ...state.chords,
+          active: p.chords.active,
+          doubleBass: p.chords.doubleBass,
+          glyphId: p.chords.glyphId,
+          stepIdx: safeStart % 16,
+          rateDiv: p.chords.rateDiv,
+          activeDegreeIdx: b0 ? b0.degreeIdx : 0,
+          activeRegister: b0 ? b0.registerRow : 'C3',
+          activeRoman: b0 ? b0.roman : '—',
+          voicingMidi: b0 ? b0.voicingMidi : Object.freeze([]),
+          regTarget: b0 ? b0.regTarget : 0.45,
+          disTarget: b0 ? b0.disTarget : 0.16,
+          bars,
+        }),
+        arp: Object.freeze({
+          ...state.arp,
+          active: p.arp.active,
+          composer: p.arp.composer,
+          glyphId: p.arp.glyphId,
+          stepIdx: 0,
+          rate: p.arp.rate,
+          gate: p.arp.gate,
+          swing: p.arp.swing,
+          lastNoteMidi: null,
+        }),
+        melody: Object.freeze({
+          ...state.melody,
+          active: p.melody.active,
+          composer: p.melody.composer,
+          motion: p.melody.motion,
+          arcBars: p.melody.arcBars,
+          lastNoteMidi: null,
+        }),
+        satbPatterns: Object.freeze({
+          bass: p.satbPatterns.bass,
+          tenor: p.satbPatterns.tenor,
+          alto: p.satbPatterns.alto,
+          soprano: p.satbPatterns.soprano,
+        }),
+        modMatrix: Object.freeze({
+          dissonance: makeModSlot(p.modMatrix.dissonance.base, p.modMatrix.dissonance.glyphId, p.modMatrix.dissonance.rateDiv, 0),
+          spread: makeModSlot(p.modMatrix.spread.base, p.modMatrix.spread.glyphId, p.modMatrix.spread.rateDiv, 0),
+          cadence: makeModSlot(p.modMatrix.cadence.base, p.modMatrix.cadence.glyphId, p.modMatrix.cadence.rateDiv, 0),
+          duration: makeModSlot(p.modMatrix.duration.base, p.modMatrix.duration.glyphId, p.modMatrix.duration.rateDiv, 0),
+        }),
+        voiceLeading: Object.freeze({
+          motion: p.voiceLeading.motion,
+          motionDir: p.voiceLeading.motionDir,
+          dynamic: p.voiceLeading.dynamic,
+          autoFree: p.voiceLeading.autoFree,
+          wedgeExch: p.voiceLeading.wedgeExch,
+          latchPrev: p.voiceLeading.latchPrev,
+          override: p.voiceLeading.override,
+        }),
+        corridorView: Object.freeze({
+          ...state.corridorView,
+          viewportMode: p.corridorView.viewportMode,
+          rollView: p.corridorView.rollView,
+          splitOrientation: p.corridorView.splitOrientation,
+          followPlayhead: p.corridorView.followPlayhead,
+          cameraPreset: p.corridorView.cameraPreset,
+        }),
+        interaction: Object.freeze({
+          ...state.interaction,
+          railMode: p.interaction.railMode,
+          perfRailMode: p.interaction.perfRailMode,
+          armedDestination: null,
+          writeCursorBar: safeStart,
+          writeCursorSubdiv: 0,
+          stepGrid: p.interaction.stepGrid,
+          stepArmed: p.interaction.stepArmed,
+          captureBuffer: Object.freeze([]),
+          lastTriggerBar: safeStart,
+          activeRepertoire: p.interaction.activeRepertoire,
+          activeComboIdx: p.interaction.activeComboIdx,
+          importedTitle: p.interaction.importedTitle,
+          composeAssistActive: p.interaction.composeAssistActive,
+        }),
+        audio: Object.freeze({
+          ...state.audio,
+          volume: p.audio.volume,
+          tone: p.audio.tone,
         }),
       });
     }

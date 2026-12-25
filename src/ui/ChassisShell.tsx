@@ -6,6 +6,7 @@ import { pianoSynth } from '../audio/pianoSynth';
 import { unifiedScheduler } from '../audio/scheduler';
 import { webMidiBus, type MidiOutputInfo } from '../audio/webMidiBus';
 import { BroadcastPublisher } from '../engine/broadcastSync';
+import { deserializeProject, downloadProjectPreset } from '../engine/projectSerializer';
 import { formatDurationLabel } from '../engine/satbRhythms';
 import { inessaStore } from '../engine/stateMachine';
 import type { InessaCommand, InessaSnapshot } from '../types/state';
@@ -65,6 +66,14 @@ export const ChassisShell: React.FC = () => {
   }, []);
 
   const dispatch = useCallback((cmd: InessaCommand) => {
+    if (
+      cmd.type === 'COMPOSE_FRESH' ||
+      cmd.type === 'COMPOSE_AUTO' ||
+      cmd.type === 'CLEAR_PHRASE' ||
+      cmd.type === 'LOAD_PROJECT_STATE'
+    ) {
+      unifiedScheduler.flushMidiOnLiveEdit();
+    }
     inessaStore.dispatch(cmd);
     if (
       cmd.type === 'TRIGGER_PAD' ||
@@ -265,6 +274,25 @@ export const ChassisShell: React.FC = () => {
     }
   }, []);
 
+  const handleLoadProjectFile = useCallback(async (file: File) => {
+    try {
+      const text = await file.text();
+      const res = deserializeProject(text);
+      if (!res.ok) {
+        console.warn('Inessa project load rejected:', res.error);
+        return;
+      }
+      unifiedScheduler.flushMidiOnLiveEdit();
+      const nextSnap = inessaStore.dispatch({ type: 'LOAD_PROJECT_STATE', project: res.project });
+      const b0 = nextSnap.chords.bars[nextSnap.transport.step] ?? nextSnap.chords.bars[0];
+      if (b0 && b0.voicingMidi.length > 0) {
+        unifiedScheduler.triggerImmediateChord(b0.voicingMidi, b0.duration ?? nextSnap.modMatrix.duration.effective);
+      }
+    } catch (err) {
+      console.warn('Inessa project load failed:', err);
+    }
+  }, []);
+
   const { modMatrix, interaction, corridorView } = snapshot;
 
   return (
@@ -281,7 +309,13 @@ export const ChassisShell: React.FC = () => {
         e.preventDefault();
         setIsDragOver(false);
         const file = e.dataTransfer.files?.[0];
-        if (file) void handleImportMidiFile(file);
+        if (!file) return;
+        const lower = file.name.toLowerCase();
+        if (lower.endsWith('.inessa') || lower.endsWith('.json')) {
+          void handleLoadProjectFile(file);
+        } else {
+          void handleImportMidiFile(file);
+        }
       }}
     >
       <div className="chassis-body">
@@ -355,6 +389,8 @@ export const ChassisShell: React.FC = () => {
                 onRefreshMidi={handleRefreshMidi}
                 onImportMidiFile={(f) => void handleImportMidiFile(f)}
                 onExportMidi={() => downloadMidiExport(inessaStore.getSnapshot())}
+                onSaveProject={() => downloadProjectPreset(inessaStore.getSnapshot())}
+                onLoadProjectFile={(f) => void handleLoadProjectFile(f)}
                 onToggleExtView={handleToggleExtView}
                 onLogoSecretTrigger={() => summonCameo(true)}
                 dispatch={dispatch}

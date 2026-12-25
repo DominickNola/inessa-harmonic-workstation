@@ -1,5 +1,10 @@
 import { buildStandardMidiFile } from '../src/audio/midiExport';
 import {
+  MIDI_MASK_ARP,
+  MIDI_MASK_MELODY,
+  WebMidiBus,
+} from '../src/audio/webMidiBus';
+import {
   DEGREE_TEMPLATES,
   computeICV,
   getChordTeachingBrief,
@@ -21,6 +26,11 @@ import {
   packKeyInfoCode,
   projectMelodyBarEvents,
 } from '../src/engine/melodyEngine';
+import {
+  deserializeProject,
+  INESSA_PROJECT_SCHEMA_VERSION,
+  serializeProjectToJson,
+} from '../src/engine/projectSerializer';
 import { REPERTOIRE_ORDER } from '../src/engine/repertoirePresets';
 import {
   createSatbScratchBlock,
@@ -1114,6 +1124,236 @@ const CASES: SuiteCase[] = [
       return `4B/8B/16B arcs OK, 1B pp–ff (${dynVels.join('→')}), HC ^2/^5 & PAC ^1 verified, A→A' motif & Copy-on-Edit intact`;
     },
   },
+
+  // --------------------------------------------------------------------------
+  // 14. DAW SESSION SERIALIZATION (JUCE getStateInformation / setStateInformation)
+  // --------------------------------------------------------------------------
+  {
+    id: 'daw-state-serialization',
+    tags: ['daw', 'serialization', 'producer', 'persistence'],
+    title: 'DAW State Serialization (.inessa): Lossless Round-Trip, Sub-Bar/Melody/Locks, Hardware Preservation & Corrupt-Input Guard',
+    run: () => {
+      let snap = runSeq([
+        { type: 'SET_KEY', tonicPc: 2, mode: 'minor', minorVariant: 'natural' },
+        { type: 'SET_BPM', bpm: 132 },
+        { type: 'SET_PPM_FINE', value: 0.25 },
+        { type: 'NUDGE_PHASE', deltaMs: -8 },
+        { type: 'COMPOSE_AUTO' },
+        { type: 'SET_LOOP_RANGE', loopStart: 2, loopEnd: 14, loopEnabled: true },
+        { type: 'CYCLE_COMBO' },
+        { type: 'TOGGLE_MELODY_ACTIVE' },
+        { type: 'SET_MELODY_COMPOSER', composer: 'CHOPIN' },
+        { type: 'SET_MELODY_MOTION', motion: 'WEAVE' },
+        { type: 'SET_MELODY_ARC', arcBars: 16 },
+        { type: 'SET_ARP_ACTIVE', active: true },
+        { type: 'SET_ARP_COMPOSER', composer: 'DEBUSSY' },
+        { type: 'SET_ARP_PARAMS', rate: '1/32', gate: 0.78, swing: 0.14 },
+        { type: 'ASSIGN_MOD_GLYPH', dest: 'dissonance', glyphId: 7 },
+        { type: 'ASSIGN_MOD_GLYPH', dest: 'spread', glyphId: 4 },
+        { type: 'SET_AUDIO_CONFIG', tone: 'felt', volume: 0.74 },
+      ]);
+
+      // Add custom sub-bar noteEvents on Bar 1 + Copy-on-Edit custom melodyEvents on Bar 2
+      const subBarEvs = [
+        { midi: 50, startSubdiv: 0, subFrac: 0, durSixteenths: 8, velocity: 92 },
+        { midi: 62, startSubdiv: 0, subFrac: 0, durSixteenths: 8, velocity: 92 },
+        { midi: 45, startSubdiv: 8, subFrac: 0, durSixteenths: 8, velocity: 98 },
+        { midi: 64, startSubdiv: 8, subFrac: 0, durSixteenths: 8, velocity: 98 },
+      ];
+      const customMelEvs = [
+        { midi: 74, startSubdiv: 0, subFrac: 0, durSixteenths: 4, velocity: 104 },
+        { midi: 77, startSubdiv: 4, subFrac: 0.25, durSixteenths: 6, velocity: 112 },
+      ];
+      snap = reduceSnapshot(snap, {
+        type: 'BATCH_EDIT_NOTES',
+        edits: [
+          { barIdx: 0, noteEvents: subBarEvs },
+          { barIdx: 1, melodyEvents: customMelEvs },
+        ],
+      });
+
+      const json = serializeProjectToJson(snap, 'Christmas Studio Session');
+      assert(json.length > 500, 'Serialized project JSON unexpectedly small');
+
+      const parsed = deserializeProject(json);
+      assert(parsed.ok, `Valid project failed deserialization: ${parsed.ok ? '' : parsed.error}`);
+      assert(
+        parsed.project.schemaVersion === INESSA_PROJECT_SCHEMA_VERSION,
+        `Schema version mismatch: ${parsed.project.schemaVersion}`
+      );
+
+      // Load into live InessaStore while verifying volatile hardware MIDI/audio priming survives untouched!
+      inessaStore.dispatch({ type: 'COMPOSE_FRESH' });
+      inessaStore.dispatch({
+        type: 'SET_MIDI_CONFIG',
+        enabled: true,
+        outputId: 'ableton-iac-1',
+        outputName: 'IAC Driver Bus 1',
+      });
+      inessaStore.dispatch({ type: 'SET_AUDIO_CONFIG', primed: true });
+      const loaded = inessaStore.dispatch({ type: 'LOAD_PROJECT_STATE', project: parsed.project });
+
+      assert(loaded.key.tonicPc === 2 && loaded.key.mode === 'minor' && loaded.key.minorVariant === 'natural', 'Key mismatch after load');
+      assert(loaded.transport.bpm === 132 && Math.abs(loaded.transport.ppmFine - 0.25) < 1e-6, 'Tempo/PPM mismatch after load');
+      assert(loaded.transport.loopStart === 2 && loaded.transport.loopEnd === 14, 'Loop range mismatch after load');
+      assert(loaded.melody.active && loaded.melody.composer === 'CHOPIN' && loaded.melody.motion === 'WEAVE' && loaded.melody.arcBars === 16, 'Melody state mismatch after load');
+      assert(loaded.arp.active && loaded.arp.composer === 'DEBUSSY' && loaded.arp.rate === '1/32', 'Arp state mismatch after load');
+      assert(loaded.modMatrix.dissonance.glyphId === 7 && loaded.modMatrix.spread.glyphId === 4, 'Glyph patches mismatch after load');
+      assert(loaded.audio.tone === 'felt' && loaded.audio.primed === true, 'Audio tone/primed mismatch after load');
+      assert(loaded.midi.enabled === true && loaded.midi.outputId === 'ableton-iac-1', 'Hardware MIDI port binding was clobbered by project load!');
+      assert(loaded.chords.bars.length === 16, 'Loaded bar count != 16');
+      assert(loaded.chords.bars[0].noteEvents?.length === 4, 'Sub-bar noteEvents lost on round-trip');
+      assert(
+        loaded.chords.bars[1].melodyEvents?.length === 2 && loaded.chords.bars[1].melodyEvents[1].midi === 77,
+        'Copy-on-Edit melodyEvents lost on round-trip'
+      );
+
+      // Verify L1 audio buffer synced atomically on LOAD_PROJECT_STATE
+      const slot = atomicSchedule.acquireReadSlot();
+      assert(slot.totalBars === 16 && slot.loopStartBar === 2 && slot.loopEndBar === 14, 'L1 schedule loop/bars desynced after load');
+      assert(slot.barHasNoteEvents[0] === 1 && slot.barCustomMelody[1] === 1, 'L1 sub-bar/custom-melody flags desynced after load');
+      assert(slot.codesU8[CodeU8.KEY_INFO] === packKeyInfoCode(2, false, true), 'L1 KEY_INFO desynced after load');
+
+      // Verify UNDO cleanly reverts LOAD_PROJECT_STATE back to pre-load empty deck
+      const undone = inessaStore.dispatch({ type: 'UNDO' });
+      assert(undone.chords.bars[0].voicingMidi.length === 0, 'UNDO after LOAD_PROJECT_STATE failed to restore prior session');
+
+      // Verify defensive rejection & range clamping on corrupt / hostile inputs
+      assert(!deserializeProject('{broken json').ok, 'Malformed JSON should fail');
+      assert(!deserializeProject(JSON.stringify({ format: 'wrong', schemaVersion: 1, chords: { bars: [{}] } })).ok, 'Wrong format should fail');
+      assert(!deserializeProject(JSON.stringify({ format: 'inessa-project', schemaVersion: 99, chords: { bars: [{}] } })).ok, 'Future schema version should fail');
+      assert(!deserializeProject(JSON.stringify({ format: 'inessa-project', schemaVersion: 1, chords: { bars: [] } })).ok, 'Empty bars array should fail');
+
+      const clampedRaw = JSON.parse(json) as Record<string, unknown>;
+      (clampedRaw.transport as Record<string, unknown>).bpm = 999;
+      const clampedRes = deserializeProject(clampedRaw);
+      assert(clampedRes.ok && clampedRes.project.transport.bpm === 220, 'Out-of-range BPM should clamp safely to 220');
+
+      return `Schema v${INESSA_PROJECT_SCHEMA_VERSION} (${(json.length / 1024).toFixed(1)}KB) lossless round-trip + sub-bar/custom-melody + L1 sync + Undo + corrupt guards OK`;
+    },
+  },
+
+  // --------------------------------------------------------------------------
+  // 15. ZERO-STUCK-NOTE MIDI LEDGER (Ch 1–7 DAW PROTOCOL AUDIT)
+  // --------------------------------------------------------------------------
+  {
+    id: 'midi-stuck-note-ledger',
+    tags: ['daw', 'midi', 'producer'],
+    title: 'Zero-Stuck-Note MIDI Ledger (Ch 1–7): Overlap Pre-Off, Ch 0 Retrigger Guard, Per-Layer Mute Flush & Panic Audit',
+    run: () => {
+      interface SentMsg {
+        readonly status: number;
+        readonly d1: number;
+        readonly d2: number;
+        readonly ts: number;
+      }
+      const log: SentMsg[] = [];
+      let virtualMs = 950; // Realistic 50ms lookahead ahead of first 1000ms downbeat
+      const bus = new WebMidiBus();
+      bus.attachTestSink(
+        {
+          send(data, timestamp) {
+            log.push({
+              status: data[0] ?? 0,
+              d1: data[1] ?? 0,
+              d2: data[2] ?? 0,
+              ts: timestamp ?? virtualMs,
+            });
+          },
+        },
+        { enabled: true, multiChannel: true, offsetMs: 0, clockNow: () => virtualMs }
+      );
+
+      // 1. Overlapping Chords on Ch 1-5 (lookahead): second chord at t=1100 MUST pre-close first chord's notes at 1099ms
+      bus.scheduleChord([48, 55, 63, 72], 1000, 600, 92);
+      assert(bus.getActiveNoteCount(1000) === 8, `Expected 8 active notes (4 Ch1 + 4 SATB), got ${bus.getActiveNoteCount(1000)}`);
+      virtualMs = 1050;
+      bus.scheduleChord([53, 56, 65, 72], 1100, 500, 94);
+
+      const preOffsAt1099 = log.filter((m) => (m.status & 0xf0) === 0x80 && m.ts === 1099);
+      assert(preOffsAt1099.length === 8, `Expected 8 overlap pre-offs at 1099ms, got ${preOffsAt1099.length}`);
+
+      // 2. Ch 0 Full Mix Same-Pitch Retrigger Guard in scheduleVoiceNotes (Bass & Tenor hit same pitch 55!)
+      const beforeRetrig = log.length;
+      virtualMs = 1150;
+      bus.scheduleVoiceNotes(1, [55], 1200, 400, 90, 1); // Ch 1 + Ch 0 note 55 -> off at 1600
+      virtualMs = 1250;
+      bus.scheduleVoiceNotes(2, [55], 1300, 400, 90, 1); // Ch 2 + Ch 0 note 55 -> MUST pre-off Ch 0 note 55 at 1299!
+      const ch0PreOff = log
+        .slice(beforeRetrig)
+        .find((m) => m.status === 0x80 && m.d1 === 55 && m.ts === 1299);
+      assert(Boolean(ch0PreOff), 'Missing Ch 0 same-pitch retrigger pre-off at 1299ms (would cause premature note stealing!)');
+
+      // 3. Per-Layer Mute Flush: fire Arp (Ch 6/idx 5) + Melody (Ch 7/idx 6), then mute ONLY Melody
+      virtualMs = 1400;
+      bus.scheduleArpNote(75, 1400, 500, 96);
+      bus.scheduleMelodyNote(79, 1400, 600, 102);
+      const beforeMelMute = log.length;
+      virtualMs = 1450;
+      bus.flushChannelsNow(MIDI_MASK_MELODY);
+      const melMuteSlice = log.slice(beforeMelMute);
+      assert(
+        melMuteSlice.some((m) => m.status === 0x86 && m.d1 === 79 && m.ts === 1450),
+        'Muting Melody did not emit explicit 0x86 Note-Off for active note 79!'
+      );
+      assert(
+        melMuteSlice.some((m) => m.status === 0xb6 && m.d1 === 123) &&
+          melMuteSlice.some((m) => m.status === 0xb6 && m.d1 === 64 && m.d2 === 0),
+        'Muting Melody did not emit CC 123 + CC 64=0 on Ch 7!'
+      );
+      assert(
+        !melMuteSlice.some((m) => (m.status & 0x0f) === 5),
+        'Muting Melody accidentally flushed Arp Ch 6!'
+      );
+
+      // 4. Mute Arp Ch 6, then run 16-bar live stress burst + final global Panic allNotesOff()
+      bus.flushChannelsNow(MIDI_MASK_ARP);
+      for (let step = 0; step < 64; step++) {
+        virtualMs = 2000 + step * 125;
+        if (step % 4 === 0) bus.scheduleChord([48, 55, 63, 72], virtualMs, 480, 90);
+        bus.scheduleArpNote(60 + (step % 12), virtualMs, 110, 92);
+        if (step % 2 === 0) bus.scheduleMelodyNote(72 + (step % 7), virtualMs, 240, 98);
+      }
+
+      const beforePanic = log.length;
+      virtualMs += 20;
+      bus.allNotesOff();
+      const panicSlice = log.slice(beforePanic);
+      assert(bus.getActiveNoteCount(0) === 0, `Active note ledger non-zero after panic: ${bus.getActiveNoteCount(0)}`);
+      for (let ch = 0; ch < 7; ch++) {
+        assert(
+          panicSlice.some((m) => m.status === (0xb0 | ch) && m.d1 === 123),
+          `Global panic missing CC 123 on Ch ${ch + 1}`
+        );
+      }
+
+      // 5. Chronological DAW Protocol Audit: sort emitted events by (ts, Note-Off before Note-On) and verify 0 stuck notes!
+      const sorted = [...log].sort((a, b) => {
+        if (a.ts !== b.ts) return a.ts - b.ts;
+        const aOff = (a.status & 0xf0) === 0x80 || (a.status & 0xf0) === 0xb0 ? 0 : 1;
+        const bOff = (b.status & 0xf0) === 0x80 || (b.status & 0xf0) === 0xb0 ? 0 : 1;
+        return aOff - bOff;
+      });
+      const openNotes = new Uint8Array(7 * 128);
+      for (const m of sorted) {
+        const hi = m.status & 0xf0;
+        const ch = m.status & 0x0f;
+        if (ch >= 7) continue;
+        if (hi === 0x90 && m.d2 > 0) {
+          openNotes[(ch << 7) | (m.d1 & 0x7f)] = 1;
+        } else if (hi === 0x80 || (hi === 0x90 && m.d2 === 0)) {
+          openNotes[(ch << 7) | (m.d1 & 0x7f)] = 0;
+        } else if (hi === 0xb0 && m.d1 === 123) {
+          openNotes.fill(0, ch << 7, (ch + 1) << 7);
+        }
+      }
+      let stuck = 0;
+      for (let i = 0; i < openNotes.length; i++) stuck += openNotes[i];
+      assert(stuck === 0, `Detected ${stuck} stuck MIDI note(s) at end of chronological DAW stream!`);
+
+      return `${log.length} MIDI msgs audited across Ch 1–7, overlap/retrigger pre-offs OK, per-layer mute & panic verified, 0 stuck notes`;
+    },
+  },
 ];
 
 // ============================================================================
@@ -1129,7 +1369,7 @@ const activeCases =
 if (activeCases.length === 0) {
   console.error(`No matching test suites for: ${requested.join(', ')}`);
   console.error(
-    'Available tags: all, high-school, college, producer, 4-bar, 8-bar, 16-bar, action-order, durations, persistence, melody, cadences, voice-leading'
+    'Available tags: all, high-school, college, producer, 4-bar, 8-bar, 16-bar, action-order, durations, persistence, melody, cadences, voice-leading, daw, serialization, midi'
   );
   process.exit(1);
 }

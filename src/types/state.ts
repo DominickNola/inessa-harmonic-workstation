@@ -377,4 +377,5 @@ export type InessaCommand =
   | { type: 'SET_LOOP_RANGE'; loopStart?: number; loopEnd?: number; loopEnabled?: boolean }
   | { type: 'RESET_PATTERNS' }
   | { type: 'TOGGLE_SATB_ALL_OFF' }
+  | { type: 'LOAD_PROJECT_STATE'; project: import('../engine/projectSerializer').InessaProjectState }
   | { type: 'UNDO' };

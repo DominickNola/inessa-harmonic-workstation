@@ -14,6 +14,8 @@ interface OledHeaderProps {
   onRefreshMidi: () => void;
   onImportMidiFile: (file: File) => void;
   onExportMidi: () => void;
+  onSaveProject: () => void;
+  onLoadProjectFile: (file: File) => void;
   onToggleExtView: () => void;
   onLogoSecretTrigger?: () => void;
   dispatch: (cmd: InessaCommand) => void;
@@ -26,6 +28,8 @@ export const OledHeader: React.FC<OledHeaderProps> = ({
   onRefreshMidi,
   onImportMidiFile,
   onExportMidi,
+  onSaveProject,
+  onLoadProjectFile,
   onToggleExtView,
   onLogoSecretTrigger,
   dispatch,
@@ -330,6 +334,35 @@ export const OledHeader: React.FC<OledHeaderProps> = ({
         >
           ↓MID
         </button>
+
+        {/* Versioned DAW session Save/Load (.inessa preset — models JUCE getStateInformation/setStateInformation) */}
+        <div className="oled-seg" title="Save or Load complete Inessa DAW session (.inessa preset)">
+          <label
+            className="oled-seg-btn"
+            style={{ cursor: 'pointer', display: 'inline-flex', alignItems: 'center' }}
+            title="Load a saved .inessa project preset (or drag & drop .inessa anywhere on chassis)"
+          >
+            <input
+              type="file"
+              accept=".inessa,.json,application/json"
+              style={{ display: 'none' }}
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                if (file) onLoadProjectFile(file);
+                e.currentTarget.value = '';
+              }}
+            />
+            +PRJ
+          </label>
+          <button
+            type="button"
+            className="oled-seg-btn"
+            onClick={onSaveProject}
+            title="Save complete 16-bar session (chords, sub-bar edits, custom melodies, glyphs & settings) as .inessa preset"
+          >
+            ↓PRJ
+          </button>
+        </div>
 
         <span className="oled-meta">{transport.bpm} BPM</span>
       </div>

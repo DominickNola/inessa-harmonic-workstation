@@ -9,7 +9,12 @@ import { createSatbScratchBlock, durationRatioToSixteenths, evaluateSatbSubdivZe
 import { CodeU8, ParamF32, atomicSchedule } from '../engine/scheduleBuffer';
 import { inessaStore } from '../engine/stateMachine';
 import { pianoSynth } from './pianoSynth';
-import { webMidiBus } from './webMidiBus';
+import {
+  MIDI_MASK_ARP,
+  MIDI_MASK_HARMONY,
+  MIDI_MASK_MELODY,
+  webMidiBus,
+} from './webMidiBus';
 
 const POLL_INTERVAL_MS = 25;
 const LOOKAHEAD_SEC = 0.1;
@@ -81,6 +86,9 @@ export class UnifiedScheduler {
   private subdivCounter = 0;
   private arpCounter = 0;
   private lastAppliedPhaseOffsetMs = 0;
+  private prevChordsActive = 1;
+  private prevArpActive = 0;
+  private prevMelodyActive = 0;
 
   private clearVisualAndAnchors(): void {
     this.anchorWrite = 0;
@@ -343,6 +351,9 @@ export class UnifiedScheduler {
 
     const nowAudio = ctx ? ctx.currentTime : performance.now() / 1000;
     this.lastAppliedPhaseOffsetMs = snap.transport.phaseOffsetMs;
+    this.prevChordsActive = snap.chords.active ? 1 : 0;
+    this.prevArpActive = snap.arp.active ? 1 : 0;
+    this.prevMelodyActive = snap.melody.active ? 1 : 0;
     this.nextSubdivAudioTime = nowAudio + 0.02;
 
     inessaStore.dispatch({ type: 'PLAY' });
@@ -399,6 +410,7 @@ export class UnifiedScheduler {
     this.arpCounter = safeSub & 15;
     this.clearVisualAndAnchors();
     if (this.isRunning) {
+      webMidiBus.allNotesOff();
       const ctx = pianoSynth.getAudioContext();
       const nowAudio = ctx ? ctx.currentTime : performance.now() / 1000;
       this.nextSubdivAudioTime = nowAudio + 0.006;
@@ -424,6 +436,22 @@ export class UnifiedScheduler {
     // Apply any persistent CDJ/Nudge phaseOffsetMs delta immediately to the live timing grid
     // (+deltaMs = advance beat earlier; -deltaMs = retard beat later; ALL subsequent ticks inherit this shift!)
     const initSlot = atomicSchedule.acquireReadSlot();
+
+    // Instant zero-stuck-note MIDI flush whenever CHD, ARP, or MEL is muted live!
+    const curChdOn = initSlot.codesU8[CodeU8.CHORDS_ACTIVE];
+    const curArpOn = initSlot.codesU8[CodeU8.ARP_ACTIVE];
+    const curMelOn = initSlot.codesU8[CodeU8.MELODY_ACTIVE];
+    let muteMask = 0;
+    if (this.prevChordsActive === 1 && curChdOn === 0) muteMask |= MIDI_MASK_HARMONY;
+    if (this.prevArpActive === 1 && curArpOn === 0) muteMask |= MIDI_MASK_ARP;
+    if (this.prevMelodyActive === 1 && curMelOn === 0) muteMask |= MIDI_MASK_MELODY;
+    if (muteMask !== 0) {
+      webMidiBus.flushChannelsNow(muteMask);
+    }
+    this.prevChordsActive = curChdOn;
+    this.prevArpActive = curArpOn;
+    this.prevMelodyActive = curMelOn;
+
     const curPhaseMs = initSlot.paramsF32[ParamF32.PHASE_OFFSET_MS];
     const deltaPhaseMs = curPhaseMs - this.lastAppliedPhaseOffsetMs;
     if (Math.abs(deltaPhaseMs) >= 0.05) {
