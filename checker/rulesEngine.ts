@@ -18,6 +18,11 @@ function pcOf(midi: number): number {
   return ((midi % 12) + 12) % 12;
 }
 
+/** R14s spelling-equivalence on normalized labels: Imaj7≡I7, iiø7≡ii°7, V79≡V9 (quality/naming conventions only). */
+function spellingCanon(norm: string): string {
+  return norm.replace(/\/o/g, 'o').replace(/maj/g, '').replace(/7(?=9|11|13)/g, '');
+}
+
 function voiceLabelsForCount(count: number): readonly string[] {
   if (count === 4) return ['B', 'T', 'A', 'S'];
   if (count === 5) return ['B', 'T', 'A', 'S', 'V5'];
@@ -243,10 +248,10 @@ export function analyzePiece(params: AnalyzePieceParams): PieceAnalysis {
       }
     }
 
-    // R14 (non-standard or unidentified chord vocabulary anywhere in piece)
+    // R14u (unidentified pitch-class set) / R14v (identified but non-standard vocabulary), anywhere in piece
     if (cid.nonStandardVocab) {
       findings.push({
-        rule: 'R14',
+        rule: cid.label.startsWith('?') ? 'R14u' : 'R14v',
         severity: 'W',
         at: i,
         barBeatSix: posStr,
@@ -267,9 +272,11 @@ export function analyzePiece(params: AnalyzePieceParams): PieceAnalysis {
     const gap = roundSix(next.startSix - prev.endSix);
 
     if (gap > 1e-4) {
+      // R13a gate breath: short (< half bar) gap that ends exactly on a barline (next chord on the downbeat).
+      const isGateBreath = next.startSix % 16 === 0 && gap < 8;
       findings.push({
-        rule: 'R13',
-        severity: 'V',
+        rule: isGateBreath ? 'R13a' : 'R13',
+        severity: isGateBreath ? 'I' : 'V',
         from: prev.endSix,
         to: next.startSix,
         barBeatSix: sixteenthsToBarBeatSix(prev.endSix),
@@ -611,13 +618,14 @@ export function analyzePiece(params: AnalyzePieceParams): PieceAnalysis {
 
       if ((entry === null && !engIsEmpty) || (entry !== null && chkNorm !== engNorm)) {
         const pitchStr = entry ? entry.son.notes.map(midiToName).join(', ') : 'silence';
+        const spellingOnly = entry !== null && spellingCanon(chkNorm) === spellingCanon(engNorm);
         findings.push({
-          rule: 'R14',
-          severity: 'W',
+          rule: spellingOnly ? 'R14s' : 'R14m',
+          severity: spellingOnly ? 'I' : 'W',
           barBeatSix: `${b + 1}.1.1`,
           checkerChord: chkRaw,
           engineChord: engRaw || 'REST',
-          detail: `Bar ${b + 1} downbeat label mismatch: checker="${chkRaw}" vs engine="${engRaw || 'REST'}" ([${pitchStr}])`,
+          detail: `Bar ${b + 1} downbeat ${spellingOnly ? 'spelling difference' : 'label mismatch'}: checker="${chkRaw}" vs engine="${engRaw || 'REST'}" ([${pitchStr}])`,
         });
       }
     }

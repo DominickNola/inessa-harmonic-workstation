@@ -27,8 +27,12 @@ const RULE_ORDER: readonly { id: string; sev: string; title: string }[] = [
   { id: 'R10:W', sev: 'W', title: 'Inner-voice leap > P5 (> 7 st)' },
   { id: 'R11:V', sev: 'V', title: 'Missing 3rd or doubled chordal 7th' },
   { id: 'R11:I', sev: 'I', title: 'Root-position triad doubling non-root' },
-  { id: 'R13', sev: 'V', title: 'Interior Ch 1 silence gap' },
-  { id: 'R14', sev: 'W', title: 'Label mismatch or non-standard vocab' },
+  { id: 'R13', sev: 'V', title: 'Structural Ch 1 silence gap' },
+  { id: 'R13a', sev: 'I', title: 'Gate breath (< half bar, ends on barline)' },
+  { id: 'R14m', sev: 'W', title: 'Engine label ≠ sounding chord' },
+  { id: 'R14u', sev: 'W', title: 'Unidentified pitch-class set' },
+  { id: 'R14v', sev: 'W', title: 'Non-standard vocabulary (e.g. dim7 + 9)' },
+  { id: 'R14s', sev: 'I', title: 'Label spelling only (maj7 / ø7 / 79)' },
   { id: 'R15', sev: 'V', title: 'Same-pitch Ch 1 note overlap' },
   { id: 'INFO:frustrated-LT', sev: 'I', title: 'Frustrated inner-voice LT (^7 -> ^5)' },
   { id: 'INFO:texture-change', sev: 'I', title: 'Voice-count texture change (4 <-> 5/6)' },
@@ -105,10 +109,10 @@ interface EnrichedViolation {
 
 const allViolations: EnrichedViolation[] = [];
 const allR13Gaps: { pieceId: string; scenario: string; from: number; to: number; barBeatSix: string }[] = [];
-const allR14Warnings: { pieceId: string; scenario: string; barBeatSix: string; detail: string }[] = [];
+const allR14Warnings: { pieceId: string; scenario: string; cls: string; barBeatSix: string; detail: string }[] = [];
 const exportMismatches: { pieceId: string; scenario: string; barBeatSix: string; detail: string }[] = [];
 
-// distinguish R13 short gate-breath gaps (e.g. default 70% duration -> 4 sixteenths at end of bar) vs structural pre-chord silence gaps
+// R13a gate breaths (info) vs R13 structural silences (V) are classified in the rules engine
 let gateArticulationGaps = 0;
 const structuralSilenceGaps: { pieceId: string; scenario: string; from: number; to: number; barBeatSix: string }[] = [];
 
@@ -123,24 +127,15 @@ for (let idx = 0; idx < analyses.length; idx++) {
     const pMap = ruleByPiece.get(bKey);
     if (pMap) pMap.set(a.pieceId, (pMap.get(a.pieceId) ?? 0) + 1);
 
-    if (f.rule === 'R13' && f.from !== undefined && f.to !== undefined) {
-      allR13Gaps.push({ pieceId: a.pieceId, scenario: a.scenario, from: f.from, to: f.to, barBeatSix: f.barBeatSix });
-      const isBarEndGate = f.to % 16 === 0 && f.to - f.from <= 6 && f.from % 16 >= 10;
-      if (isBarEndGate) {
-        gateArticulationGaps++;
-      } else {
-        structuralSilenceGaps.push({
-          pieceId: a.pieceId,
-          scenario: a.scenario,
-          from: f.from,
-          to: f.to,
-          barBeatSix: f.barBeatSix,
-        });
-      }
+    if ((f.rule === 'R13' || f.rule === 'R13a') && f.from !== undefined && f.to !== undefined) {
+      const gap = { pieceId: a.pieceId, scenario: a.scenario, from: f.from, to: f.to, barBeatSix: f.barBeatSix };
+      allR13Gaps.push(gap);
+      if (f.rule === 'R13a') gateArticulationGaps++;
+      else structuralSilenceGaps.push(gap);
     }
 
-    if (f.rule === 'R14') {
-      allR14Warnings.push({ pieceId: a.pieceId, scenario: a.scenario, barBeatSix: f.barBeatSix, detail: f.detail });
+    if (f.rule.startsWith('R14')) {
+      allR14Warnings.push({ pieceId: a.pieceId, scenario: a.scenario, cls: f.rule, barBeatSix: f.barBeatSix, detail: f.detail });
     }
 
     if (f.rule === 'INFO' && f.tag === 'export-mismatch') {
@@ -347,11 +342,11 @@ md.push('');
 md.push(`## 4. R13 Interior Silence Gaps`);
 md.push('');
 md.push(
-  `- **Total R13 spans detected:** \`${allR13Gaps.length}\` (\`${gateArticulationGaps}\` bar-end articulation breaths caused by default \`DURATION = 0.70\` = \`11/16\` gate + \`5/16\` breath, or preset gates; \`${structuralSilenceGaps.length}\` structural multi-beat silent gap).`
+  `- **Total silent spans:** \`${allR13Gaps.length}\` = \`${structuralSilenceGaps.length}\` structural \`R13\` (V) + \`${gateArticulationGaps}\` \`R13a\` gate breaths (I: gap < half bar ending on a barline, e.g. default \`DURATION = 0.70\` = \`11/16\` gate + \`5/16\` breath).`
 );
 md.push('');
 if (structuralSilenceGaps.length > 0) {
-  md.push(`### 4.1 Structural / Non-Gate Silence Gaps`);
+  md.push(`### 4.1 Structural Silence Gaps (R13)`);
   md.push(`| Piece | Scenario | Pos | Span [from, to) (16ths) | Duration (16ths) |`);
   md.push(`| :--- | :--- | :--- | :--- | ---: |`);
   for (const g of structuralSilenceGaps) {
@@ -359,17 +354,13 @@ if (structuralSilenceGaps.length > 0) {
   }
   md.push('');
 }
-md.push(`### 4.2 Complete R13 Gap Ledger by Piece`);
-md.push(`| Piece | Scenario | Gap Count | Spans [from, to) in Sixteenths |`);
-md.push(`| :--- | :--- | ---: | :--- |`);
-const gapsByPiece = new Map<string, { scenario: string; spans: string[] }>();
-for (const g of allR13Gaps) {
-  const cur = gapsByPiece.get(g.pieceId) ?? { scenario: g.scenario, spans: [] };
-  cur.spans.push(`[${g.from},${g.to})`);
-  gapsByPiece.set(g.pieceId, cur);
-}
-for (const [pId, info] of gapsByPiece) {
-  md.push(`| \`${pId}\` | \`${info.scenario}\` | ${info.spans.length} | \`${info.spans.join(' ')}\` |`);
+md.push(`### 4.2 Gate-Breath Count by Piece (R13a; spans in \`theory_report.json\`)`);
+md.push(`| Piece | Scenario | R13a Breaths |`);
+md.push(`| :--- | :--- | ---: |`);
+const breathsByPiece = ruleByPiece.get('R13a')!;
+for (const a of analyses) {
+  const c = breathsByPiece.get(a.pieceId) ?? 0;
+  if (c > 0) md.push(`| \`${a.pieceId}\` | \`${a.scenario}\` | ${c} |`);
 }
 md.push('');
 
@@ -385,22 +376,27 @@ for (const s of r12Summaries) {
 }
 md.push('');
 
-// (6) R14 Mismatch & Vocabulary List + 5.8 Export Mismatch Summary
-md.push(`## 6. R14 Label Mismatches & Non-Standard Vocabulary (\`${allR14Warnings.length}\` total)`);
+// (6) R14 label/vocabulary findings (real problems listed; spelling-only counted) + 5.8 Export Mismatch Summary
+const realR14 = allR14Warnings.filter((w) => w.cls !== 'R14s');
+md.push(`## 6. R14 Label & Vocabulary Findings`);
 md.push('');
-if (allR14Warnings.length === 0) {
-  md.push(`No R14 warnings.`);
+md.push(
+  `- \`R14m\` label ≠ chord: **${ruleCounts.get('R14m') ?? 0}** • \`R14u\` unidentified: **${ruleCounts.get('R14u') ?? 0}** • \`R14v\` non-standard: **${ruleCounts.get('R14v') ?? 0}** • \`R14s\` spelling only (not listed): ${ruleCounts.get('R14s') ?? 0}`
+);
+md.push('');
+if (realR14.length === 0) {
+  md.push(`No R14m/R14u/R14v warnings.`);
 } else {
-  md.push(`| # | Piece | Pos | Detail |`);
-  md.push(`| ---: | :--- | :--- | :--- |`);
-  const shownR14 = allR14Warnings.slice(0, 120);
+  md.push(`| # | Class | Piece | Pos | Detail |`);
+  md.push(`| ---: | :--- | :--- | :--- | :--- |`);
+  const shownR14 = realR14.slice(0, 120);
   for (let i = 0; i < shownR14.length; i++) {
     const w = shownR14[i];
-    md.push(`| ${i + 1} | \`${w.pieceId}\` | \`${w.barBeatSix}\` | ${w.detail} |`);
+    md.push(`| ${i + 1} | \`${w.cls}\` | \`${w.pieceId}\` | \`${w.barBeatSix}\` | ${w.detail} |`);
   }
-  if (allR14Warnings.length > 120) {
+  if (realR14.length > 120) {
     md.push('');
-    md.push(`*(Showing 120 of ${allR14Warnings.length} R14 entries; full list in \`theory_report.json\`.)*`);
+    md.push(`*(Showing 120 of ${realR14.length} R14m/u/v entries; full list in \`theory_report.json\`.)*`);
   }
 }
 md.push('');
@@ -423,10 +419,10 @@ const autoR9 = allViolations.filter((v) => v.finding.rule === 'R9' && v.scenario
 md.push(`## 7. Engine Bugs & Conservatory Findings (Plain-Language Summary)`);
 md.push('');
 md.push(
-  `1. **Post-Sort 5th-Voice Extension Parallels (\`R1\` = \`${ruleCounts.get('R1') ?? 0}\` total; \`${autoR1}\` in \`COMPOSE_AUTO\`, \`${(ruleCounts.get('R1') ?? 0) - autoR1}\` in planing/romantic presets):** The internal test helper only audited the bottom 4 voices, hiding \`${autoR1}\` real parallel 5ths in \`COMPOSE_AUTO\` (e.g. \`auto_04_E_minor_2\` \`[T, V5]: C4/G5 -> B3/F#5\`, \`auto_08_Ab_major_2\` \`[A, S]: Bb4/F5 -> C5/G5\`) caused by appending the 5th extension voice and sorting \`notes[0..4]\` AFTER the 4-voice parallel check.`
+  `1. **Unaudited Extension-Voice Parallels (\`R1\` = \`${ruleCounts.get('R1') ?? 0}\` total; \`${autoR1}\` in \`COMPOSE_AUTO\`, \`${(ruleCounts.get('R1') ?? 0) - autoR1}\` in planing/romantic presets):** The voicing solver sorts first, then audits parallels on \`notes[0..3]\` only — extension voices 5/6 are never checked, and the fallback extension placement can land inside the SATB span so voice indices shift after sorting (e.g. \`auto_04_E_minor_2\` \`[T, V5]: C4/G5 -> B3/F#5\`, \`auto_08_Ab_major_2\` \`[A, S]: Bb4/F5 -> C5/G5\`). The repo test helper also checks only 4 voices, and \`parallelClean\` is reported but not enforced.`
 );
 md.push(
-  `2. **Unlabeled Altered/Cluster Pitch Sets & Displaced 7ths (\`R14\` = \`${ruleCounts.get('R14') ?? 0}\`):** High dissonance modulation injects chromatic alteration/extension tones into non-dominant chords without updating the Roman numeral — producing split-3rd clusters like \`[C3, Eb3, E3, E4]\` labeled plain \`"I"\` (\`auto_00_C_major_3\` Bar 5) and \`[F3, G3, A3, F4]\` (no 5th) labeled \`"IV"\` (Bar 6), or dropping the chordal 7th \`F\` for \`A\` on \`[G3, A3, D4, B4]\` while still labeling the bar \`"V7"\` (\`auto_00_C_major_1\` Bar 3).`
+  `2. **Unlabeled Altered/Cluster Pitch Sets & Displaced 7ths (\`R14m\` = \`${ruleCounts.get('R14m') ?? 0}\`, \`R14u\` = \`${ruleCounts.get('R14u') ?? 0}\`):** High dissonance modulation injects chromatic alteration/extension tones into non-dominant chords without updating the Roman numeral — producing split-3rd clusters like \`[C3, Eb3, E3, E4]\` labeled plain \`"I"\` (\`auto_00_C_major_3\` Bar 5) and \`[F3, G3, A3, F4]\` (no 5th) labeled \`"IV"\` (Bar 6), or dropping the chordal 7th \`F\` for \`A\` on \`[G3, A3, D4, B4]\` while still labeling the bar \`"V7"\` (\`auto_00_C_major_1\` Bar 3).`
 );
 md.push(
   `3. **Doubled Chordal 7ths (\`R11:V\` = \`${ruleCounts.get('R11:V') ?? 0}\`) & Non-Dominant 7th / \`vii°\` Resolution Leaks (\`R7\` = \`${ruleCounts.get('R7') ?? 0}\`, \`R6\` = \`${ruleCounts.get('R6') ?? 0}\`, \`R9\` = \`${autoR9}\` in \`AUTO\`):** Non-dominant 7ths (\`IVmaj7\`, \`iv7\`, \`Imaj7\`) occasionally omit the 5th and double the 7th (\`[Bb2, D4, A4, A5]\` in \`auto_05_F_major_1\`), and do not enforce downward-step 7th resolution (\`R7\`). On \`vii° -> V\` (\`auto_01_Db_minor_1\` Bar 15), Soprano leaps an augmented 2nd \`A5 -> C6\` (\`R9\`) because the aug-2nd guard only checked \`V7\` exits, and Bass \`^7\` on \`vii°7 -> I7\` drops an octave \`B2 -> C2\` instead of \`+1\` (\`R6\`).`
@@ -435,7 +431,7 @@ md.push(
   `4. **Unchecked Counterpoint Rules in Voicing Solver (\`R2\` = \`${ruleCounts.get('R2') ?? 0}\`, \`R3\` = \`${ruleCounts.get('R3') ?? 0}\`, \`R4\` = \`${ruleCounts.get('R4') ?? 0}\`, \`R5\` = \`${ruleCounts.get('R5') ?? 0}\`):** The solver has no cost terms for adjacent-voice overlap (\`R4\`), contrary 5ths/8ves (\`R2\`, e.g. \`G2/D4 -> C2/G4\`), outer-voice hidden 5ths/8ves (\`R3\`), or upper-voice \`<= 12 st\` chorale spacing (\`R5\`, triggered when default \`spread = 0.60\` targets wide ~22-semitone piano voicings).`
 );
 md.push(
-  `5. **Roman Numeral Spelling & \`vii°79\` Vocabulary (\`R14\`):** Engine labels major-7th chords as \`I7\`/\`IV7\` instead of \`Imaj7\`/\`IVmaj7\`, minor half-diminished \`iiø7\` as \`ii°7\`, ninth chords as \`V79\`/\`I79\` instead of \`V9\`/\`Imaj9\`, and generates non-standard \`vii°79\` (\`vii°7\`/\`viiø7\` + added 9th).`
+  `5. **Roman Numeral Spelling & \`vii°79\` Vocabulary (\`R14s\` = \`${ruleCounts.get('R14s') ?? 0}\`, \`R14v\` = \`${ruleCounts.get('R14v') ?? 0}\`):** Engine labels major-7th chords as \`I7\`/\`IV7\` instead of \`Imaj7\`/\`IVmaj7\`, minor half-diminished \`iiø7\` as \`ii°7\`, ninth chords as \`V79\`/\`I79\` instead of \`V9\`/\`Imaj9\`, and generates non-standard \`vii°79\` (\`vii°7\`/\`viiø7\` + added 9th).`
 );
 md.push(
   `6. **Mid-Bar Pre-Chord Silence Gap (\`R13\`) & Tonic Camping (\`R12\`):** In \`scenario_crossbar\`, placing \`V7\` at \`3.4\` marks Bar 3 as written so \`COMPOSE_AUTO\` leaves \`3.1–3.3\` completely silent (\`[27, 44)\` = \`17\` sixteenths after Bar 2's \`11/16\` gate). Across \`72\` \`AUTO\` runs, tonic appears on \`39.8%\` of downbeats (up to \`62.5%\`, \`5/8\` bars) with \`35\` consecutive identical downbeats.`

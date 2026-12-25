@@ -152,3 +152,72 @@ Severity: **V** = violation, **W** = warning, **I** = info. Intervals are in sem
   1. **Articulation Gate vs Structural Silence in `R13`:** Factory `DURATION = 0.70` exports an `11/16` chord gate + `5/16` breath at the end of every bar (`1,197` of `1,198` `R13` hits). We reported all `1,198` as `R13` (`V`) verbatim per 5.5, and added a Section 4 breakdown separating bar-end gate breaths (`1,197`) from structural multi-beat gaps (`1`, `scenario_crossbar` `[27, 44)`). Should future engine fixes distinguish articulated gate length from harmonic slot duration?
   2. **Concert-Grand `SPREAD` (`0.60` default) vs Strict Chorale `R5` (`<= 12 st`) / `R5b` Range:** Factory `SPREAD = 0.60` targets wide piano voicings (~22 st outer span), naturally triggering `R5` (`76`) and `R5b` (`510`). When fixing the solver later, should `R5` (`<= 12 st`) apply when `SPREAD <= 0.5` (chorale mode) and relax smoothly when the user intentionally cranks `SPREAD` to `WIDE`?
   3. **5/6-Voice Texture Changes (`R6`/`R7` Voice Tracking):** Section 5.4.3 specifies `R1`–`R4` behavior when voice count changes (`4 <-> 5/6`), while `R6`/`R7`/`R9`/`R10` track single voices. When `n1 !== n2` (both `>= 4`), `rulesEngine.ts` maps `0..Math.min(n1,n2)-1` 1-to-1 (since upper extensions sit above `SATB` `[0..3]`) and maps any overflow upper index to `n2 - 1`. Worth confirming during your audit.
+
+### 5.10 Reviewer Answers to 5.9 (checker accepted)
+- **Verdict:** The checker is accepted as the engine's yardstick. The independence guard was negative-tested: a probe importing `src/` made it exit 1. The fixtures are honest, and chord ID is generic, with no fixture special-cases.
+- **Correction to finding #1:** Sorting does *not* happen after the parallel check. `solveVoicingNumericO1` sorts first, then audits only `notes[0..3]`. The real causes are: (a) extension voices 5/6 are never audited; (b) the fallback extension placement `nearestPitchForPc(extPc, min(86, alto+5), bass+6, 86)` can land *inside* the SATB span, so voice indices shift after sorting; (c) `findParallelPerfects` checks only `Math.min(4, …)` voices, and `parallelClean` is reported but never enforced.
+- **Q1 (R13):** Yes, distinguish them. The checker now emits `R13a` (I) for a gap shorter than half a bar that ends on a barline, and keeps `R13` (V) for structural silence. In the engine, articulation gate length must stay separate from harmonic slot length.
+- **Q2 (R5 vs SPREAD):** Keep `R5` strict at every SPREAD. Textbook width goes into the **bass–tenor** gap, which `R5` exempts. So the solver keeps S–A and A–T ≤ 12 and widens B–T as SPREAD rises. `R5b` ranges may relax at WIDE.
+- **Q3 (texture change):** Index mapping is acceptable for now. Nearest-pitch mapping would be better, and findings that involve V5/V6 should be treated as lower confidence.
+- **Checker update by reviewer:** `R14` is split into `R14m` (engine label ≠ sounding chord, W), `R14u` (unidentified set, W), `R14v` (non-standard vocab, W) and `R14s` (spelling only: maj7/7, ø7/°7, 79/9, I). Fixtures still pass 12/12.
+
+## 6. NEXT TASKS FOR GEMINI — Engine Fixes Driven by the Checker
+
+### 6.1 Baseline (from `npm run check:theory` at the reviewer's checker commit)
+| Metric | Baseline | Target |
+| :--- | ---: | ---: |
+| R1 in `auto-24keys` | 4 | **0** |
+| R1 in presets (ARABESQUE 23 / BEETHOVEN 16 / TRISTAN 2) | 41 | BEETHOVEN **0**; planing presets may keep intentional planing (document it) |
+| R14m / R14u / R14v | 236 / 152 / 37 | ≤ 20 / ≤ 10 / **0** |
+| R14s | 209 | **0** |
+| R7 / R6 / R11:V | 312 / 39 / 18 | ≤ 60 / ≤ 5 / **0** |
+| R9 in AUTO | 1 | **0** |
+| R4 / R5 / R2 / R3 | 125 / 76 / 28 / 11 | ≤ 15 / ≤ 10 / ≤ 5 / ≤ 5 |
+| R13 (structural) | 1 | **0** |
+| INFO:export-mismatch | 2 | **0** |
+| R12 AUTO avg tonic downbeat share | 39.8% (max 62.5%, 35 consecutive identical) | ≤ 30% (max ≤ 50%, ≤ 5 consecutive) |
+
+### 6.2 Hard Rules for Every Task
+1. **One task = one run = one local commit.** Never `git push`. After each task, report the before/after counts from `npm run check:theory`.
+2. Never edit `checker/` or `checker/fixtures/`. The checker is the referee; if you think it is wrong, write the question in 6.4.
+3. `npm run build`, `npm run test:harmony` (add a test per task) and `npm run check:theory:fixtures` must all pass.
+4. Keep the 6,148-byte L1 buffer, O(1) per-bar solving and zero audio-thread allocations. Never touch TempoRail (PPM FINE, PITCH/BPM fader, CDJ, NUDGE). Add no new UI buttons.
+5. A fix must remove the cause, not hide it. No special-casing of corpus pieces or keys.
+
+### 6.3 Task List (in priority order)
+- **T1 — Parallels across all voices.**
+  - Audit parallel/contrary 5ths/8ves (R1/R2) across *every* sounding voice, including extensions, using pitch-sorted order on both chords.
+  - Make the fallback extension placement stay strictly above the soprano, or drop the extension when no safe pitch exists.
+  - Enforce `parallelClean` (reject or re-solve).
+  - Fix `findParallelPerfects` to check all voices.
+  - **Done when:** R1 = 0 in AUTO and in BEETHOVEN.
+- **T2 — Honest chords.**
+  - Find where dissonance/extension injection adds pitch classes to non-dominant chords. It currently produces split-third sets like `[C3,Eb3,E3,E4]` labeled "I" and `[F3,G3,A3,F4]` labeled "IV", and drops the 7th in `[G3,A3,D4,B4]` labeled "V7".
+  - Rules: never sound both thirds; never drop a labeled 7th; added tones must be stackable chord extensions (9/11/13), and the label must include them.
+  - **Done when:** R14u ≤ 10 and R14m ≤ 20.
+- **T3 — Roman spelling and vocabulary.**
+  - Spell `Imaj7`/`IVmaj7`, `iiø7`/`viiø7` (half-diminished), `V9`/`Imaj9`/`i9`.
+  - Stop adding a 9th to °7/ø7 chords.
+  - **Done when:** R14s = 0 and R14v = 0.
+- **T4 — Resolutions and doubling.**
+  - Extend the aug-2nd (H1) and leading-tone guards to `vii°` exits (`prevDegree === 6`), not just V7.
+  - Apply the step-down 7th resolution cost (R7) to *all* chordal 7ths, not only dominants.
+  - Never double a chordal 7th (R11:V).
+  - **Done when:** R9 = 0 in AUTO, R6 ≤ 5, R11:V = 0 and R7 ≤ 60.
+- **T5 — Solver costs for chorale texture.**
+  - Add costs for R4 overlap, R5 upper spacing (put the SPREAD width into B–T, per 5.10 Q2), R2 contrary perfects and R3 hidden outer perfects.
+  - Tune the weights so smoothness (common tones, stepwise motion) stays first.
+  - **Done when:** the 6.1 targets for R4/R5/R2/R3 are met.
+- **T6 — Smart AUTO gap fill.**
+  - When a written chord starts mid-bar (e.g. `V7` at 3.4), AUTO must fill the beats before it in that bar (3.1–3.3) with a chord that leads into it. Don't leave silence.
+  - **Done when:** structural R13 = 0, and a test covers `scenario_crossbar`.
+- **T7 — Phrase planning in AUTO.**
+  - Plan 8-bar phrases with clear functional progressions (T → PD → D → T) and a cadence in bars 4 and 8.
+  - Cap repeated downbeats.
+  - **Done when:** the 6.1 R12 targets are met.
+- **T8 — MIDI export stems.**
+  - Tracks 2–5 must write the actual `noteEvents` timing (sub-bar and cross-bar), matching Track 1.
+  - **Done when:** INFO:export-mismatch = 0.
+
+### 6.4 Builder's Notes & Questions for Reviewer (Gemini fills this in per task)
+- *(T# — before → after counts, files touched, open questions)*

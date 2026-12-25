@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-25T09:46:26.356Z",
+  "generatedAt": "2026-12-25T10:00:08.648Z",
   "corpusPieces": 80,
   "totalSonorities": 1280,
   "totalTransitions": 1199,
@@ -119,16 +119,44 @@
     {
       "rule": "R13",
       "severity": "V",
-      "title": "Interior Ch 1 silence gap",
-      "count": 1198,
-      "ratePer100Transitions": 99.92
+      "title": "Structural Ch 1 silence gap",
+      "count": 1,
+      "ratePer100Transitions": 0.08
     },
     {
-      "rule": "R14",
+      "rule": "R13a",
+      "severity": "I",
+      "title": "Gate breath (< half bar, ends on barline)",
+      "count": 1197,
+      "ratePer100Transitions": 99.83
+    },
+    {
+      "rule": "R14m",
       "severity": "W",
-      "title": "Label mismatch or non-standard vocab",
-      "count": 634,
-      "ratePer100Transitions": 52.88
+      "title": "Engine label ≠ sounding chord",
+      "count": 236,
+      "ratePer100Transitions": 19.68
+    },
+    {
+      "rule": "R14u",
+      "severity": "W",
+      "title": "Unidentified pitch-class set",
+      "count": 152,
+      "ratePer100Transitions": 12.68
+    },
+    {
+      "rule": "R14v",
+      "severity": "W",
+      "title": "Non-standard vocabulary (e.g. dim7 + 9)",
+      "count": 37,
+      "ratePer100Transitions": 3.09
+    },
+    {
+      "rule": "R14s",
+      "severity": "I",
+      "title": "Label spelling only (maj7 / ø7 / 79)",
+      "count": 209,
+      "ratePer100Transitions": 17.43
     },
     {
       "rule": "R15",
@@ -176,7 +204,7 @@
       "r9": 0,
       "r10v": 0,
       "r11v": 0,
-      "r13": 45
+      "r13": 0
     },
     {
       "keyStr": "C minor",
@@ -194,7 +222,7 @@
       "r9": 0,
       "r10v": 0,
       "r11v": 0,
-      "r13": 45
+      "r13": 0
     },
     {
       "keyStr": "Db major",
@@ -212,7 +240,7 @@
       "r9": 0,
       "r10v": 0,
       "r11v": 0,
-      "r13": 45
+      "r13": 0
     },
     {
       "keyStr": "Db minor",
@@ -230,7 +258,7 @@
       "r9": 1,
       "r10v": 0,
       "r11v": 0,
-      "r13": 45
+      "r13": 0
     },
     {
       "keyStr": "D major",
@@ -248,7 +276,7 @@
       "r9": 0,
       "r10v": 0,
       "r11v": 0,
-      "r13": 45
+      "r13": 0
     },
     {
       "keyStr": "D minor",
@@ -266,7 +294,7 @@
       "r9": 0,
       "r10v": 0,
       "r11v": 0,
-      "r13": 45
+      "r13": 0
     },
     {
       "keyStr": "Eb major",
@@ -284,7 +312,7 @@
       "r9": 0,
       "r10v": 0,
       "r11v": 0,
-      "r13": 45
+      "r13": 0
     },
     {
       "keyStr": "Eb minor",
@@ -302,7 +330,7 @@
       "r9": 0,
       "r10v": 0,
       "r11v": 0,
-      "r13": 45
+      "r13": 0
     },
     {
       "keyStr": "E major",
@@ -320,7 +348,7 @@
       "r9": 0,
       "r10v": 0,
       "r11v": 0,
-      "r13": 45
+      "r13": 0
     },
     {
       "keyStr": "E minor",
@@ -338,7 +366,7 @@
       "r9": 0,
       "r10v": 0,
       "r11v": 0,
-      "r13": 45
+      "r13": 0
     },
     {
       "keyStr": "F major",
@@ -356,7 +384,7 @@
       "r9": 0,
       "r10v": 0,
       "r11v": 2,
-      "r13": 45
+      "r13": 0
     },
     {
       "keyStr": "F minor",
@@ -374,7 +402,7 @@
       "r9": 0,
       "r10v": 0,
       "r11v": 1,
-      "r13": 45
+      "r13": 0
     },
     {
       "keyStr": "Gb major",
@@ -392,7 +420,7 @@
       "r9": 0,
       "r10v": 0,
       "r11v": 1,
-      "r13": 45
+      "r13": 0
     },
     {
       "keyStr": "Gb minor",
@@ -410,7 +438,7 @@
       "r9": 0,
       "r10v": 0,
       "r11v": 1,
-      "r13": 45
+      "r13": 0
     },
     {
       "keyStr": "G major",
@@ -428,7 +456,7 @@
       "r9": 0,
       "r10v": 0,
       "r11v": 3,
-      "r13": 45
+      "r13": 0
     },
     {
       "keyStr": "G minor",
@@ -446,7 +474,7 @@
       "r9": 0,
       "r10v": 0,
       "r11v": 1,
-      "r13": 45
+      "r13": 0
     },
     {
       "keyStr": "Ab major",
@@ -464,7 +492,7 @@
       "r9": 0,
       "r10v": 0,
       "r11v": 1,
-      "r13": 45
+      "r13": 0
     },
     {
       "keyStr": "Ab minor",
@@ -482,7 +510,7 @@
       "r9": 0,
       "r10v": 0,
       "r11v": 3,
-      "r13": 45
+      "r13": 0
     },
     {
       "keyStr": "A major",
@@ -500,7 +528,7 @@
       "r9": 0,
       "r10v": 0,
       "r11v": 1,
-      "r13": 45
+      "r13": 0
     },
     {
       "keyStr": "A minor",
@@ -518,7 +546,7 @@
       "r9": 0,
       "r10v": 0,
       "r11v": 0,
-      "r13": 45
+      "r13": 0
     },
     {
       "keyStr": "Bb major",
@@ -536,7 +564,7 @@
       "r9": 0,
       "r10v": 0,
       "r11v": 0,
-      "r13": 45
+      "r13": 0
     },
     {
       "keyStr": "Bb minor",
@@ -554,7 +582,7 @@
       "r9": 0,
       "r10v": 0,
       "r11v": 0,
-      "r13": 45
+      "r13": 0
     },
     {
       "keyStr": "B major",
@@ -572,7 +600,7 @@
       "r9": 0,
       "r10v": 1,
       "r11v": 0,
-      "r13": 45
+      "r13": 0
     },
     {
       "keyStr": "B minor",
@@ -590,7 +618,7 @@
       "r9": 0,
       "r10v": 0,
       "r11v": 1,
-      "r13": 45
+      "r13": 0
     }
   ],
   "r12ScenarioMetrics": [
@@ -9081,3806 +9109,4440 @@
     {
       "pieceId": "auto_00_C_major_1",
       "scenario": "auto-24keys",
+      "cls": "R14u",
       "barBeatSix": "3.1.1",
       "detail": "Unidentified pitch-class set [2, 7, 9, 11]: ?{2,7,9,11} ([G3, A3, D4, B4])"
     },
     {
       "pieceId": "auto_00_C_major_1",
       "scenario": "auto-24keys",
+      "cls": "R14v",
       "barBeatSix": "14.1.1",
       "detail": "Diminished/half-diminished 7th with added extension (9) is non-standard common-practice vocabulary: viiø9 ([B2, A3, F4, D5, C#6])"
     },
     {
       "pieceId": "auto_00_C_major_1",
       "scenario": "auto-24keys",
+      "cls": "R14m",
       "barBeatSix": "3.1.1",
       "detail": "Bar 3 downbeat label mismatch: checker=\"?{2,7,9,11}\" vs engine=\"V7\" ([G3, A3, D4, B4])"
     },
     {
       "pieceId": "auto_00_C_major_1",
       "scenario": "auto-24keys",
+      "cls": "R14s",
       "barBeatSix": "9.1.1",
-      "detail": "Bar 9 downbeat label mismatch: checker=\"IVmaj7\" vs engine=\"IV7\" ([F2, A3, E4, C5])"
+      "detail": "Bar 9 downbeat spelling difference: checker=\"IVmaj7\" vs engine=\"IV7\" ([F2, A3, E4, C5])"
     },
     {
       "pieceId": "auto_00_C_major_1",
       "scenario": "auto-24keys",
+      "cls": "R14s",
       "barBeatSix": "12.1.1",
-      "detail": "Bar 12 downbeat label mismatch: checker=\"Imaj7\" vs engine=\"I7\" ([C2, G3, E4, B4])"
+      "detail": "Bar 12 downbeat spelling difference: checker=\"Imaj7\" vs engine=\"I7\" ([C2, G3, E4, B4])"
     },
     {
       "pieceId": "auto_00_C_major_1",
       "scenario": "auto-24keys",
+      "cls": "R14s",
       "barBeatSix": "13.1.1",
-      "detail": "Bar 13 downbeat label mismatch: checker=\"V9\" vs engine=\"V79\" ([G2, F3, D4, B4, A5])"
+      "detail": "Bar 13 downbeat spelling difference: checker=\"V9\" vs engine=\"V79\" ([G2, F3, D4, B4, A5])"
     },
     {
       "pieceId": "auto_00_C_major_1",
       "scenario": "auto-24keys",
+      "cls": "R14s",
       "barBeatSix": "14.1.1",
-      "detail": "Bar 14 downbeat label mismatch: checker=\"viiø9\" vs engine=\"vii°79\" ([B2, A3, F4, D5, C#6])"
+      "detail": "Bar 14 downbeat spelling difference: checker=\"viiø9\" vs engine=\"vii°79\" ([B2, A3, F4, D5, C#6])"
     },
     {
       "pieceId": "auto_00_C_major_1",
       "scenario": "auto-24keys",
+      "cls": "R14s",
       "barBeatSix": "15.1.1",
-      "detail": "Bar 15 downbeat label mismatch: checker=\"V9\" vs engine=\"V79\" ([G2, B3, F4, D5, A5])"
+      "detail": "Bar 15 downbeat spelling difference: checker=\"V9\" vs engine=\"V79\" ([G2, B3, F4, D5, A5])"
     },
     {
       "pieceId": "auto_00_C_major_2",
       "scenario": "auto-24keys",
+      "cls": "R14u",
       "barBeatSix": "2.1.1",
       "detail": "Unidentified pitch-class set [2, 7, 9, 11]: ?{2,7,9,11} ([G3, A3, D4, B4])"
     },
     {
       "pieceId": "auto_00_C_major_2",
       "scenario": "auto-24keys",
+      "cls": "R14v",
       "barBeatSix": "3.1.1",
       "detail": "Diminished/half-diminished 7th with added extension (9) is non-standard common-practice vocabulary: viiø9 ([B2, A3, F4, D5, C#6])"
     },
     {
       "pieceId": "auto_00_C_major_2",
       "scenario": "auto-24keys",
+      "cls": "R14m",
       "barBeatSix": "2.1.1",
       "detail": "Bar 2 downbeat label mismatch: checker=\"?{2,7,9,11}\" vs engine=\"V79\" ([G3, A3, D4, B4])"
     },
     {
       "pieceId": "auto_00_C_major_2",
       "scenario": "auto-24keys",
+      "cls": "R14s",
       "barBeatSix": "3.1.1",
-      "detail": "Bar 3 downbeat label mismatch: checker=\"viiø9\" vs engine=\"vii°79\" ([B2, A3, F4, D5, C#6])"
+      "detail": "Bar 3 downbeat spelling difference: checker=\"viiø9\" vs engine=\"vii°79\" ([B2, A3, F4, D5, C#6])"
     },
     {
       "pieceId": "auto_00_C_major_2",
       "scenario": "auto-24keys",
+      "cls": "R14s",
       "barBeatSix": "4.1.1",
-      "detail": "Bar 4 downbeat label mismatch: checker=\"Imaj9\" vs engine=\"I79\" ([C3, G3, E4, B5, D6])"
+      "detail": "Bar 4 downbeat spelling difference: checker=\"Imaj9\" vs engine=\"I79\" ([C3, G3, E4, B5, D6])"
     },
     {
       "pieceId": "auto_00_C_major_2",
       "scenario": "auto-24keys",
+      "cls": "R14s",
       "barBeatSix": "7.1.1",
-      "detail": "Bar 7 downbeat label mismatch: checker=\"viiø7\" vs engine=\"vii°7\" ([B2, F4, A4, D5])"
+      "detail": "Bar 7 downbeat spelling difference: checker=\"viiø7\" vs engine=\"vii°7\" ([B2, F4, A4, D5])"
     },
     {
       "pieceId": "auto_00_C_major_2",
       "scenario": "auto-24keys",
+      "cls": "R14s",
       "barBeatSix": "8.1.1",
-      "detail": "Bar 8 downbeat label mismatch: checker=\"Imaj7\" vs engine=\"I7\" ([C2, B3, G4, E5])"
+      "detail": "Bar 8 downbeat spelling difference: checker=\"Imaj7\" vs engine=\"I7\" ([C2, B3, G4, E5])"
     },
     {
       "pieceId": "auto_00_C_major_3",
       "scenario": "auto-24keys",
+      "cls": "R14u",
       "barBeatSix": "3.1.1",
       "detail": "Unidentified pitch-class set [2, 7, 9, 11]: ?{2,7,9,11} ([G2, A2, D3, B3])"
     },
     {
       "pieceId": "auto_00_C_major_3",
       "scenario": "auto-24keys",
+      "cls": "R14u",
       "barBeatSix": "4.1.1",
       "detail": "Unidentified pitch-class set [0, 2, 3, 4]: ?{0,2,3,4} ([C3, Eb3, E3, C4, D4])"
     },
     {
       "pieceId": "auto_00_C_major_3",
       "scenario": "auto-24keys",
+      "cls": "R14u",
       "barBeatSix": "5.1.1",
       "detail": "Unidentified pitch-class set [0, 3, 4]: ?{0,3,4} ([C3, Eb3, E3, E4])"
     },
     {
       "pieceId": "auto_00_C_major_3",
       "scenario": "auto-24keys",
+      "cls": "R14u",
       "barBeatSix": "6.1.1",
       "detail": "Unidentified pitch-class set [5, 7, 9]: ?{5,7,9} ([F3, G3, A3, F4])"
     },
     {
       "pieceId": "auto_00_C_major_3",
       "scenario": "auto-24keys",
+      "cls": "R14m",
       "barBeatSix": "3.1.1",
       "detail": "Bar 3 downbeat label mismatch: checker=\"?{2,7,9,11}\" vs engine=\"V7\" ([G2, A2, D3, B3])"
     },
     {
       "pieceId": "auto_00_C_major_3",
       "scenario": "auto-24keys",
+      "cls": "R14m",
       "barBeatSix": "4.1.1",
       "detail": "Bar 4 downbeat label mismatch: checker=\"?{0,2,3,4}\" vs engine=\"I79\" ([C3, Eb3, E3, C4, D4])"
     },
     {
       "pieceId": "auto_00_C_major_3",
       "scenario": "auto-24keys",
+      "cls": "R14m",
       "barBeatSix": "5.1.1",
       "detail": "Bar 5 downbeat label mismatch: checker=\"?{0,3,4}\" vs engine=\"I\" ([C3, Eb3, E3, E4])"
     },
     {
       "pieceId": "auto_00_C_major_3",
       "scenario": "auto-24keys",
+      "cls": "R14m",
       "barBeatSix": "6.1.1",
       "detail": "Bar 6 downbeat label mismatch: checker=\"?{5,7,9}\" vs engine=\"IV\" ([F3, G3, A3, F4])"
     },
     {
       "pieceId": "auto_00_C_major_3",
       "scenario": "auto-24keys",
+      "cls": "R14m",
       "barBeatSix": "7.1.1",
       "detail": "Bar 7 downbeat label mismatch: checker=\"V9\" vs engine=\"V7\" ([G3, A3, B3, F4])"
     },
     {
       "pieceId": "auto_00_C_major_3",
       "scenario": "auto-24keys",
+      "cls": "R14m",
       "barBeatSix": "8.1.1",
       "detail": "Bar 8 downbeat label mismatch: checker=\"V4/2(11)/V\" vs engine=\"I79\" ([C3, F#3, G3, E4, D5])"
     },
     {
       "pieceId": "auto_00_C_major_3",
       "scenario": "auto-24keys",
+      "cls": "R14s",
       "barBeatSix": "12.1.1",
-      "detail": "Bar 12 downbeat label mismatch: checker=\"Imaj9\" vs engine=\"I79\" ([C3, G3, E4, B4, D5])"
+      "detail": "Bar 12 downbeat spelling difference: checker=\"Imaj9\" vs engine=\"I79\" ([C3, G3, E4, B4, D5])"
     },
     {
       "pieceId": "auto_00_C_minor_1",
       "scenario": "auto-24keys",
+      "cls": "R14u",
       "barBeatSix": "3.1.1",
       "detail": "Unidentified pitch-class set [2, 7, 9, 11]: ?{2,7,9,11} ([G3, A3, D4, B4])"
     },
     {
       "pieceId": "auto_00_C_minor_1",
       "scenario": "auto-24keys",
+      "cls": "R14v",
       "barBeatSix": "14.1.1",
       "detail": "Diminished/half-diminished 7th with added extension (9) is non-standard common-practice vocabulary: vii°9 ([B2, Ab3, F4, D5, C#6])"
     },
     {
       "pieceId": "auto_00_C_minor_1",
       "scenario": "auto-24keys",
+      "cls": "R14m",
       "barBeatSix": "3.1.1",
       "detail": "Bar 3 downbeat label mismatch: checker=\"?{2,7,9,11}\" vs engine=\"V7\" ([G3, A3, D4, B4])"
     },
     {
       "pieceId": "auto_00_C_minor_1",
       "scenario": "auto-24keys",
+      "cls": "R14s",
       "barBeatSix": "10.1.1",
-      "detail": "Bar 10 downbeat label mismatch: checker=\"iiø7\" vs engine=\"ii°7\" ([D3, Ab3, F4, C5])"
+      "detail": "Bar 10 downbeat spelling difference: checker=\"iiø7\" vs engine=\"ii°7\" ([D3, Ab3, F4, C5])"
     },
     {
       "pieceId": "auto_00_C_minor_1",
       "scenario": "auto-24keys",
+      "cls": "R14s",
       "barBeatSix": "13.1.1",
-      "detail": "Bar 13 downbeat label mismatch: checker=\"V9\" vs engine=\"V79\" ([G2, F3, D4, B4, Ab5])"
+      "detail": "Bar 13 downbeat spelling difference: checker=\"V9\" vs engine=\"V79\" ([G2, F3, D4, B4, Ab5])"
     },
     {
       "pieceId": "auto_00_C_minor_1",
       "scenario": "auto-24keys",
+      "cls": "R14s",
       "barBeatSix": "14.1.1",
-      "detail": "Bar 14 downbeat label mismatch: checker=\"vii°9\" vs engine=\"vii°79\" ([B2, Ab3, F4, D5, C#6])"
+      "detail": "Bar 14 downbeat spelling difference: checker=\"vii°9\" vs engine=\"vii°79\" ([B2, Ab3, F4, D5, C#6])"
     },
     {
       "pieceId": "auto_00_C_minor_1",
       "scenario": "auto-24keys",
+      "cls": "R14m",
       "barBeatSix": "15.1.1",
       "detail": "Bar 15 downbeat label mismatch: checker=\"V13\" vs engine=\"V79\" ([G2, F3, D4, B5, E6])"
     },
     {
       "pieceId": "auto_00_C_minor_2",
       "scenario": "auto-24keys",
+      "cls": "R14u",
       "barBeatSix": "2.1.1",
       "detail": "Unidentified pitch-class set [2, 7, 8, 9, 11]: ?{2,7,8,9,11} ([G3, A3, D4, B4, Ab5])"
     },
     {
       "pieceId": "auto_00_C_minor_2",
       "scenario": "auto-24keys",
+      "cls": "R14v",
       "barBeatSix": "3.1.1",
       "detail": "Diminished/half-diminished 7th with added extension (9) is non-standard common-practice vocabulary: vii°9 ([B2, F3, D4, Ab5, C#6])"
     },
     {
       "pieceId": "auto_00_C_minor_2",
       "scenario": "auto-24keys",
+      "cls": "R14m",
       "barBeatSix": "2.1.1",
       "detail": "Bar 2 downbeat label mismatch: checker=\"?{2,7,8,9,11}\" vs engine=\"V79\" ([G3, A3, D4, B4, Ab5])"
     },
     {
       "pieceId": "auto_00_C_minor_2",
       "scenario": "auto-24keys",
+      "cls": "R14s",
       "barBeatSix": "3.1.1",
-      "detail": "Bar 3 downbeat label mismatch: checker=\"vii°9\" vs engine=\"vii°79\" ([B2, F3, D4, Ab5, C#6])"
+      "detail": "Bar 3 downbeat spelling difference: checker=\"vii°9\" vs engine=\"vii°79\" ([B2, F3, D4, Ab5, C#6])"
     },
     {
       "pieceId": "auto_00_C_minor_2",
       "scenario": "auto-24keys",
+      "cls": "R14s",
       "barBeatSix": "4.1.1",
-      "detail": "Bar 4 downbeat label mismatch: checker=\"i9\" vs engine=\"i79\" ([C3, Bb3, G4, Eb5, D6])"
+      "detail": "Bar 4 downbeat spelling difference: checker=\"i9\" vs engine=\"i79\" ([C3, Bb3, G4, Eb5, D6])"
     },
     {
       "pieceId": "auto_00_C_minor_2",
       "scenario": "auto-24keys",
+      "cls": "R14s",
       "barBeatSix": "5.1.1",
-      "detail": "Bar 5 downbeat label mismatch: checker=\"iiø7\" vs engine=\"ii°7\" ([D3, C4, Ab4, F5])"
+      "detail": "Bar 5 downbeat spelling difference: checker=\"iiø7\" vs engine=\"ii°7\" ([D3, C4, Ab4, F5])"
     },
     {
       "pieceId": "auto_00_C_minor_3",
       "scenario": "auto-24keys",
+      "cls": "R14u",
       "barBeatSix": "3.1.1",
       "detail": "Unidentified pitch-class set [2, 7, 9, 11]: ?{2,7,9,11} ([G2, A2, D3, B3])"
     },
     {
       "pieceId": "auto_00_C_minor_3",
       "scenario": "auto-24keys",
+      "cls": "R14u",
       "barBeatSix": "4.1.1",
       "detail": "Unidentified pitch-class set [0, 2, 3, 4]: ?{0,2,3,4} ([C3, Eb3, E3, C4, D4])"
     },
     {
       "pieceId": "auto_00_C_minor_3",
       "scenario": "auto-24keys",
+      "cls": "R14u",
       "barBeatSix": "5.1.1",
       "detail": "Unidentified pitch-class set [0, 3, 4]: ?{0,3,4} ([C3, Eb3, E3, Eb4])"
     },
     {
       "pieceId": "auto_00_C_minor_3",
       "scenario": "auto-24keys",
+      "cls": "R14u",
       "barBeatSix": "6.1.1",
       "detail": "Unidentified pitch-class set [5, 7, 9]: ?{5,7,9} ([F3, G3, A3, F4])"
     },
     {
       "pieceId": "auto_00_C_minor_3",
       "scenario": "auto-24keys",
+      "cls": "R14u",
       "barBeatSix": "11.1.1",
       "detail": "Unidentified pitch-class set [2, 7, 9, 11]: ?{2,7,9,11} ([G3, A3, D4, B4])"
     },
     {
       "pieceId": "auto_00_C_minor_3",
       "scenario": "auto-24keys",
+      "cls": "R14m",
       "barBeatSix": "3.1.1",
       "detail": "Bar 3 downbeat label mismatch: checker=\"?{2,7,9,11}\" vs engine=\"V7\" ([G2, A2, D3, B3])"
     },
     {
       "pieceId": "auto_00_C_minor_3",
       "scenario": "auto-24keys",
+      "cls": "R14m",
       "barBeatSix": "4.1.1",
       "detail": "Bar 4 downbeat label mismatch: checker=\"?{0,2,3,4}\" vs engine=\"i79\" ([C3, Eb3, E3, C4, D4])"
     },
     {
       "pieceId": "auto_00_C_minor_3",
       "scenario": "auto-24keys",
+      "cls": "R14m",
       "barBeatSix": "5.1.1",
       "detail": "Bar 5 downbeat label mismatch: checker=\"?{0,3,4}\" vs engine=\"i\" ([C3, Eb3, E3, Eb4])"
     },
     {
       "pieceId": "auto_00_C_minor_3",
       "scenario": "auto-24keys",
+      "cls": "R14m",
       "barBeatSix": "6.1.1",
       "detail": "Bar 6 downbeat label mismatch: checker=\"?{5,7,9}\" vs engine=\"iv\" ([F3, G3, A3, F4])"
     },
     {
       "pieceId": "auto_00_C_minor_3",
       "scenario": "auto-24keys",
+      "cls": "R14m",
       "barBeatSix": "7.1.1",
       "detail": "Bar 7 downbeat label mismatch: checker=\"V9\" vs engine=\"V7\" ([G3, A3, B3, F4])"
     },
     {
       "pieceId": "auto_00_C_minor_3",
       "scenario": "auto-24keys",
+      "cls": "R14m",
       "barBeatSix": "8.1.1",
       "detail": "Bar 8 downbeat label mismatch: checker=\"V4/2(11)/V\" vs engine=\"i79\" ([C3, F#3, G3, Eb4, D5])"
     },
     {
       "pieceId": "auto_00_C_minor_3",
       "scenario": "auto-24keys",
+      "cls": "R14m",
       "barBeatSix": "11.1.1",
       "detail": "Bar 11 downbeat label mismatch: checker=\"?{2,7,9,11}\" vs engine=\"V7\" ([G3, A3, D4, B4])"
     },
     {
       "pieceId": "auto_00_C_minor_3",
       "scenario": "auto-24keys",
+      "cls": "R14s",
       "barBeatSix": "12.1.1",
-      "detail": "Bar 12 downbeat label mismatch: checker=\"i9\" vs engine=\"i79\" ([C3, Bb3, Eb4, C5, D5])"
+      "detail": "Bar 12 downbeat spelling difference: checker=\"i9\" vs engine=\"i79\" ([C3, Bb3, Eb4, C5, D5])"
     },
     {
       "pieceId": "auto_01_Db_major_1",
       "scenario": "auto-24keys",
+      "cls": "R14u",
       "barBeatSix": "3.1.1",
       "detail": "Unidentified pitch-class set [0, 3, 8, 10]: ?{0,3,8,10} ([Ab3, Bb3, Eb4, C5])"
     },
     {
       "pieceId": "auto_01_Db_major_1",
       "scenario": "auto-24keys",
+      "cls": "R14v",
       "barBeatSix": "14.1.1",
       "detail": "Diminished/half-diminished 7th with added extension (9) is non-standard common-practice vocabulary: viiø9 ([C2, F#3, Eb4, Bb5, D6])"
     },
     {
       "pieceId": "auto_01_Db_major_1",
       "scenario": "auto-24keys",
+      "cls": "R14m",
       "barBeatSix": "3.1.1",
       "detail": "Bar 3 downbeat label mismatch: checker=\"?{0,3,8,10}\" vs engine=\"V7\" ([Ab3, Bb3, Eb4, C5])"
     },
     {
       "pieceId": "auto_01_Db_major_1",
       "scenario": "auto-24keys",
+      "cls": "R14s",
       "barBeatSix": "9.1.1",
-      "detail": "Bar 9 downbeat label mismatch: checker=\"IVmaj7\" vs engine=\"IV7\" ([F#2, Bb3, F4, C#5])"
+      "detail": "Bar 9 downbeat spelling difference: checker=\"IVmaj7\" vs engine=\"IV7\" ([F#2, Bb3, F4, C#5])"
     },
     {
       "pieceId": "auto_01_Db_major_1",
       "scenario": "auto-24keys",
+      "cls": "R14s",
       "barBeatSix": "12.1.1",
-      "detail": "Bar 12 downbeat label mismatch: checker=\"Imaj7\" vs engine=\"I7\" ([C#2, F3, C4, C#5])"
+      "detail": "Bar 12 downbeat spelling difference: checker=\"Imaj7\" vs engine=\"I7\" ([C#2, F3, C4, C#5])"
     },
     {
       "pieceId": "auto_01_Db_major_1",
       "scenario": "auto-24keys",
+      "cls": "R14s",
       "barBeatSix": "13.1.1",
-      "detail": "Bar 13 downbeat label mismatch: checker=\"V9\" vs engine=\"V79\" ([Ab2, F#3, Eb4, C5, Bb5])"
+      "detail": "Bar 13 downbeat spelling difference: checker=\"V9\" vs engine=\"V79\" ([Ab2, F#3, Eb4, C5, Bb5])"
     },
     {
       "pieceId": "auto_01_Db_major_1",
       "scenario": "auto-24keys",
+      "cls": "R14s",
       "barBeatSix": "14.1.1",
-      "detail": "Bar 14 downbeat label mismatch: checker=\"viiø9\" vs engine=\"vii°79\" ([C2, F#3, Eb4, Bb5, D6])"
+      "detail": "Bar 14 downbeat spelling difference: checker=\"viiø9\" vs engine=\"vii°79\" ([C2, F#3, Eb4, Bb5, D6])"
     },
     {
       "pieceId": "auto_01_Db_major_1",
       "scenario": "auto-24keys",
+      "cls": "R14m",
       "barBeatSix": "15.1.1",
       "detail": "Bar 15 downbeat label mismatch: checker=\"V13\" vs engine=\"V79\" ([Ab2, F#3, Eb4, C6, E6])"
     },
     {
       "pieceId": "auto_01_Db_major_2",
       "scenario": "auto-24keys",
+      "cls": "R14u",
       "barBeatSix": "2.1.1",
       "detail": "Unidentified pitch-class set [0, 3, 8, 10]: ?{0,3,8,10} ([Ab3, Bb3, Eb4, C5])"
     },
     {
       "pieceId": "auto_01_Db_major_2",
       "scenario": "auto-24keys",
+      "cls": "R14v",
       "barBeatSix": "3.1.1",
       "detail": "Diminished/half-diminished 7th with added extension (9) is non-standard common-practice vocabulary: viiø9 ([C3, Bb3, F#4, Eb5, D6])"
     },
     {
       "pieceId": "auto_01_Db_major_2",
       "scenario": "auto-24keys",
+      "cls": "R14m",
       "barBeatSix": "2.1.1",
       "detail": "Bar 2 downbeat label mismatch: checker=\"?{0,3,8,10}\" vs engine=\"V79\" ([Ab3, Bb3, Eb4, C5])"
     },
     {
       "pieceId": "auto_01_Db_major_2",
       "scenario": "auto-24keys",
+      "cls": "R14s",
       "barBeatSix": "3.1.1",
-      "detail": "Bar 3 downbeat label mismatch: checker=\"viiø9\" vs engine=\"vii°79\" ([C3, Bb3, F#4, Eb5, D6])"
+      "detail": "Bar 3 downbeat spelling difference: checker=\"viiø9\" vs engine=\"vii°79\" ([C3, Bb3, F#4, Eb5, D6])"
     },
     {
       "pieceId": "auto_01_Db_major_2",
       "scenario": "auto-24keys",
+      "cls": "R14s",
       "barBeatSix": "4.1.1",
-      "detail": "Bar 4 downbeat label mismatch: checker=\"Imaj9\" vs engine=\"I79\" ([C#3, Ab3, F4, C6, Eb6])"
+      "detail": "Bar 4 downbeat spelling difference: checker=\"Imaj9\" vs engine=\"I79\" ([C#3, Ab3, F4, C6, Eb6])"
     },
     {
       "pieceId": "auto_01_Db_major_2",
       "scenario": "auto-24keys",
+      "cls": "R14s",
       "barBeatSix": "7.1.1",
-      "detail": "Bar 7 downbeat label mismatch: checker=\"viiø7\" vs engine=\"vii°7\" ([C3, F#4, Bb4, Eb5])"
+      "detail": "Bar 7 downbeat spelling difference: checker=\"viiø7\" vs engine=\"vii°7\" ([C3, F#4, Bb4, Eb5])"
     },
     {
       "pieceId": "auto_01_Db_major_2",
       "scenario": "auto-24keys",
+      "cls": "R14s",
       "barBeatSix": "8.1.1",
-      "detail": "Bar 8 downbeat label mismatch: checker=\"Imaj7\" vs engine=\"I7\" ([C#2, C4, Ab4, F5])"
+      "detail": "Bar 8 downbeat spelling difference: checker=\"Imaj7\" vs engine=\"I7\" ([C#2, C4, Ab4, F5])"
     },
     {
       "pieceId": "auto_01_Db_major_3",
       "scenario": "auto-24keys",
+      "cls": "R14u",
       "barBeatSix": "4.1.1",
       "detail": "Unidentified pitch-class set [1, 3, 5]: ?{1,3,5} ([C#3, Eb3, F3, C#4])"
     },
     {
       "pieceId": "auto_01_Db_major_3",
       "scenario": "auto-24keys",
+      "cls": "R14u",
       "barBeatSix": "5.1.1",
       "detail": "Unidentified pitch-class set [1, 4, 5]: ?{1,4,5} ([C#3, E3, F3, C#4])"
     },
     {
       "pieceId": "auto_01_Db_major_3",
       "scenario": "auto-24keys",
+      "cls": "R14u",
       "barBeatSix": "6.1.1",
       "detail": "Unidentified pitch-class set [6, 8, 10]: ?{6,8,10} ([F#3, Ab3, Bb3, Bb4])"
     },
     {
       "pieceId": "auto_01_Db_major_3",
       "scenario": "auto-24keys",
+      "cls": "R14u",
       "barBeatSix": "8.1.1",
       "detail": "Unidentified pitch-class set [1, 3, 5, 8]: ?{1,3,5,8} ([C#3, Eb3, Ab3, F4])"
     },
     {
       "pieceId": "auto_01_Db_major_3",
       "scenario": "auto-24keys",
+      "cls": "R14u",
       "barBeatSix": "9.1.1",
       "detail": "Unidentified pitch-class set [1, 3, 5, 8]: ?{1,3,5,8} ([C#3, Eb3, Ab3, F4])"
     },
     {
       "pieceId": "auto_01_Db_major_3",
       "scenario": "auto-24keys",
+      "cls": "R14u",
       "barBeatSix": "10.1.1",
       "detail": "Unidentified pitch-class set [1, 3, 5, 8]: ?{1,3,5,8} ([C#3, Eb3, Ab3, F4])"
     },
     {
       "pieceId": "auto_01_Db_major_3",
       "scenario": "auto-24keys",
+      "cls": "R14u",
       "barBeatSix": "12.1.1",
       "detail": "Unidentified pitch-class set [1, 3, 5, 8]: ?{1,3,5,8} ([C#3, Eb3, Ab3, F4])"
     },
     {
       "pieceId": "auto_01_Db_major_3",
       "scenario": "auto-24keys",
+      "cls": "R14u",
       "barBeatSix": "13.1.1",
       "detail": "Unidentified pitch-class set [1, 3, 5, 8]: ?{1,3,5,8} ([C#3, Eb3, Ab3, F4])"
     },
     {
       "pieceId": "auto_01_Db_major_3",
       "scenario": "auto-24keys",
+      "cls": "R14m",
       "barBeatSix": "4.1.1",
       "detail": "Bar 4 downbeat label mismatch: checker=\"?{1,3,5}\" vs engine=\"I79\" ([C#3, Eb3, F3, C#4])"
     },
     {
       "pieceId": "auto_01_Db_major_3",
       "scenario": "auto-24keys",
+      "cls": "R14m",
       "barBeatSix": "5.1.1",
       "detail": "Bar 5 downbeat label mismatch: checker=\"?{1,4,5}\" vs engine=\"I\" ([C#3, E3, F3, C#4])"
     },
     {
       "pieceId": "auto_01_Db_major_3",
       "scenario": "auto-24keys",
+      "cls": "R14m",
       "barBeatSix": "6.1.1",
       "detail": "Bar 6 downbeat label mismatch: checker=\"?{6,8,10}\" vs engine=\"IV\" ([F#3, Ab3, Bb3, Bb4])"
     },
     {
       "pieceId": "auto_01_Db_major_3",
       "scenario": "auto-24keys",
+      "cls": "R14m",
       "barBeatSix": "7.1.1",
       "detail": "Bar 7 downbeat label mismatch: checker=\"V9\" vs engine=\"V7\" ([Ab3, Bb3, C4, F#4])"
     },
     {
       "pieceId": "auto_01_Db_major_3",
       "scenario": "auto-24keys",
+      "cls": "R14m",
       "barBeatSix": "8.1.1",
       "detail": "Bar 8 downbeat label mismatch: checker=\"?{1,3,5,8}\" vs engine=\"I79\" ([C#3, Eb3, Ab3, F4])"
     },
     {
       "pieceId": "auto_01_Db_major_3",
       "scenario": "auto-24keys",
+      "cls": "R14m",
       "barBeatSix": "9.1.1",
       "detail": "Bar 9 downbeat label mismatch: checker=\"?{1,3,5,8}\" vs engine=\"I\" ([C#3, Eb3, Ab3, F4])"
     },
     {
       "pieceId": "auto_01_Db_major_3",
       "scenario": "auto-24keys",
+      "cls": "R14m",
       "barBeatSix": "10.1.1",
       "detail": "Bar 10 downbeat label mismatch: checker=\"?{1,3,5,8}\" vs engine=\"I\" ([C#3, Eb3, Ab3, F4])"
     },
     {
       "pieceId": "auto_01_Db_major_3",
       "scenario": "auto-24keys",
+      "cls": "R14m",
       "barBeatSix": "11.1.1",
       "detail": "Bar 11 downbeat label mismatch: checker=\"V9\" vs engine=\"V7\" ([Ab3, Bb3, C4, F#4])"
     },
     {
       "pieceId": "auto_01_Db_major_3",
       "scenario": "auto-24keys",
+      "cls": "R14m",
       "barBeatSix": "12.1.1",
       "detail": "Bar 12 downbeat label mismatch: checker=\"?{1,3,5,8}\" vs engine=\"I79\" ([C#3, Eb3, Ab3, F4])"
     },
     {
       "pieceId": "auto_01_Db_major_3",
       "scenario": "auto-24keys",
+      "cls": "R14m",
       "barBeatSix": "13.1.1",
       "detail": "Bar 13 downbeat label mismatch: checker=\"?{1,3,5,8}\" vs engine=\"I\" ([C#3, Eb3, Ab3, F4])"
     },
     {
       "pieceId": "auto_01_Db_minor_1",
       "scenario": "auto-24keys",
+      "cls": "R14u",
       "barBeatSix": "3.1.1",
       "detail": "Unidentified pitch-class set [0, 3, 8, 10]: ?{0,3,8,10} ([Ab3, Bb3, Eb4, C5])"
     },
     {
       "pieceId": "auto_01_Db_minor_1",
       "scenario": "auto-24keys",
+      "cls": "R14v",
       "barBeatSix": "14.1.1",
       "detail": "Diminished/half-diminished 7th with added extension (9) is non-standard common-practice vocabulary: vii°9 ([C2, F#3, Eb4, A5, D6])"
     },
     {
       "pieceId": "auto_01_Db_minor_1",
       "scenario": "auto-24keys",
+      "cls": "R14m",
       "barBeatSix": "3.1.1",
       "detail": "Bar 3 downbeat label mismatch: checker=\"?{0,3,8,10}\" vs engine=\"V7\" ([Ab3, Bb3, Eb4, C5])"
     },
     {
       "pieceId": "auto_01_Db_minor_1",
       "scenario": "auto-24keys",
+      "cls": "R14s",
       "barBeatSix": "10.1.1",
-      "detail": "Bar 10 downbeat label mismatch: checker=\"iiø7\" vs engine=\"ii°7\" ([Eb2, A3, F#4, C#5])"
+      "detail": "Bar 10 downbeat spelling difference: checker=\"iiø7\" vs engine=\"ii°7\" ([Eb2, A3, F#4, C#5])"
     },
     {
       "pieceId": "auto_01_Db_minor_1",
       "scenario": "auto-24keys",
+      "cls": "R14s",
       "barBeatSix": "13.1.1",
-      "detail": "Bar 13 downbeat label mismatch: checker=\"V9\" vs engine=\"V79\" ([Ab2, F#3, Eb4, C5, A5])"
+      "detail": "Bar 13 downbeat spelling difference: checker=\"V9\" vs engine=\"V79\" ([Ab2, F#3, Eb4, C5, A5])"
     },
     {
       "pieceId": "auto_01_Db_minor_1",
       "scenario": "auto-24keys",
+      "cls": "R14s",
       "barBeatSix": "14.1.1",
-      "detail": "Bar 14 downbeat label mismatch: checker=\"vii°9\" vs engine=\"vii°79\" ([C2, F#3, Eb4, A5, D6])"
+      "detail": "Bar 14 downbeat spelling difference: checker=\"vii°9\" vs engine=\"vii°79\" ([C2, F#3, Eb4, A5, D6])"
     },
     {
       "pieceId": "auto_01_Db_minor_1",
       "scenario": "auto-24keys",
+      "cls": "R14m",
       "barBeatSix": "15.1.1",
       "detail": "Bar 15 downbeat label mismatch: checker=\"V13\" vs engine=\"V79\" ([Ab2, F#3, Eb4, C6, E6])"
     },
     {
       "pieceId": "auto_01_Db_minor_2",
       "scenario": "auto-24keys",
+      "cls": "R14u",
       "barBeatSix": "2.1.1",
       "detail": "Unidentified pitch-class set [0, 3, 8, 9, 10]: ?{0,3,8,9,10} ([Ab3, Bb3, Eb4, C5, A5])"
     },
     {
       "pieceId": "auto_01_Db_minor_2",
       "scenario": "auto-24keys",
+      "cls": "R14v",
       "barBeatSix": "3.1.1",
       "detail": "Diminished/half-diminished 7th with added extension (9) is non-standard common-practice vocabulary: vii°9 ([C3, F#3, Eb4, A5, D6])"
     },
     {
       "pieceId": "auto_01_Db_minor_2",
       "scenario": "auto-24keys",
+      "cls": "R14m",
       "barBeatSix": "2.1.1",
       "detail": "Bar 2 downbeat label mismatch: checker=\"?{0,3,8,9,10}\" vs engine=\"V79\" ([Ab3, Bb3, Eb4, C5, A5])"
     },
     {
       "pieceId": "auto_01_Db_minor_2",
       "scenario": "auto-24keys",
+      "cls": "R14s",
       "barBeatSix": "3.1.1",
-      "detail": "Bar 3 downbeat label mismatch: checker=\"vii°9\" vs engine=\"vii°79\" ([C3, F#3, Eb4, A5, D6])"
+      "detail": "Bar 3 downbeat spelling difference: checker=\"vii°9\" vs engine=\"vii°79\" ([C3, F#3, Eb4, A5, D6])"
     },
     {
       "pieceId": "auto_01_Db_minor_2",
       "scenario": "auto-24keys",
+      "cls": "R14s",
       "barBeatSix": "4.1.1",
-      "detail": "Bar 4 downbeat label mismatch: checker=\"i9\" vs engine=\"i79\" ([C#3, B3, Ab4, E5, Eb6])"
+      "detail": "Bar 4 downbeat spelling difference: checker=\"i9\" vs engine=\"i79\" ([C#3, B3, Ab4, E5, Eb6])"
     },
     {
       "pieceId": "auto_01_Db_minor_2",
       "scenario": "auto-24keys",
+      "cls": "R14s",
       "barBeatSix": "5.1.1",
-      "detail": "Bar 5 downbeat label mismatch: checker=\"iiø7\" vs engine=\"ii°7\" ([Eb3, C#4, A4, F#5])"
+      "detail": "Bar 5 downbeat spelling difference: checker=\"iiø7\" vs engine=\"ii°7\" ([Eb3, C#4, A4, F#5])"
     },
     {
       "pieceId": "auto_01_Db_minor_3",
       "scenario": "auto-24keys",
+      "cls": "R14u",
       "barBeatSix": "3.1.1",
       "detail": "Unidentified pitch-class set [0, 3, 8, 10]: ?{0,3,8,10} ([Ab2, Bb2, Eb3, C4])"
     },
     {
       "pieceId": "auto_01_Db_minor_3",
       "scenario": "auto-24keys",
+      "cls": "R14u",
       "barBeatSix": "4.1.1",
       "detail": "Unidentified pitch-class set [1, 3, 4, 5]: ?{1,3,4,5} ([C#3, E3, F3, C#4, Eb4])"
     },
     {
       "pieceId": "auto_01_Db_minor_3",
       "scenario": "auto-24keys",
+      "cls": "R14u",
       "barBeatSix": "5.1.1",
       "detail": "Unidentified pitch-class set [1, 4, 5]: ?{1,4,5} ([C#3, E3, F3, E4])"
     },
     {
       "pieceId": "auto_01_Db_minor_3",
       "scenario": "auto-24keys",
+      "cls": "R14u",
       "barBeatSix": "6.1.1",
       "detail": "Unidentified pitch-class set [6, 8, 10]: ?{6,8,10} ([F#3, Ab3, Bb3, F#4])"
     },
     {
       "pieceId": "auto_01_Db_minor_3",
       "scenario": "auto-24keys",
+      "cls": "R14u",
       "barBeatSix": "11.1.1",
       "detail": "Unidentified pitch-class set [0, 3, 8, 10]: ?{0,3,8,10} ([Ab3, Bb3, Eb4, C5])"
     },
     {
       "pieceId": "auto_01_Db_minor_3",
       "scenario": "auto-24keys",
+      "cls": "R14m",
       "barBeatSix": "3.1.1",
       "detail": "Bar 3 downbeat label mismatch: checker=\"?{0,3,8,10}\" vs engine=\"V7\" ([Ab2, Bb2, Eb3, C4])"
     },
     {
       "pieceId": "auto_01_Db_minor_3",
       "scenario": "auto-24keys",
+      "cls": "R14m",
       "barBeatSix": "4.1.1",
       "detail": "Bar 4 downbeat label mismatch: checker=\"?{1,3,4,5}\" vs engine=\"i79\" ([C#3, E3, F3, C#4, Eb4])"
     },
     {
       "pieceId": "auto_01_Db_minor_3",
       "scenario": "auto-24keys",
+      "cls": "R14m",
       "barBeatSix": "5.1.1",
       "detail": "Bar 5 downbeat label mismatch: checker=\"?{1,4,5}\" vs engine=\"i\" ([C#3, E3, F3, E4])"
     },
     {
       "pieceId": "auto_01_Db_minor_3",
       "scenario": "auto-24keys",
+      "cls": "R14m",
       "barBeatSix": "6.1.1",
       "detail": "Bar 6 downbeat label mismatch: checker=\"?{6,8,10}\" vs engine=\"iv\" ([F#3, Ab3, Bb3, F#4])"
     },
     {
       "pieceId": "auto_01_Db_minor_3",
       "scenario": "auto-24keys",
+      "cls": "R14m",
       "barBeatSix": "7.1.1",
       "detail": "Bar 7 downbeat label mismatch: checker=\"V9\" vs engine=\"V7\" ([Ab3, Bb3, C4, F#4])"
     },
     {
       "pieceId": "auto_01_Db_minor_3",
       "scenario": "auto-24keys",
+      "cls": "R14m",
       "barBeatSix": "8.1.1",
       "detail": "Bar 8 downbeat label mismatch: checker=\"V4/2(11)/V\" vs engine=\"i79\" ([C#3, G3, Ab3, E4, Eb5])"
     },
     {
       "pieceId": "auto_01_Db_minor_3",
       "scenario": "auto-24keys",
+      "cls": "R14m",
       "barBeatSix": "11.1.1",
       "detail": "Bar 11 downbeat label mismatch: checker=\"?{0,3,8,10}\" vs engine=\"V7\" ([Ab3, Bb3, Eb4, C5])"
     },
     {
       "pieceId": "auto_01_Db_minor_3",
       "scenario": "auto-24keys",
+      "cls": "R14s",
       "barBeatSix": "12.1.1",
-      "detail": "Bar 12 downbeat label mismatch: checker=\"i9\" vs engine=\"i79\" ([C#3, B3, E4, C#5, Eb5])"
+      "detail": "Bar 12 downbeat spelling difference: checker=\"i9\" vs engine=\"i79\" ([C#3, B3, E4, C#5, Eb5])"
     },
     {
       "pieceId": "auto_02_D_major_1",
       "scenario": "auto-24keys",
+      "cls": "R14u",
       "barBeatSix": "3.1.1",
       "detail": "Unidentified pitch-class set [1, 3, 4, 9]: ?{1,3,4,9} ([A3, Eb4, E4, C#5])"
     },
     {
       "pieceId": "auto_02_D_major_1",
       "scenario": "auto-24keys",
+      "cls": "R14v",
       "barBeatSix": "14.1.1",
       "detail": "Diminished/half-diminished 7th with added extension (9) is non-standard common-practice vocabulary: viiø9 ([C#2, G3, E4, B5, Eb6])"
     },
     {
       "pieceId": "auto_02_D_major_1",
       "scenario": "auto-24keys",
+      "cls": "R14m",
       "barBeatSix": "3.1.1",
       "detail": "Bar 3 downbeat label mismatch: checker=\"?{1,3,4,9}\" vs engine=\"V7\" ([A3, Eb4, E4, C#5])"
     },
     {
       "pieceId": "auto_02_D_major_1",
       "scenario": "auto-24keys",
+      "cls": "R14s",
       "barBeatSix": "9.1.1",
-      "detail": "Bar 9 downbeat label mismatch: checker=\"IVmaj7\" vs engine=\"IV7\" ([G2, B3, F#4, D5])"
+      "detail": "Bar 9 downbeat spelling difference: checker=\"IVmaj7\" vs engine=\"IV7\" ([G2, B3, F#4, D5])"
     },
     {
       "pieceId": "auto_02_D_major_1",
       "scenario": "auto-24keys",
+      "cls": "R14s",
       "barBeatSix": "12.1.1",
-      "detail": "Bar 12 downbeat label mismatch: checker=\"Imaj7\" vs engine=\"I7\" ([D2, F#3, C#4, D5])"
+      "detail": "Bar 12 downbeat spelling difference: checker=\"Imaj7\" vs engine=\"I7\" ([D2, F#3, C#4, D5])"
     },
     {
       "pieceId": "auto_02_D_major_1",
       "scenario": "auto-24keys",
+      "cls": "R14s",
       "barBeatSix": "13.1.1",
-      "detail": "Bar 13 downbeat label mismatch: checker=\"V9\" vs engine=\"V79\" ([A2, G3, E4, C#5, B5])"
+      "detail": "Bar 13 downbeat spelling difference: checker=\"V9\" vs engine=\"V79\" ([A2, G3, E4, C#5, B5])"
     },
     {
       "pieceId": "auto_02_D_major_1",
       "scenario": "auto-24keys",
+      "cls": "R14s",
       "barBeatSix": "14.1.1",
-      "detail": "Bar 14 downbeat label mismatch: checker=\"viiø9\" vs engine=\"vii°79\" ([C#2, G3, E4, B5, Eb6])"
+      "detail": "Bar 14 downbeat spelling difference: checker=\"viiø9\" vs engine=\"vii°79\" ([C#2, G3, E4, B5, Eb6])"
     },
     {
       "pieceId": "auto_02_D_major_1",
       "scenario": "auto-24keys",
+      "cls": "R14s",
       "barBeatSix": "15.1.1",
-      "detail": "Bar 15 downbeat label mismatch: checker=\"V9\" vs engine=\"V79\" ([A2, G3, E4, C#5, B5])"
+      "detail": "Bar 15 downbeat spelling difference: checker=\"V9\" vs engine=\"V79\" ([A2, G3, E4, C#5, B5])"
     },
     {
       "pieceId": "auto_02_D_major_2",
       "scenario": "auto-24keys",
+      "cls": "R14v",
       "barBeatSix": "3.1.1",
       "detail": "Diminished/half-diminished 7th with added extension (9) is non-standard common-practice vocabulary: viiø9 ([C#3, E4, G4, B5, Eb6])"
     },
     {
       "pieceId": "auto_02_D_major_2",
       "scenario": "auto-24keys",
+      "cls": "R14m",
       "barBeatSix": "2.1.1",
       "detail": "Bar 2 downbeat label mismatch: checker=\"V4/2(11)/ii\" vs engine=\"V79\" ([A3, Eb4, E4, C#5, B5])"
     },
     {
       "pieceId": "auto_02_D_major_2",
       "scenario": "auto-24keys",
+      "cls": "R14s",
       "barBeatSix": "3.1.1",
-      "detail": "Bar 3 downbeat label mismatch: checker=\"viiø9\" vs engine=\"vii°79\" ([C#3, E4, G4, B5, Eb6])"
+      "detail": "Bar 3 downbeat spelling difference: checker=\"viiø9\" vs engine=\"vii°79\" ([C#3, E4, G4, B5, Eb6])"
     },
     {
       "pieceId": "auto_02_D_major_2",
       "scenario": "auto-24keys",
+      "cls": "R14s",
       "barBeatSix": "4.1.1",
-      "detail": "Bar 4 downbeat label mismatch: checker=\"Imaj9\" vs engine=\"I79\" ([D3, F#4, C#5, A5, E6])"
+      "detail": "Bar 4 downbeat spelling difference: checker=\"Imaj9\" vs engine=\"I79\" ([D3, F#4, C#5, A5, E6])"
     },
     {
       "pieceId": "auto_02_D_major_2",
       "scenario": "auto-24keys",
+      "cls": "R14s",
       "barBeatSix": "7.1.1",
-      "detail": "Bar 7 downbeat label mismatch: checker=\"viiø7\" vs engine=\"vii°7\" ([C#3, G4, B4, E5])"
+      "detail": "Bar 7 downbeat spelling difference: checker=\"viiø7\" vs engine=\"vii°7\" ([C#3, G4, B4, E5])"
     },
     {
       "pieceId": "auto_02_D_major_2",
       "scenario": "auto-24keys",
+      "cls": "R14s",
       "barBeatSix": "8.1.1",
-      "detail": "Bar 8 downbeat label mismatch: checker=\"Imaj7\" vs engine=\"I7\" ([D2, C#4, A4, F#5])"
+      "detail": "Bar 8 downbeat spelling difference: checker=\"Imaj7\" vs engine=\"I7\" ([D2, C#4, A4, F#5])"
     },
     {
       "pieceId": "auto_02_D_major_3",
       "scenario": "auto-24keys",
+      "cls": "R14u",
       "barBeatSix": "4.1.1",
       "detail": "Unidentified pitch-class set [2, 4, 6]: ?{2,4,6} ([D3, E3, F#3, D4])"
     },
     {
       "pieceId": "auto_02_D_major_3",
       "scenario": "auto-24keys",
+      "cls": "R14u",
       "barBeatSix": "5.1.1",
       "detail": "Unidentified pitch-class set [2, 5, 6]: ?{2,5,6} ([D3, F3, F#3, D4])"
     },
     {
       "pieceId": "auto_02_D_major_3",
       "scenario": "auto-24keys",
+      "cls": "R14u",
       "barBeatSix": "6.1.1",
       "detail": "Unidentified pitch-class set [7, 9, 11]: ?{7,9,11} ([G3, A3, B3, B4])"
     },
     {
       "pieceId": "auto_02_D_major_3",
       "scenario": "auto-24keys",
+      "cls": "R14u",
       "barBeatSix": "8.1.1",
       "detail": "Unidentified pitch-class set [2, 4, 6, 9]: ?{2,4,6,9} ([D3, E3, A3, F#4])"
     },
     {
       "pieceId": "auto_02_D_major_3",
       "scenario": "auto-24keys",
+      "cls": "R14u",
       "barBeatSix": "9.1.1",
       "detail": "Unidentified pitch-class set [2, 4, 6, 9]: ?{2,4,6,9} ([D3, E3, A3, F#4])"
     },
     {
       "pieceId": "auto_02_D_major_3",
       "scenario": "auto-24keys",
+      "cls": "R14u",
       "barBeatSix": "10.1.1",
       "detail": "Unidentified pitch-class set [2, 4, 6, 9]: ?{2,4,6,9} ([D3, E3, A3, F#4])"
     },
     {
       "pieceId": "auto_02_D_major_3",
       "scenario": "auto-24keys",
+      "cls": "R14u",
       "barBeatSix": "12.1.1",
       "detail": "Unidentified pitch-class set [2, 4, 6, 9]: ?{2,4,6,9} ([D3, E3, A3, F#4])"
     },
     {
       "pieceId": "auto_02_D_major_3",
       "scenario": "auto-24keys",
+      "cls": "R14u",
       "barBeatSix": "13.1.1",
       "detail": "Unidentified pitch-class set [2, 4, 6, 9]: ?{2,4,6,9} ([D3, E3, A3, F#4])"
     },
     {
       "pieceId": "auto_02_D_major_3",
       "scenario": "auto-24keys",
+      "cls": "R14m",
       "barBeatSix": "4.1.1",
       "detail": "Bar 4 downbeat label mismatch: checker=\"?{2,4,6}\" vs engine=\"I79\" ([D3, E3, F#3, D4])"
     },
     {
       "pieceId": "auto_02_D_major_3",
       "scenario": "auto-24keys",
+      "cls": "R14m",
       "barBeatSix": "5.1.1",
       "detail": "Bar 5 downbeat label mismatch: checker=\"?{2,5,6}\" vs engine=\"I\" ([D3, F3, F#3, D4])"
     },
     {
       "pieceId": "auto_02_D_major_3",
       "scenario": "auto-24keys",
+      "cls": "R14m",
       "barBeatSix": "6.1.1",
       "detail": "Bar 6 downbeat label mismatch: checker=\"?{7,9,11}\" vs engine=\"IV\" ([G3, A3, B3, B4])"
     },
     {
       "pieceId": "auto_02_D_major_3",
       "scenario": "auto-24keys",
+      "cls": "R14m",
       "barBeatSix": "7.1.1",
       "detail": "Bar 7 downbeat label mismatch: checker=\"V9\" vs engine=\"V7\" ([A3, B3, C#4, G4])"
     },
     {
       "pieceId": "auto_02_D_major_3",
       "scenario": "auto-24keys",
+      "cls": "R14m",
       "barBeatSix": "8.1.1",
       "detail": "Bar 8 downbeat label mismatch: checker=\"?{2,4,6,9}\" vs engine=\"I79\" ([D3, E3, A3, F#4])"
     },
     {
       "pieceId": "auto_02_D_major_3",
       "scenario": "auto-24keys",
+      "cls": "R14m",
       "barBeatSix": "9.1.1",
       "detail": "Bar 9 downbeat label mismatch: checker=\"?{2,4,6,9}\" vs engine=\"I\" ([D3, E3, A3, F#4])"
     },
     {
       "pieceId": "auto_02_D_major_3",
       "scenario": "auto-24keys",
+      "cls": "R14m",
       "barBeatSix": "10.1.1",
       "detail": "Bar 10 downbeat label mismatch: checker=\"?{2,4,6,9}\" vs engine=\"I\" ([D3, E3, A3, F#4])"
     },
     {
       "pieceId": "auto_02_D_major_3",
       "scenario": "auto-24keys",
+      "cls": "R14m",
       "barBeatSix": "11.1.1",
       "detail": "Bar 11 downbeat label mismatch: checker=\"V9\" vs engine=\"V7\" ([A3, B3, C#4, G4])"
     },
     {
       "pieceId": "auto_02_D_major_3",
       "scenario": "auto-24keys",
+      "cls": "R14m",
       "barBeatSix": "12.1.1",
       "detail": "Bar 12 downbeat label mismatch: checker=\"?{2,4,6,9}\" vs engine=\"I79\" ([D3, E3, A3, F#4])"
     },
     {
       "pieceId": "auto_02_D_major_3",
       "scenario": "auto-24keys",
+      "cls": "R14m",
       "barBeatSix": "13.1.1",
       "detail": "Bar 13 downbeat label mismatch: checker=\"?{2,4,6,9}\" vs engine=\"I\" ([D3, E3, A3, F#4])"
     },
     {
       "pieceId": "auto_02_D_minor_1",
       "scenario": "auto-24keys",
+      "cls": "R14u",
       "barBeatSix": "3.1.1",
       "detail": "Unidentified pitch-class set [1, 3, 4, 9]: ?{1,3,4,9} ([A3, Eb4, E4, C#5])"
     },
     {
       "pieceId": "auto_02_D_minor_1",
       "scenario": "auto-24keys",
+      "cls": "R14v",
       "barBeatSix": "14.1.1",
       "detail": "Diminished/half-diminished 7th with added extension (9) is non-standard common-practice vocabulary: vii°9 ([C#2, G3, E4, Bb5, Eb6])"
     },
     {
       "pieceId": "auto_02_D_minor_1",
       "scenario": "auto-24keys",
+      "cls": "R14m",
       "barBeatSix": "3.1.1",
       "detail": "Bar 3 downbeat label mismatch: checker=\"?{1,3,4,9}\" vs engine=\"V7\" ([A3, Eb4, E4, C#5])"
     },
     {
       "pieceId": "auto_02_D_minor_1",
       "scenario": "auto-24keys",
+      "cls": "R14s",
       "barBeatSix": "10.1.1",
-      "detail": "Bar 10 downbeat label mismatch: checker=\"iiø7\" vs engine=\"ii°7\" ([E2, Bb3, G4, D5])"
+      "detail": "Bar 10 downbeat spelling difference: checker=\"iiø7\" vs engine=\"ii°7\" ([E2, Bb3, G4, D5])"
     },
     {
       "pieceId": "auto_02_D_minor_1",
       "scenario": "auto-24keys",
+      "cls": "R14s",
       "barBeatSix": "13.1.1",
-      "detail": "Bar 13 downbeat label mismatch: checker=\"V9\" vs engine=\"V79\" ([A2, G3, E4, C#5, Bb5])"
+      "detail": "Bar 13 downbeat spelling difference: checker=\"V9\" vs engine=\"V79\" ([A2, G3, E4, C#5, Bb5])"
     },
     {
       "pieceId": "auto_02_D_minor_1",
       "scenario": "auto-24keys",
+      "cls": "R14s",
       "barBeatSix": "14.1.1",
-      "detail": "Bar 14 downbeat label mismatch: checker=\"vii°9\" vs engine=\"vii°79\" ([C#2, G3, E4, Bb5, Eb6])"
+      "detail": "Bar 14 downbeat spelling difference: checker=\"vii°9\" vs engine=\"vii°79\" ([C#2, G3, E4, Bb5, Eb6])"
     },
     {
       "pieceId": "auto_02_D_minor_1",
       "scenario": "auto-24keys",
+      "cls": "R14s",
       "barBeatSix": "15.1.1",
-      "detail": "Bar 15 downbeat label mismatch: checker=\"V9\" vs engine=\"V79\" ([A2, G3, E4, C#5, Bb5])"
+      "detail": "Bar 15 downbeat spelling difference: checker=\"V9\" vs engine=\"V79\" ([A2, G3, E4, C#5, Bb5])"
     },
     {
       "pieceId": "auto_02_D_minor_2",
       "scenario": "auto-24keys",
+      "cls": "R14u",
       "barBeatSix": "2.1.1",
       "detail": "Unidentified pitch-class set [1, 3, 4, 9, 10]: ?{1,3,4,9,10} ([A3, Eb4, E4, C#5, Bb5])"
     },
     {
       "pieceId": "auto_02_D_minor_2",
       "scenario": "auto-24keys",
+      "cls": "R14u",
       "barBeatSix": "3.1.1",
       "detail": "Unidentified pitch-class set [1, 3, 4, 10]: ?{1,3,4,10} ([C#3, E4, Bb4, Bb5, Eb6])"
     },
     {
       "pieceId": "auto_02_D_minor_2",
       "scenario": "auto-24keys",
+      "cls": "R14m",
       "barBeatSix": "2.1.1",
       "detail": "Bar 2 downbeat label mismatch: checker=\"?{1,3,4,9,10}\" vs engine=\"V79\" ([A3, Eb4, E4, C#5, Bb5])"
     },
     {
       "pieceId": "auto_02_D_minor_2",
       "scenario": "auto-24keys",
+      "cls": "R14m",
       "barBeatSix": "3.1.1",
       "detail": "Bar 3 downbeat label mismatch: checker=\"?{1,3,4,10}\" vs engine=\"vii°79\" ([C#3, E4, Bb4, Bb5, Eb6])"
     },
     {
       "pieceId": "auto_02_D_minor_2",
       "scenario": "auto-24keys",
+      "cls": "R14s",
       "barBeatSix": "4.1.1",
-      "detail": "Bar 4 downbeat label mismatch: checker=\"i9\" vs engine=\"i79\" ([D3, C4, A4, F5, E6])"
+      "detail": "Bar 4 downbeat spelling difference: checker=\"i9\" vs engine=\"i79\" ([D3, C4, A4, F5, E6])"
     },
     {
       "pieceId": "auto_02_D_minor_2",
       "scenario": "auto-24keys",
+      "cls": "R14s",
       "barBeatSix": "5.1.1",
-      "detail": "Bar 5 downbeat label mismatch: checker=\"iiø7\" vs engine=\"ii°7\" ([E3, D4, Bb4, G5])"
+      "detail": "Bar 5 downbeat spelling difference: checker=\"iiø7\" vs engine=\"ii°7\" ([E3, D4, Bb4, G5])"
     },
     {
       "pieceId": "auto_02_D_minor_3",
       "scenario": "auto-24keys",
+      "cls": "R14u",
       "barBeatSix": "4.1.1",
       "detail": "Unidentified pitch-class set [2, 4, 6]: ?{2,4,6} ([D3, E3, F#3, D4])"
     },
     {
       "pieceId": "auto_02_D_minor_3",
       "scenario": "auto-24keys",
+      "cls": "R14u",
       "barBeatSix": "5.1.1",
       "detail": "Unidentified pitch-class set [2, 5, 6]: ?{2,5,6} ([D3, F3, F#3, D4])"
     },
     {
       "pieceId": "auto_02_D_minor_3",
       "scenario": "auto-24keys",
+      "cls": "R14u",
       "barBeatSix": "6.1.1",
       "detail": "Unidentified pitch-class set [2, 7, 9, 10]: ?{2,7,9,10} ([G3, A3, D4, Bb4])"
     },
     {
       "pieceId": "auto_02_D_minor_3",
       "scenario": "auto-24keys",
+      "cls": "R14u",
       "barBeatSix": "8.1.1",
       "detail": "Unidentified pitch-class set [2, 4, 5, 9]: ?{2,4,5,9} ([D3, E3, A3, F4])"
     },
     {
       "pieceId": "auto_02_D_minor_3",
       "scenario": "auto-24keys",
+      "cls": "R14u",
       "barBeatSix": "9.1.1",
       "detail": "Unidentified pitch-class set [2, 4, 5, 9]: ?{2,4,5,9} ([D3, E3, A3, F4])"
     },
     {
       "pieceId": "auto_02_D_minor_3",
       "scenario": "auto-24keys",
+      "cls": "R14u",
       "barBeatSix": "10.1.1",
       "detail": "Unidentified pitch-class set [2, 4, 5, 9]: ?{2,4,5,9} ([D3, E3, A3, F4])"
     },
     {
       "pieceId": "auto_02_D_minor_3",
       "scenario": "auto-24keys",
+      "cls": "R14u",
       "barBeatSix": "12.1.1",
       "detail": "Unidentified pitch-class set [2, 4, 5, 9]: ?{2,4,5,9} ([D3, E3, A3, F4])"
     },
     {
       "pieceId": "auto_02_D_minor_3",
       "scenario": "auto-24keys",
+      "cls": "R14u",
       "barBeatSix": "13.1.1",
       "detail": "Unidentified pitch-class set [2, 4, 5, 9]: ?{2,4,5,9} ([D3, E3, A3, F4])"
     },
     {
       "pieceId": "auto_02_D_minor_3",
       "scenario": "auto-24keys",
+      "cls": "R14m",
       "barBeatSix": "4.1.1",
       "detail": "Bar 4 downbeat label mismatch: checker=\"?{2,4,6}\" vs engine=\"i79\" ([D3, E3, F#3, D4])"
     },
     {
       "pieceId": "auto_02_D_minor_3",
       "scenario": "auto-24keys",
+      "cls": "R14m",
       "barBeatSix": "5.1.1",
       "detail": "Bar 5 downbeat label mismatch: checker=\"?{2,5,6}\" vs engine=\"i\" ([D3, F3, F#3, D4])"
     },
     {
       "pieceId": "auto_02_D_minor_3",
       "scenario": "auto-24keys",
+      "cls": "R14m",
       "barBeatSix": "6.1.1",
       "detail": "Bar 6 downbeat label mismatch: checker=\"?{2,7,9,10}\" vs engine=\"iv\" ([G3, A3, D4, Bb4])"
     },
     {
       "pieceId": "auto_02_D_minor_3",
       "scenario": "auto-24keys",
+      "cls": "R14m",
       "barBeatSix": "7.1.1",
       "detail": "Bar 7 downbeat label mismatch: checker=\"V9\" vs engine=\"V7\" ([A3, B3, C#4, G4])"
     },
     {
       "pieceId": "auto_02_D_minor_3",
       "scenario": "auto-24keys",
+      "cls": "R14m",
       "barBeatSix": "8.1.1",
       "detail": "Bar 8 downbeat label mismatch: checker=\"?{2,4,5,9}\" vs engine=\"i79\" ([D3, E3, A3, F4])"
     },
     {
       "pieceId": "auto_02_D_minor_3",
       "scenario": "auto-24keys",
+      "cls": "R14m",
       "barBeatSix": "9.1.1",
       "detail": "Bar 9 downbeat label mismatch: checker=\"?{2,4,5,9}\" vs engine=\"i\" ([D3, E3, A3, F4])"
     },
     {
       "pieceId": "auto_02_D_minor_3",
       "scenario": "auto-24keys",
+      "cls": "R14m",
       "barBeatSix": "10.1.1",
       "detail": "Bar 10 downbeat label mismatch: checker=\"?{2,4,5,9}\" vs engine=\"i\" ([D3, E3, A3, F4])"
     },
     {
       "pieceId": "auto_02_D_minor_3",
       "scenario": "auto-24keys",
+      "cls": "R14m",
       "barBeatSix": "11.1.1",
       "detail": "Bar 11 downbeat label mismatch: checker=\"V9\" vs engine=\"V7\" ([A3, B3, C#4, G4])"
     },
     {
       "pieceId": "auto_02_D_minor_3",
       "scenario": "auto-24keys",
+      "cls": "R14m",
       "barBeatSix": "12.1.1",
       "detail": "Bar 12 downbeat label mismatch: checker=\"?{2,4,5,9}\" vs engine=\"i79\" ([D3, E3, A3, F4])"
     },
     {
       "pieceId": "auto_02_D_minor_3",
       "scenario": "auto-24keys",
+      "cls": "R14m",
       "barBeatSix": "13.1.1",
       "detail": "Bar 13 downbeat label mismatch: checker=\"?{2,4,5,9}\" vs engine=\"i\" ([D3, E3, A3, F4])"
     },
     {
       "pieceId": "auto_03_Eb_major_1",
       "scenario": "auto-24keys",
+      "cls": "R14v",
       "barBeatSix": "14.1.1",
       "detail": "Diminished/half-diminished 7th with added extension (9) is non-standard common-practice vocabulary: viiø9 ([D2, Ab3, F4, C6, E6])"
     },
     {
       "pieceId": "auto_03_Eb_major_1",
       "scenario": "auto-24keys",
+      "cls": "R14s",
       "barBeatSix": "9.1.1",
-      "detail": "Bar 9 downbeat label mismatch: checker=\"IVmaj7\" vs engine=\"IV7\" ([Ab2, C4, G4, Eb5])"
+      "detail": "Bar 9 downbeat spelling difference: checker=\"IVmaj7\" vs engine=\"IV7\" ([Ab2, C4, G4, Eb5])"
     },
     {
       "pieceId": "auto_03_Eb_major_1",
       "scenario": "auto-24keys",
+      "cls": "R14s",
       "barBeatSix": "12.1.1",
-      "detail": "Bar 12 downbeat label mismatch: checker=\"Imaj7\" vs engine=\"I7\" ([Eb2, G3, D4, Eb5])"
+      "detail": "Bar 12 downbeat spelling difference: checker=\"Imaj7\" vs engine=\"I7\" ([Eb2, G3, D4, Eb5])"
     },
     {
       "pieceId": "auto_03_Eb_major_1",
       "scenario": "auto-24keys",
+      "cls": "R14s",
       "barBeatSix": "13.1.1",
-      "detail": "Bar 13 downbeat label mismatch: checker=\"V9\" vs engine=\"V79\" ([Bb2, Ab3, F4, D5, C6])"
+      "detail": "Bar 13 downbeat spelling difference: checker=\"V9\" vs engine=\"V79\" ([Bb2, Ab3, F4, D5, C6])"
     },
     {
       "pieceId": "auto_03_Eb_major_1",
       "scenario": "auto-24keys",
+      "cls": "R14s",
       "barBeatSix": "14.1.1",
-      "detail": "Bar 14 downbeat label mismatch: checker=\"viiø9\" vs engine=\"vii°79\" ([D2, Ab3, F4, C6, E6])"
+      "detail": "Bar 14 downbeat spelling difference: checker=\"viiø9\" vs engine=\"vii°79\" ([D2, Ab3, F4, C6, E6])"
     },
     {
       "pieceId": "auto_03_Eb_major_1",
       "scenario": "auto-24keys",
+      "cls": "R14s",
       "barBeatSix": "15.1.1",
-      "detail": "Bar 15 downbeat label mismatch: checker=\"V9\" vs engine=\"V79\" ([Bb2, Ab3, F4, D5, C6])"
+      "detail": "Bar 15 downbeat spelling difference: checker=\"V9\" vs engine=\"V79\" ([Bb2, Ab3, F4, D5, C6])"
     },
     {
       "pieceId": "auto_03_Eb_major_2",
       "scenario": "auto-24keys",
+      "cls": "R14v",
       "barBeatSix": "3.1.1",
       "detail": "Diminished/half-diminished 7th with added extension (9) is non-standard common-practice vocabulary: viiø9 ([D3, C4, Ab4, F5, E6])"
     },
     {
       "pieceId": "auto_03_Eb_major_2",
       "scenario": "auto-24keys",
+      "cls": "R14s",
       "barBeatSix": "2.1.1",
-      "detail": "Bar 2 downbeat label mismatch: checker=\"V9\" vs engine=\"V79\" ([Bb2, D4, Ab4, F5, C6])"
+      "detail": "Bar 2 downbeat spelling difference: checker=\"V9\" vs engine=\"V79\" ([Bb2, D4, Ab4, F5, C6])"
     },
     {
       "pieceId": "auto_03_Eb_major_2",
       "scenario": "auto-24keys",
+      "cls": "R14s",
       "barBeatSix": "3.1.1",
-      "detail": "Bar 3 downbeat label mismatch: checker=\"viiø9\" vs engine=\"vii°79\" ([D3, C4, Ab4, F5, E6])"
+      "detail": "Bar 3 downbeat spelling difference: checker=\"viiø9\" vs engine=\"vii°79\" ([D3, C4, Ab4, F5, E6])"
     },
     {
       "pieceId": "auto_03_Eb_major_2",
       "scenario": "auto-24keys",
+      "cls": "R14s",
       "barBeatSix": "4.1.1",
-      "detail": "Bar 4 downbeat label mismatch: checker=\"Imaj9\" vs engine=\"I79\" ([Eb3, Bb3, G4, D5, F5])"
+      "detail": "Bar 4 downbeat spelling difference: checker=\"Imaj9\" vs engine=\"I79\" ([Eb3, Bb3, G4, D5, F5])"
     },
     {
       "pieceId": "auto_03_Eb_major_2",
       "scenario": "auto-24keys",
+      "cls": "R14s",
       "barBeatSix": "7.1.1",
-      "detail": "Bar 7 downbeat label mismatch: checker=\"viiø7\" vs engine=\"vii°7\" ([D3, F4, Ab4, C5])"
+      "detail": "Bar 7 downbeat spelling difference: checker=\"viiø7\" vs engine=\"vii°7\" ([D3, F4, Ab4, C5])"
     },
     {
       "pieceId": "auto_03_Eb_major_2",
       "scenario": "auto-24keys",
+      "cls": "R14s",
       "barBeatSix": "8.1.1",
-      "detail": "Bar 8 downbeat label mismatch: checker=\"Imaj7\" vs engine=\"I7\" ([Eb2, D4, G4, Bb4])"
+      "detail": "Bar 8 downbeat spelling difference: checker=\"Imaj7\" vs engine=\"I7\" ([Eb2, D4, G4, Bb4])"
     },
     {
       "pieceId": "auto_03_Eb_major_3",
       "scenario": "auto-24keys",
+      "cls": "R14u",
       "barBeatSix": "4.1.1",
       "detail": "Unidentified pitch-class set [3, 5, 7]: ?{3,5,7} ([Eb3, F3, G3, Eb4])"
     },
     {
       "pieceId": "auto_03_Eb_major_3",
       "scenario": "auto-24keys",
+      "cls": "R14u",
       "barBeatSix": "5.1.1",
       "detail": "Unidentified pitch-class set [3, 6, 7]: ?{3,6,7} ([Eb3, F#3, G3, Eb4])"
     },
     {
       "pieceId": "auto_03_Eb_major_3",
       "scenario": "auto-24keys",
+      "cls": "R14u",
       "barBeatSix": "6.1.1",
       "detail": "Unidentified pitch-class set [0, 8, 10]: ?{0,8,10} ([Ab3, Bb3, C4, C5])"
     },
     {
       "pieceId": "auto_03_Eb_major_3",
       "scenario": "auto-24keys",
+      "cls": "R14u",
       "barBeatSix": "8.1.1",
       "detail": "Unidentified pitch-class set [3, 5, 7, 10]: ?{3,5,7,10} ([Eb3, F3, Bb3, G4])"
     },
     {
       "pieceId": "auto_03_Eb_major_3",
       "scenario": "auto-24keys",
+      "cls": "R14u",
       "barBeatSix": "9.1.1",
       "detail": "Unidentified pitch-class set [3, 5, 7, 10]: ?{3,5,7,10} ([Eb3, F3, Bb3, G4])"
     },
     {
       "pieceId": "auto_03_Eb_major_3",
       "scenario": "auto-24keys",
+      "cls": "R14u",
       "barBeatSix": "10.1.1",
       "detail": "Unidentified pitch-class set [3, 5, 7, 10]: ?{3,5,7,10} ([Eb3, F3, Bb3, G4])"
     },
     {
       "pieceId": "auto_03_Eb_major_3",
       "scenario": "auto-24keys",
+      "cls": "R14u",
       "barBeatSix": "12.1.1",
       "detail": "Unidentified pitch-class set [3, 5, 7, 10]: ?{3,5,7,10} ([Eb3, F3, Bb3, G4])"
     },
     {
       "pieceId": "auto_03_Eb_major_3",
       "scenario": "auto-24keys",
+      "cls": "R14u",
       "barBeatSix": "13.1.1",
       "detail": "Unidentified pitch-class set [3, 5, 7, 10]: ?{3,5,7,10} ([Eb3, F3, Bb3, G4])"
     },
     {
       "pieceId": "auto_03_Eb_major_3",
       "scenario": "auto-24keys",
+      "cls": "R14m",
       "barBeatSix": "4.1.1",
       "detail": "Bar 4 downbeat label mismatch: checker=\"?{3,5,7}\" vs engine=\"I79\" ([Eb3, F3, G3, Eb4])"
     },
     {
       "pieceId": "auto_03_Eb_major_3",
       "scenario": "auto-24keys",
+      "cls": "R14m",
       "barBeatSix": "5.1.1",
       "detail": "Bar 5 downbeat label mismatch: checker=\"?{3,6,7}\" vs engine=\"I\" ([Eb3, F#3, G3, Eb4])"
     },
     {
       "pieceId": "auto_03_Eb_major_3",
       "scenario": "auto-24keys",
+      "cls": "R14m",
       "barBeatSix": "6.1.1",
       "detail": "Bar 6 downbeat label mismatch: checker=\"?{0,8,10}\" vs engine=\"IV\" ([Ab3, Bb3, C4, C5])"
     },
     {
       "pieceId": "auto_03_Eb_major_3",
       "scenario": "auto-24keys",
+      "cls": "R14m",
       "barBeatSix": "7.1.1",
       "detail": "Bar 7 downbeat label mismatch: checker=\"V9\" vs engine=\"V7\" ([Bb3, C#4, D4, Ab4])"
     },
     {
       "pieceId": "auto_03_Eb_major_3",
       "scenario": "auto-24keys",
+      "cls": "R14m",
       "barBeatSix": "8.1.1",
       "detail": "Bar 8 downbeat label mismatch: checker=\"?{3,5,7,10}\" vs engine=\"I79\" ([Eb3, F3, Bb3, G4])"
     },
     {
       "pieceId": "auto_03_Eb_major_3",
       "scenario": "auto-24keys",
+      "cls": "R14m",
       "barBeatSix": "9.1.1",
       "detail": "Bar 9 downbeat label mismatch: checker=\"?{3,5,7,10}\" vs engine=\"I\" ([Eb3, F3, Bb3, G4])"
     },
     {
       "pieceId": "auto_03_Eb_major_3",
       "scenario": "auto-24keys",
+      "cls": "R14m",
       "barBeatSix": "10.1.1",
       "detail": "Bar 10 downbeat label mismatch: checker=\"?{3,5,7,10}\" vs engine=\"I\" ([Eb3, F3, Bb3, G4])"
     },
     {
       "pieceId": "auto_03_Eb_major_3",
       "scenario": "auto-24keys",
+      "cls": "R14m",
       "barBeatSix": "12.1.1",
       "detail": "Bar 12 downbeat label mismatch: checker=\"?{3,5,7,10}\" vs engine=\"I79\" ([Eb3, F3, Bb3, G4])"
     },
     {
       "pieceId": "auto_03_Eb_major_3",
       "scenario": "auto-24keys",
+      "cls": "R14m",
       "barBeatSix": "13.1.1",
       "detail": "Bar 13 downbeat label mismatch: checker=\"?{3,5,7,10}\" vs engine=\"I\" ([Eb3, F3, Bb3, G4])"
     },
     {
       "pieceId": "auto_03_Eb_minor_1",
       "scenario": "auto-24keys",
+      "cls": "R14v",
       "barBeatSix": "14.1.1",
       "detail": "Diminished/half-diminished 7th with added extension (9) is non-standard common-practice vocabulary: vii°9 ([D2, Ab3, F4, B5, E6])"
     },
     {
       "pieceId": "auto_03_Eb_minor_1",
       "scenario": "auto-24keys",
+      "cls": "R14s",
       "barBeatSix": "10.1.1",
-      "detail": "Bar 10 downbeat label mismatch: checker=\"iiø7\" vs engine=\"ii°7\" ([F2, B3, Ab4, Eb5])"
+      "detail": "Bar 10 downbeat spelling difference: checker=\"iiø7\" vs engine=\"ii°7\" ([F2, B3, Ab4, Eb5])"
     },
     {
       "pieceId": "auto_03_Eb_minor_1",
       "scenario": "auto-24keys",
+      "cls": "R14s",
       "barBeatSix": "13.1.1",
-      "detail": "Bar 13 downbeat label mismatch: checker=\"V9\" vs engine=\"V79\" ([Bb2, Ab3, F4, D5, B5])"
+      "detail": "Bar 13 downbeat spelling difference: checker=\"V9\" vs engine=\"V79\" ([Bb2, Ab3, F4, D5, B5])"
     },
     {
       "pieceId": "auto_03_Eb_minor_1",
       "scenario": "auto-24keys",
+      "cls": "R14s",
       "barBeatSix": "14.1.1",
-      "detail": "Bar 14 downbeat label mismatch: checker=\"vii°9\" vs engine=\"vii°79\" ([D2, Ab3, F4, B5, E6])"
+      "detail": "Bar 14 downbeat spelling difference: checker=\"vii°9\" vs engine=\"vii°79\" ([D2, Ab3, F4, B5, E6])"
     },
     {
       "pieceId": "auto_03_Eb_minor_1",
       "scenario": "auto-24keys",
+      "cls": "R14s",
       "barBeatSix": "15.1.1",
-      "detail": "Bar 15 downbeat label mismatch: checker=\"V9\" vs engine=\"V79\" ([Bb2, Ab3, F4, D5, B5])"
+      "detail": "Bar 15 downbeat spelling difference: checker=\"V9\" vs engine=\"V79\" ([Bb2, Ab3, F4, D5, B5])"
     },
     {
       "pieceId": "auto_03_Eb_minor_2",
       "scenario": "auto-24keys",
+      "cls": "R14v",
       "barBeatSix": "3.1.1",
       "detail": "Diminished/half-diminished 7th with added extension (9) is non-standard common-practice vocabulary: vii°9 ([D3, F4, B4, Ab5, E6])"
     },
     {
       "pieceId": "auto_03_Eb_minor_2",
       "scenario": "auto-24keys",
+      "cls": "R14s",
       "barBeatSix": "2.1.1",
-      "detail": "Bar 2 downbeat label mismatch: checker=\"V9\" vs engine=\"V79\" ([Bb2, D4, Ab4, F5, B5])"
+      "detail": "Bar 2 downbeat spelling difference: checker=\"V9\" vs engine=\"V79\" ([Bb2, D4, Ab4, F5, B5])"
     },
     {
       "pieceId": "auto_03_Eb_minor_2",
       "scenario": "auto-24keys",
+      "cls": "R14s",
       "barBeatSix": "3.1.1",
-      "detail": "Bar 3 downbeat label mismatch: checker=\"vii°9\" vs engine=\"vii°79\" ([D3, F4, B4, Ab5, E6])"
+      "detail": "Bar 3 downbeat spelling difference: checker=\"vii°9\" vs engine=\"vii°79\" ([D3, F4, B4, Ab5, E6])"
     },
     {
       "pieceId": "auto_03_Eb_minor_2",
       "scenario": "auto-24keys",
+      "cls": "R14m",
       "barBeatSix": "4.1.1",
       "detail": "Bar 4 downbeat label mismatch: checker=\"V9/iv\" vs engine=\"i79\" ([Eb3, C#4, Bb4, F#5, G5])"
     },
     {
       "pieceId": "auto_03_Eb_minor_2",
       "scenario": "auto-24keys",
+      "cls": "R14s",
       "barBeatSix": "5.1.1",
-      "detail": "Bar 5 downbeat label mismatch: checker=\"iiø7\" vs engine=\"ii°7\" ([F3, B3, Ab4, Eb5])"
+      "detail": "Bar 5 downbeat spelling difference: checker=\"iiø7\" vs engine=\"ii°7\" ([F3, B3, Ab4, Eb5])"
     },
     {
       "pieceId": "auto_03_Eb_minor_3",
       "scenario": "auto-24keys",
+      "cls": "R14u",
       "barBeatSix": "4.1.1",
       "detail": "Unidentified pitch-class set [3, 5, 7]: ?{3,5,7} ([Eb3, F3, G3, Eb4])"
     },
     {
       "pieceId": "auto_03_Eb_minor_3",
       "scenario": "auto-24keys",
+      "cls": "R14u",
       "barBeatSix": "5.1.1",
       "detail": "Unidentified pitch-class set [3, 6, 7]: ?{3,6,7} ([Eb3, F#3, G3, Eb4])"
     },
     {
       "pieceId": "auto_03_Eb_minor_3",
       "scenario": "auto-24keys",
+      "cls": "R14u",
       "barBeatSix": "6.1.1",
       "detail": "Unidentified pitch-class set [3, 8, 10, 11]: ?{3,8,10,11} ([Ab3, Bb3, Eb4, B4])"
     },
     {
       "pieceId": "auto_03_Eb_minor_3",
       "scenario": "auto-24keys",
+      "cls": "R14u",
       "barBeatSix": "8.1.1",
       "detail": "Unidentified pitch-class set [3, 5, 6, 10]: ?{3,5,6,10} ([Eb3, F3, Bb3, F#4])"
     },
     {
       "pieceId": "auto_03_Eb_minor_3",
       "scenario": "auto-24keys",
+      "cls": "R14u",
       "barBeatSix": "9.1.1",
       "detail": "Unidentified pitch-class set [3, 5, 6, 10]: ?{3,5,6,10} ([Eb3, F3, Bb3, F#4])"
     },
     {
       "pieceId": "auto_03_Eb_minor_3",
       "scenario": "auto-24keys",
+      "cls": "R14u",
       "barBeatSix": "10.1.1",
       "detail": "Unidentified pitch-class set [3, 5, 6, 10]: ?{3,5,6,10} ([Eb3, F3, Bb3, F#4])"
     },
     {
       "pieceId": "auto_03_Eb_minor_3",
       "scenario": "auto-24keys",
+      "cls": "R14u",
       "barBeatSix": "12.1.1",
       "detail": "Unidentified pitch-class set [3, 5, 6, 10]: ?{3,5,6,10} ([Eb3, F3, Bb3, F#4])"
     },
     {
       "pieceId": "auto_03_Eb_minor_3",
       "scenario": "auto-24keys",
+      "cls": "R14u",
       "barBeatSix": "13.1.1",
       "detail": "Unidentified pitch-class set [3, 5, 6, 10]: ?{3,5,6,10} ([Eb3, F3, Bb3, F#4])"
     },
     {
       "pieceId": "auto_03_Eb_minor_3",
       "scenario": "auto-24keys",
+      "cls": "R14m",
       "barBeatSix": "4.1.1",
       "detail": "Bar 4 downbeat label mismatch: checker=\"?{3,5,7}\" vs engine=\"i79\" ([Eb3, F3, G3, Eb4])"
     },
     {
       "pieceId": "auto_03_Eb_minor_3",
       "scenario": "auto-24keys",
+      "cls": "R14m",
       "barBeatSix": "5.1.1",
       "detail": "Bar 5 downbeat label mismatch: checker=\"?{3,6,7}\" vs engine=\"i\" ([Eb3, F#3, G3, Eb4])"
     },
     {
       "pieceId": "auto_03_Eb_minor_3",
       "scenario": "auto-24keys",
+      "cls": "R14m",
       "barBeatSix": "6.1.1",
       "detail": "Bar 6 downbeat label mismatch: checker=\"?{3,8,10,11}\" vs engine=\"iv\" ([Ab3, Bb3, Eb4, B4])"
     },
     {
       "pieceId": "auto_03_Eb_minor_3",
       "scenario": "auto-24keys",
+      "cls": "R14m",
       "barBeatSix": "7.1.1",
       "detail": "Bar 7 downbeat label mismatch: checker=\"V9\" vs engine=\"V7\" ([Bb3, C#4, D4, Ab4])"
     },
     {
       "pieceId": "auto_03_Eb_minor_3",
       "scenario": "auto-24keys",
+      "cls": "R14m",
       "barBeatSix": "8.1.1",
       "detail": "Bar 8 downbeat label mismatch: checker=\"?{3,5,6,10}\" vs engine=\"i79\" ([Eb3, F3, Bb3, F#4])"
     },
     {
       "pieceId": "auto_03_Eb_minor_3",
       "scenario": "auto-24keys",
+      "cls": "R14m",
       "barBeatSix": "9.1.1",
       "detail": "Bar 9 downbeat label mismatch: checker=\"?{3,5,6,10}\" vs engine=\"i\" ([Eb3, F3, Bb3, F#4])"
     },
     {
       "pieceId": "auto_03_Eb_minor_3",
       "scenario": "auto-24keys",
+      "cls": "R14m",
       "barBeatSix": "10.1.1",
       "detail": "Bar 10 downbeat label mismatch: checker=\"?{3,5,6,10}\" vs engine=\"i\" ([Eb3, F3, Bb3, F#4])"
     },
     {
       "pieceId": "auto_03_Eb_minor_3",
       "scenario": "auto-24keys",
+      "cls": "R14m",
       "barBeatSix": "12.1.1",
       "detail": "Bar 12 downbeat label mismatch: checker=\"?{3,5,6,10}\" vs engine=\"i79\" ([Eb3, F3, Bb3, F#4])"
     },
     {
       "pieceId": "auto_03_Eb_minor_3",
       "scenario": "auto-24keys",
+      "cls": "R14m",
       "barBeatSix": "13.1.1",
       "detail": "Bar 13 downbeat label mismatch: checker=\"?{3,5,6,10}\" vs engine=\"i\" ([Eb3, F3, Bb3, F#4])"
     },
     {
       "pieceId": "auto_04_E_major_1",
       "scenario": "auto-24keys",
+      "cls": "R14s",
       "barBeatSix": "9.1.1",
-      "detail": "Bar 9 downbeat label mismatch: checker=\"IVmaj7\" vs engine=\"IV7\" ([A2, C#4, Ab4, E5])"
+      "detail": "Bar 9 downbeat spelling difference: checker=\"IVmaj7\" vs engine=\"IV7\" ([A2, C#4, Ab4, E5])"
     },
     {
       "pieceId": "auto_04_E_major_1",
       "scenario": "auto-24keys",
+      "cls": "R14s",
       "barBeatSix": "12.1.1",
-      "detail": "Bar 12 downbeat label mismatch: checker=\"Imaj7\" vs engine=\"I7\" ([E2, Ab3, Eb4, E5])"
+      "detail": "Bar 12 downbeat spelling difference: checker=\"Imaj7\" vs engine=\"I7\" ([E2, Ab3, Eb4, E5])"
     },
     {
       "pieceId": "auto_04_E_major_1",
       "scenario": "auto-24keys",
+      "cls": "R14s",
       "barBeatSix": "13.1.1",
-      "detail": "Bar 13 downbeat label mismatch: checker=\"V9\" vs engine=\"V79\" ([B2, A3, F#4, Eb5, C#6])"
+      "detail": "Bar 13 downbeat spelling difference: checker=\"V9\" vs engine=\"V79\" ([B2, A3, F#4, Eb5, C#6])"
     },
     {
       "pieceId": "auto_04_E_major_1",
       "scenario": "auto-24keys",
+      "cls": "R14m",
       "barBeatSix": "14.1.1",
       "detail": "Bar 14 downbeat label mismatch: checker=\"V11/iii\" vs engine=\"vii°79\" ([Eb2, C#4, A4, F#5, G5])"
     },
     {
       "pieceId": "auto_04_E_major_1",
       "scenario": "auto-24keys",
+      "cls": "R14s",
       "barBeatSix": "15.1.1",
-      "detail": "Bar 15 downbeat label mismatch: checker=\"V9\" vs engine=\"V79\" ([B2, Eb4, A4, F#5, C#6])"
+      "detail": "Bar 15 downbeat spelling difference: checker=\"V9\" vs engine=\"V79\" ([B2, Eb4, A4, F#5, C#6])"
     },
     {
       "pieceId": "auto_04_E_major_2",
       "scenario": "auto-24keys",
+      "cls": "R14s",
       "barBeatSix": "2.1.1",
-      "detail": "Bar 2 downbeat label mismatch: checker=\"V9\" vs engine=\"V79\" ([B2, A3, F#4, Eb5, C#6])"
+      "detail": "Bar 2 downbeat spelling difference: checker=\"V9\" vs engine=\"V79\" ([B2, A3, F#4, Eb5, C#6])"
     },
     {
       "pieceId": "auto_04_E_major_2",
       "scenario": "auto-24keys",
+      "cls": "R14m",
       "barBeatSix": "3.1.1",
       "detail": "Bar 3 downbeat label mismatch: checker=\"V11/iii\" vs engine=\"vii°79\" ([Eb3, C#4, A4, F#5, G5])"
     },
     {
       "pieceId": "auto_04_E_major_2",
       "scenario": "auto-24keys",
+      "cls": "R14s",
       "barBeatSix": "4.1.1",
-      "detail": "Bar 4 downbeat label mismatch: checker=\"Imaj9\" vs engine=\"I79\" ([E3, B3, Ab4, Eb5, F#5])"
+      "detail": "Bar 4 downbeat spelling difference: checker=\"Imaj9\" vs engine=\"I79\" ([E3, B3, Ab4, Eb5, F#5])"
     },
     {
       "pieceId": "auto_04_E_major_2",
       "scenario": "auto-24keys",
+      "cls": "R14s",
       "barBeatSix": "7.1.1",
-      "detail": "Bar 7 downbeat label mismatch: checker=\"viiø7\" vs engine=\"vii°7\" ([Eb3, A3, F#4, C#5])"
+      "detail": "Bar 7 downbeat spelling difference: checker=\"viiø7\" vs engine=\"vii°7\" ([Eb3, A3, F#4, C#5])"
     },
     {
       "pieceId": "auto_04_E_major_2",
       "scenario": "auto-24keys",
+      "cls": "R14s",
       "barBeatSix": "8.1.1",
-      "detail": "Bar 8 downbeat label mismatch: checker=\"Imaj7\" vs engine=\"I7\" ([E2, Ab3, Eb4, B4])"
+      "detail": "Bar 8 downbeat spelling difference: checker=\"Imaj7\" vs engine=\"I7\" ([E2, Ab3, Eb4, B4])"
     },
     {
       "pieceId": "auto_04_E_major_3",
       "scenario": "auto-24keys",
+      "cls": "R14u",
       "barBeatSix": "4.1.1",
       "detail": "Unidentified pitch-class set [4, 6, 8]: ?{4,6,8} ([E3, F#3, Ab3, E4])"
     },
     {
       "pieceId": "auto_04_E_major_3",
       "scenario": "auto-24keys",
+      "cls": "R14u",
       "barBeatSix": "5.1.1",
       "detail": "Unidentified pitch-class set [4, 7, 8]: ?{4,7,8} ([E3, G3, Ab3, E4])"
     },
     {
       "pieceId": "auto_04_E_major_3",
       "scenario": "auto-24keys",
+      "cls": "R14u",
       "barBeatSix": "6.1.1",
       "detail": "Unidentified pitch-class set [1, 9, 11]: ?{1,9,11} ([A3, B3, C#4, C#5])"
     },
     {
       "pieceId": "auto_04_E_major_3",
       "scenario": "auto-24keys",
+      "cls": "R14m",
       "barBeatSix": "4.1.1",
       "detail": "Bar 4 downbeat label mismatch: checker=\"?{4,6,8}\" vs engine=\"I79\" ([E3, F#3, Ab3, E4])"
     },
     {
       "pieceId": "auto_04_E_major_3",
       "scenario": "auto-24keys",
+      "cls": "R14m",
       "barBeatSix": "5.1.1",
       "detail": "Bar 5 downbeat label mismatch: checker=\"?{4,7,8}\" vs engine=\"I\" ([E3, G3, Ab3, E4])"
     },
     {
       "pieceId": "auto_04_E_major_3",
       "scenario": "auto-24keys",
+      "cls": "R14m",
       "barBeatSix": "6.1.1",
       "detail": "Bar 6 downbeat label mismatch: checker=\"?{1,9,11}\" vs engine=\"IV\" ([A3, B3, C#4, C#5])"
     },
     {
       "pieceId": "auto_04_E_major_3",
       "scenario": "auto-24keys",
+      "cls": "R14s",
       "barBeatSix": "8.1.1",
-      "detail": "Bar 8 downbeat label mismatch: checker=\"Imaj9\" vs engine=\"I79\" ([E3, Ab3, Eb4, E5, F#5])"
+      "detail": "Bar 8 downbeat spelling difference: checker=\"Imaj9\" vs engine=\"I79\" ([E3, Ab3, Eb4, E5, F#5])"
     },
     {
       "pieceId": "auto_04_E_major_3",
       "scenario": "auto-24keys",
+      "cls": "R14m",
       "barBeatSix": "12.1.1",
       "detail": "Bar 12 downbeat label mismatch: checker=\"Imaj11\" vs engine=\"I79\" ([E3, E4, Eb5, Ab5, A5])"
     },
     {
       "pieceId": "auto_04_E_minor_1",
       "scenario": "auto-24keys",
+      "cls": "R14v",
       "barBeatSix": "14.1.1",
       "detail": "Diminished/half-diminished 7th with added extension (9) is non-standard common-practice vocabulary: vii°9 ([Eb2, A3, F#4, C6, E6])"
     },
     {
       "pieceId": "auto_04_E_minor_1",
       "scenario": "auto-24keys",
+      "cls": "R14s",
       "barBeatSix": "10.1.1",
-      "detail": "Bar 10 downbeat label mismatch: checker=\"iiø7\" vs engine=\"ii°7\" ([F#2, C4, A4, E5])"
+      "detail": "Bar 10 downbeat spelling difference: checker=\"iiø7\" vs engine=\"ii°7\" ([F#2, C4, A4, E5])"
     },
     {
       "pieceId": "auto_04_E_minor_1",
       "scenario": "auto-24keys",
+      "cls": "R14s",
       "barBeatSix": "13.1.1",
-      "detail": "Bar 13 downbeat label mismatch: checker=\"V9\" vs engine=\"V79\" ([B2, A3, F#4, Eb5, C6])"
+      "detail": "Bar 13 downbeat spelling difference: checker=\"V9\" vs engine=\"V79\" ([B2, A3, F#4, Eb5, C6])"
     },
     {
       "pieceId": "auto_04_E_minor_1",
       "scenario": "auto-24keys",
+      "cls": "R14s",
       "barBeatSix": "14.1.1",
-      "detail": "Bar 14 downbeat label mismatch: checker=\"vii°9\" vs engine=\"vii°79\" ([Eb2, A3, F#4, C6, E6])"
+      "detail": "Bar 14 downbeat spelling difference: checker=\"vii°9\" vs engine=\"vii°79\" ([Eb2, A3, F#4, C6, E6])"
     },
     {
       "pieceId": "auto_04_E_minor_1",
       "scenario": "auto-24keys",
+      "cls": "R14s",
       "barBeatSix": "15.1.1",
-      "detail": "Bar 15 downbeat label mismatch: checker=\"V9\" vs engine=\"V79\" ([B2, A3, F#4, Eb5, C6])"
+      "detail": "Bar 15 downbeat spelling difference: checker=\"V9\" vs engine=\"V79\" ([B2, A3, F#4, Eb5, C6])"
     },
     {
       "pieceId": "auto_04_E_minor_2",
       "scenario": "auto-24keys",
+      "cls": "R14v",
       "barBeatSix": "3.1.1",
       "detail": "Diminished/half-diminished 7th with added extension (9) is non-standard common-practice vocabulary: ii°4/2(9) ([Eb3, C4, A4, F#5, G5])"
     },
     {
       "pieceId": "auto_04_E_minor_2",
       "scenario": "auto-24keys",
+      "cls": "R14s",
       "barBeatSix": "2.1.1",
-      "detail": "Bar 2 downbeat label mismatch: checker=\"V9\" vs engine=\"V79\" ([B2, A3, F#4, Eb5, C6])"
+      "detail": "Bar 2 downbeat spelling difference: checker=\"V9\" vs engine=\"V79\" ([B2, A3, F#4, Eb5, C6])"
     },
     {
       "pieceId": "auto_04_E_minor_2",
       "scenario": "auto-24keys",
+      "cls": "R14m",
       "barBeatSix": "3.1.1",
       "detail": "Bar 3 downbeat label mismatch: checker=\"ii°4/2(9)\" vs engine=\"vii°79\" ([Eb3, C4, A4, F#5, G5])"
     },
     {
       "pieceId": "auto_04_E_minor_2",
       "scenario": "auto-24keys",
+      "cls": "R14s",
       "barBeatSix": "4.1.1",
-      "detail": "Bar 4 downbeat label mismatch: checker=\"i9\" vs engine=\"i79\" ([E3, B3, G4, D5, F#5])"
+      "detail": "Bar 4 downbeat spelling difference: checker=\"i9\" vs engine=\"i79\" ([E3, B3, G4, D5, F#5])"
     },
     {
       "pieceId": "auto_04_E_minor_2",
       "scenario": "auto-24keys",
+      "cls": "R14s",
       "barBeatSix": "5.1.1",
-      "detail": "Bar 5 downbeat label mismatch: checker=\"iiø7\" vs engine=\"ii°7\" ([F#2, C4, A4, E5])"
+      "detail": "Bar 5 downbeat spelling difference: checker=\"iiø7\" vs engine=\"ii°7\" ([F#2, C4, A4, E5])"
     },
     {
       "pieceId": "auto_04_E_minor_3",
       "scenario": "auto-24keys",
+      "cls": "R14u",
       "barBeatSix": "4.1.1",
       "detail": "Unidentified pitch-class set [4, 6, 8]: ?{4,6,8} ([E3, F#3, Ab3, E4])"
     },
     {
       "pieceId": "auto_04_E_minor_3",
       "scenario": "auto-24keys",
+      "cls": "R14u",
       "barBeatSix": "5.1.1",
       "detail": "Unidentified pitch-class set [4, 7, 8]: ?{4,7,8} ([E3, G3, Ab3, E4])"
     },
     {
       "pieceId": "auto_04_E_minor_3",
       "scenario": "auto-24keys",
+      "cls": "R14u",
       "barBeatSix": "6.1.1",
       "detail": "Unidentified pitch-class set [0, 1, 9, 11]: ?{0,1,9,11} ([A3, B3, C#4, C5])"
     },
     {
       "pieceId": "auto_04_E_minor_3",
       "scenario": "auto-24keys",
+      "cls": "R14m",
       "barBeatSix": "4.1.1",
       "detail": "Bar 4 downbeat label mismatch: checker=\"?{4,6,8}\" vs engine=\"i79\" ([E3, F#3, Ab3, E4])"
     },
     {
       "pieceId": "auto_04_E_minor_3",
       "scenario": "auto-24keys",
+      "cls": "R14m",
       "barBeatSix": "5.1.1",
       "detail": "Bar 5 downbeat label mismatch: checker=\"?{4,7,8}\" vs engine=\"i\" ([E3, G3, Ab3, E4])"
     },
     {
       "pieceId": "auto_04_E_minor_3",
       "scenario": "auto-24keys",
+      "cls": "R14m",
       "barBeatSix": "6.1.1",
       "detail": "Bar 6 downbeat label mismatch: checker=\"?{0,1,9,11}\" vs engine=\"iv\" ([A3, B3, C#4, C5])"
     },
     {
       "pieceId": "auto_04_E_minor_3",
       "scenario": "auto-24keys",
+      "cls": "R14s",
       "barBeatSix": "8.1.1",
-      "detail": "Bar 8 downbeat label mismatch: checker=\"i9\" vs engine=\"i79\" ([E3, B3, G4, D5, F#5])"
+      "detail": "Bar 8 downbeat spelling difference: checker=\"i9\" vs engine=\"i79\" ([E3, B3, G4, D5, F#5])"
     },
     {
       "pieceId": "auto_04_E_minor_3",
       "scenario": "auto-24keys",
+      "cls": "R14m",
       "barBeatSix": "12.1.1",
       "detail": "Bar 12 downbeat label mismatch: checker=\"V9/iv\" vs engine=\"i79\" ([E3, E4, D5, G5, Ab5])"
     },
     {
       "pieceId": "auto_05_F_major_1",
       "scenario": "auto-24keys",
+      "cls": "R14s",
       "barBeatSix": "9.1.1",
-      "detail": "Bar 9 downbeat label mismatch: checker=\"IVmaj7\" vs engine=\"IV7\" ([Bb2, D4, A4, A5])"
+      "detail": "Bar 9 downbeat spelling difference: checker=\"IVmaj7\" vs engine=\"IV7\" ([Bb2, D4, A4, A5])"
     },
     {
       "pieceId": "auto_05_F_major_1",
       "scenario": "auto-24keys",
+      "cls": "R14s",
       "barBeatSix": "12.1.1",
-      "detail": "Bar 12 downbeat label mismatch: checker=\"Imaj7\" vs engine=\"I7\" ([F2, E4, C5, A5])"
+      "detail": "Bar 12 downbeat spelling difference: checker=\"Imaj7\" vs engine=\"I7\" ([F2, E4, C5, A5])"
     },
     {
       "pieceId": "auto_05_F_major_1",
       "scenario": "auto-24keys",
+      "cls": "R14s",
       "barBeatSix": "13.1.1",
-      "detail": "Bar 13 downbeat label mismatch: checker=\"V9\" vs engine=\"V79\" ([C2, E4, C5, Bb5, D6])"
+      "detail": "Bar 13 downbeat spelling difference: checker=\"V9\" vs engine=\"V79\" ([C2, E4, C5, Bb5, D6])"
     },
     {
       "pieceId": "auto_05_F_major_1",
       "scenario": "auto-24keys",
+      "cls": "R14m",
       "barBeatSix": "14.1.1",
       "detail": "Bar 14 downbeat label mismatch: checker=\"V11/iii\" vs engine=\"vii°79\" ([E2, D4, Bb4, G5, Ab5])"
     },
     {
       "pieceId": "auto_05_F_major_1",
       "scenario": "auto-24keys",
+      "cls": "R14s",
       "barBeatSix": "15.1.1",
-      "detail": "Bar 15 downbeat label mismatch: checker=\"V9\" vs engine=\"V79\" ([C2, Bb3, G4, E5, D6])"
+      "detail": "Bar 15 downbeat spelling difference: checker=\"V9\" vs engine=\"V79\" ([C2, Bb3, G4, E5, D6])"
     },
     {
       "pieceId": "auto_05_F_major_2",
       "scenario": "auto-24keys",
+      "cls": "R14s",
       "barBeatSix": "2.1.1",
-      "detail": "Bar 2 downbeat label mismatch: checker=\"V9\" vs engine=\"V79\" ([C3, Bb3, G4, E5, D6])"
+      "detail": "Bar 2 downbeat spelling difference: checker=\"V9\" vs engine=\"V79\" ([C3, Bb3, G4, E5, D6])"
     },
     {
       "pieceId": "auto_05_F_major_2",
       "scenario": "auto-24keys",
+      "cls": "R14m",
       "barBeatSix": "3.1.1",
       "detail": "Bar 3 downbeat label mismatch: checker=\"V11/iii\" vs engine=\"vii°79\" ([E3, D4, Bb4, G5, Ab5])"
     },
     {
       "pieceId": "auto_05_F_major_2",
       "scenario": "auto-24keys",
+      "cls": "R14s",
       "barBeatSix": "4.1.1",
-      "detail": "Bar 4 downbeat label mismatch: checker=\"Imaj9\" vs engine=\"I79\" ([F3, C4, A4, E5, G5])"
+      "detail": "Bar 4 downbeat spelling difference: checker=\"Imaj9\" vs engine=\"I79\" ([F3, C4, A4, E5, G5])"
     },
     {
       "pieceId": "auto_05_F_major_2",
       "scenario": "auto-24keys",
+      "cls": "R14s",
       "barBeatSix": "7.1.1",
-      "detail": "Bar 7 downbeat label mismatch: checker=\"viiø7\" vs engine=\"vii°7\" ([E3, Bb3, G4, D5])"
+      "detail": "Bar 7 downbeat spelling difference: checker=\"viiø7\" vs engine=\"vii°7\" ([E3, Bb3, G4, D5])"
     },
     {
       "pieceId": "auto_05_F_major_2",
       "scenario": "auto-24keys",
+      "cls": "R14s",
       "barBeatSix": "8.1.1",
-      "detail": "Bar 8 downbeat label mismatch: checker=\"Imaj7\" vs engine=\"I7\" ([F2, A3, E4, C5])"
+      "detail": "Bar 8 downbeat spelling difference: checker=\"Imaj7\" vs engine=\"I7\" ([F2, A3, E4, C5])"
     },
     {
       "pieceId": "auto_05_F_major_3",
       "scenario": "auto-24keys",
+      "cls": "R14u",
       "barBeatSix": "5.1.1",
       "detail": "Unidentified pitch-class set [5, 7, 9]: ?{5,7,9} ([F3, G3, A3, F4])"
     },
     {
       "pieceId": "auto_05_F_major_3",
       "scenario": "auto-24keys",
+      "cls": "R14u",
       "barBeatSix": "6.1.1",
       "detail": "Unidentified pitch-class set [1, 2, 10]: ?{1,2,10} ([Bb3, C#4, D4, D5])"
     },
     {
       "pieceId": "auto_05_F_major_3",
       "scenario": "auto-24keys",
+      "cls": "R14s",
       "barBeatSix": "4.1.1",
-      "detail": "Bar 4 downbeat label mismatch: checker=\"Imaj9\" vs engine=\"I79\" ([F2, E3, A3, F4, G4])"
+      "detail": "Bar 4 downbeat spelling difference: checker=\"Imaj9\" vs engine=\"I79\" ([F2, E3, A3, F4, G4])"
     },
     {
       "pieceId": "auto_05_F_major_3",
       "scenario": "auto-24keys",
+      "cls": "R14m",
       "barBeatSix": "5.1.1",
       "detail": "Bar 5 downbeat label mismatch: checker=\"?{5,7,9}\" vs engine=\"I\" ([F3, G3, A3, F4])"
     },
     {
       "pieceId": "auto_05_F_major_3",
       "scenario": "auto-24keys",
+      "cls": "R14m",
       "barBeatSix": "6.1.1",
       "detail": "Bar 6 downbeat label mismatch: checker=\"?{1,2,10}\" vs engine=\"IV\" ([Bb3, C#4, D4, D5])"
     },
     {
       "pieceId": "auto_05_F_major_3",
       "scenario": "auto-24keys",
+      "cls": "R14s",
       "barBeatSix": "8.1.1",
-      "detail": "Bar 8 downbeat label mismatch: checker=\"Imaj9\" vs engine=\"I79\" ([F3, A3, E4, F5, G5])"
+      "detail": "Bar 8 downbeat spelling difference: checker=\"Imaj9\" vs engine=\"I79\" ([F3, A3, E4, F5, G5])"
     },
     {
       "pieceId": "auto_05_F_major_3",
       "scenario": "auto-24keys",
+      "cls": "R14m",
       "barBeatSix": "12.1.1",
       "detail": "Bar 12 downbeat label mismatch: checker=\"Imaj7\" vs engine=\"I79\" ([F3, F4, E5, A5, E6])"
     },
     {
       "pieceId": "auto_05_F_minor_1",
       "scenario": "auto-24keys",
+      "cls": "R14v",
       "barBeatSix": "14.1.1",
       "detail": "Diminished/half-diminished 7th with added extension (9) is non-standard common-practice vocabulary: ii°4/2(9) ([E2, C#4, Bb4, G5, Ab5])"
     },
     {
       "pieceId": "auto_05_F_minor_1",
       "scenario": "auto-24keys",
+      "cls": "R14s",
       "barBeatSix": "10.1.1",
-      "detail": "Bar 10 downbeat label mismatch: checker=\"iiø7\" vs engine=\"ii°7\" ([G2, F4, C#5, Bb5])"
+      "detail": "Bar 10 downbeat spelling difference: checker=\"iiø7\" vs engine=\"ii°7\" ([G2, F4, C#5, Bb5])"
     },
     {
       "pieceId": "auto_05_F_minor_1",
       "scenario": "auto-24keys",
+      "cls": "R14s",
       "barBeatSix": "13.1.1",
-      "detail": "Bar 13 downbeat label mismatch: checker=\"V9\" vs engine=\"V79\" ([C2, Bb3, G4, E5, C#6])"
+      "detail": "Bar 13 downbeat spelling difference: checker=\"V9\" vs engine=\"V79\" ([C2, Bb3, G4, E5, C#6])"
     },
     {
       "pieceId": "auto_05_F_minor_1",
       "scenario": "auto-24keys",
+      "cls": "R14m",
       "barBeatSix": "14.1.1",
       "detail": "Bar 14 downbeat label mismatch: checker=\"ii°4/2(9)\" vs engine=\"vii°79\" ([E2, C#4, Bb4, G5, Ab5])"
     },
     {
       "pieceId": "auto_05_F_minor_1",
       "scenario": "auto-24keys",
+      "cls": "R14s",
       "barBeatSix": "15.1.1",
-      "detail": "Bar 15 downbeat label mismatch: checker=\"V9\" vs engine=\"V79\" ([C2, Bb3, G4, E5, C#6])"
+      "detail": "Bar 15 downbeat spelling difference: checker=\"V9\" vs engine=\"V79\" ([C2, Bb3, G4, E5, C#6])"
     },
     {
       "pieceId": "auto_05_F_minor_2",
       "scenario": "auto-24keys",
+      "cls": "R14v",
       "barBeatSix": "3.1.1",
       "detail": "Diminished/half-diminished 7th with added extension (9) is non-standard common-practice vocabulary: ii°4/2(9) ([E3, C#4, Bb4, G5, Ab5])"
     },
     {
       "pieceId": "auto_05_F_minor_2",
       "scenario": "auto-24keys",
+      "cls": "R14s",
       "barBeatSix": "2.1.1",
-      "detail": "Bar 2 downbeat label mismatch: checker=\"V9\" vs engine=\"V79\" ([C3, Bb3, G4, E5, C#6])"
+      "detail": "Bar 2 downbeat spelling difference: checker=\"V9\" vs engine=\"V79\" ([C3, Bb3, G4, E5, C#6])"
     },
     {
       "pieceId": "auto_05_F_minor_2",
       "scenario": "auto-24keys",
+      "cls": "R14m",
       "barBeatSix": "3.1.1",
       "detail": "Bar 3 downbeat label mismatch: checker=\"ii°4/2(9)\" vs engine=\"vii°79\" ([E3, C#4, Bb4, G5, Ab5])"
     },
     {
       "pieceId": "auto_05_F_minor_2",
       "scenario": "auto-24keys",
+      "cls": "R14s",
       "barBeatSix": "4.1.1",
-      "detail": "Bar 4 downbeat label mismatch: checker=\"i9\" vs engine=\"i79\" ([F3, C4, Ab4, Eb5, G5])"
+      "detail": "Bar 4 downbeat spelling difference: checker=\"i9\" vs engine=\"i79\" ([F3, C4, Ab4, Eb5, G5])"
     },
     {
       "pieceId": "auto_05_F_minor_2",
       "scenario": "auto-24keys",
+      "cls": "R14s",
       "barBeatSix": "5.1.1",
-      "detail": "Bar 5 downbeat label mismatch: checker=\"iiø7\" vs engine=\"ii°7\" ([G2, C#4, Bb4, F5])"
+      "detail": "Bar 5 downbeat spelling difference: checker=\"iiø7\" vs engine=\"ii°7\" ([G2, C#4, Bb4, F5])"
     },
     {
       "pieceId": "auto_05_F_minor_3",
       "scenario": "auto-24keys",
+      "cls": "R14u",
       "barBeatSix": "5.1.1",
       "detail": "Unidentified pitch-class set [5, 7, 9]: ?{5,7,9} ([F3, G3, A3, F4])"
     },
     {
       "pieceId": "auto_05_F_minor_3",
       "scenario": "auto-24keys",
+      "cls": "R14u",
       "barBeatSix": "6.1.1",
       "detail": "Unidentified pitch-class set [1, 2, 10]: ?{1,2,10} ([Bb3, C#4, D4, C#5])"
     },
     {
       "pieceId": "auto_05_F_minor_3",
       "scenario": "auto-24keys",
+      "cls": "R14u",
       "barBeatSix": "8.1.1",
       "detail": "Unidentified pitch-class set [0, 5, 7, 8]: ?{0,5,7,8} ([F3, G3, C4, Ab4])"
     },
     {
       "pieceId": "auto_05_F_minor_3",
       "scenario": "auto-24keys",
+      "cls": "R14u",
       "barBeatSix": "9.1.1",
       "detail": "Unidentified pitch-class set [0, 5, 7, 8]: ?{0,5,7,8} ([F3, G3, C4, Ab4])"
     },
     {
       "pieceId": "auto_05_F_minor_3",
       "scenario": "auto-24keys",
+      "cls": "R14u",
       "barBeatSix": "10.1.1",
       "detail": "Unidentified pitch-class set [0, 5, 7, 8]: ?{0,5,7,8} ([F3, G3, C4, Ab4])"
     },
     {
       "pieceId": "auto_05_F_minor_3",
       "scenario": "auto-24keys",
+      "cls": "R14u",
       "barBeatSix": "12.1.1",
       "detail": "Unidentified pitch-class set [0, 5, 7, 8]: ?{0,5,7,8} ([F3, G3, C4, Ab4])"
     },
     {
       "pieceId": "auto_05_F_minor_3",
       "scenario": "auto-24keys",
+      "cls": "R14u",
       "barBeatSix": "13.1.1",
       "detail": "Unidentified pitch-class set [0, 5, 7, 8]: ?{0,5,7,8} ([F3, G3, C4, Ab4])"
     },
     {
       "pieceId": "auto_05_F_minor_3",
       "scenario": "auto-24keys",
+      "cls": "R14s",
       "barBeatSix": "4.1.1",
-      "detail": "Bar 4 downbeat label mismatch: checker=\"i9\" vs engine=\"i79\" ([F2, Eb3, Ab3, F4, G4])"
+      "detail": "Bar 4 downbeat spelling difference: checker=\"i9\" vs engine=\"i79\" ([F2, Eb3, Ab3, F4, G4])"
     },
     {
       "pieceId": "auto_05_F_minor_3",
       "scenario": "auto-24keys",
+      "cls": "R14m",
       "barBeatSix": "5.1.1",
       "detail": "Bar 5 downbeat label mismatch: checker=\"?{5,7,9}\" vs engine=\"i\" ([F3, G3, A3, F4])"
     },
     {
       "pieceId": "auto_05_F_minor_3",
       "scenario": "auto-24keys",
+      "cls": "R14m",
       "barBeatSix": "6.1.1",
       "detail": "Bar 6 downbeat label mismatch: checker=\"?{1,2,10}\" vs engine=\"iv\" ([Bb3, C#4, D4, C#5])"
     },
     {
       "pieceId": "auto_05_F_minor_3",
       "scenario": "auto-24keys",
+      "cls": "R14m",
       "barBeatSix": "8.1.1",
       "detail": "Bar 8 downbeat label mismatch: checker=\"?{0,5,7,8}\" vs engine=\"i79\" ([F3, G3, C4, Ab4])"
     },
     {
       "pieceId": "auto_05_F_minor_3",
       "scenario": "auto-24keys",
+      "cls": "R14m",
       "barBeatSix": "9.1.1",
       "detail": "Bar 9 downbeat label mismatch: checker=\"?{0,5,7,8}\" vs engine=\"i\" ([F3, G3, C4, Ab4])"
     },
     {
       "pieceId": "auto_05_F_minor_3",
       "scenario": "auto-24keys",
+      "cls": "R14m",
       "barBeatSix": "10.1.1",
       "detail": "Bar 10 downbeat label mismatch: checker=\"?{0,5,7,8}\" vs engine=\"i\" ([F3, G3, C4, Ab4])"
     },
     {
       "pieceId": "auto_05_F_minor_3",
       "scenario": "auto-24keys",
+      "cls": "R14m",
       "barBeatSix": "12.1.1",
       "detail": "Bar 12 downbeat label mismatch: checker=\"?{0,5,7,8}\" vs engine=\"i79\" ([F3, G3, C4, Ab4])"
     },
     {
       "pieceId": "auto_05_F_minor_3",
       "scenario": "auto-24keys",
+      "cls": "R14m",
       "barBeatSix": "13.1.1",
       "detail": "Bar 13 downbeat label mismatch: checker=\"?{0,5,7,8}\" vs engine=\"i\" ([F3, G3, C4, Ab4])"
     },
     {
       "pieceId": "auto_06_Gb_major_1",
       "scenario": "auto-24keys",
+      "cls": "R14s",
       "barBeatSix": "9.1.1",
-      "detail": "Bar 9 downbeat label mismatch: checker=\"IVmaj7\" vs engine=\"IV7\" ([B2, Eb4, Bb4, Bb5])"
+      "detail": "Bar 9 downbeat spelling difference: checker=\"IVmaj7\" vs engine=\"IV7\" ([B2, Eb4, Bb4, Bb5])"
     },
     {
       "pieceId": "auto_06_Gb_major_1",
       "scenario": "auto-24keys",
+      "cls": "R14s",
       "barBeatSix": "12.1.1",
-      "detail": "Bar 12 downbeat label mismatch: checker=\"Imaj7\" vs engine=\"I7\" ([F#2, F4, C#5, Bb5])"
+      "detail": "Bar 12 downbeat spelling difference: checker=\"Imaj7\" vs engine=\"I7\" ([F#2, F4, C#5, Bb5])"
     },
     {
       "pieceId": "auto_06_Gb_major_1",
       "scenario": "auto-24keys",
+      "cls": "R14s",
       "barBeatSix": "13.1.1",
-      "detail": "Bar 13 downbeat label mismatch: checker=\"V9\" vs engine=\"V79\" ([C#2, F4, C#5, B5, Eb6])"
+      "detail": "Bar 13 downbeat spelling difference: checker=\"V9\" vs engine=\"V79\" ([C#2, F4, C#5, B5, Eb6])"
     },
     {
       "pieceId": "auto_06_Gb_major_1",
       "scenario": "auto-24keys",
+      "cls": "R14m",
       "barBeatSix": "14.1.1",
       "detail": "Bar 14 downbeat label mismatch: checker=\"V11/iii\" vs engine=\"vii°79\" ([F2, Eb4, B4, Ab5, A5])"
     },
     {
       "pieceId": "auto_06_Gb_major_1",
       "scenario": "auto-24keys",
+      "cls": "R14s",
       "barBeatSix": "15.1.1",
-      "detail": "Bar 15 downbeat label mismatch: checker=\"V9\" vs engine=\"V79\" ([C#2, B3, Ab4, F5, Eb6])"
+      "detail": "Bar 15 downbeat spelling difference: checker=\"V9\" vs engine=\"V79\" ([C#2, B3, Ab4, F5, Eb6])"
     },
     {
       "pieceId": "auto_06_Gb_major_2",
       "scenario": "auto-24keys",
+      "cls": "R14s",
       "barBeatSix": "2.1.1",
-      "detail": "Bar 2 downbeat label mismatch: checker=\"V9\" vs engine=\"V79\" ([C#3, B3, Ab4, F5, Eb6])"
+      "detail": "Bar 2 downbeat spelling difference: checker=\"V9\" vs engine=\"V79\" ([C#3, B3, Ab4, F5, Eb6])"
     },
     {
       "pieceId": "auto_06_Gb_major_2",
       "scenario": "auto-24keys",
+      "cls": "R14m",
       "barBeatSix": "3.1.1",
       "detail": "Bar 3 downbeat label mismatch: checker=\"V11/iii\" vs engine=\"vii°79\" ([F3, Eb4, B4, Ab5, A5])"
     },
     {
       "pieceId": "auto_06_Gb_major_2",
       "scenario": "auto-24keys",
+      "cls": "R14s",
       "barBeatSix": "4.1.1",
-      "detail": "Bar 4 downbeat label mismatch: checker=\"Imaj9\" vs engine=\"I79\" ([F#3, C#4, Bb4, F5, Ab5])"
+      "detail": "Bar 4 downbeat spelling difference: checker=\"Imaj9\" vs engine=\"I79\" ([F#3, C#4, Bb4, F5, Ab5])"
     },
     {
       "pieceId": "auto_06_Gb_major_2",
       "scenario": "auto-24keys",
+      "cls": "R14s",
       "barBeatSix": "7.1.1",
-      "detail": "Bar 7 downbeat label mismatch: checker=\"viiø7\" vs engine=\"vii°7\" ([F2, Eb4, B4, Ab5])"
+      "detail": "Bar 7 downbeat spelling difference: checker=\"viiø7\" vs engine=\"vii°7\" ([F2, Eb4, B4, Ab5])"
     },
     {
       "pieceId": "auto_06_Gb_major_2",
       "scenario": "auto-24keys",
+      "cls": "R14s",
       "barBeatSix": "8.1.1",
-      "detail": "Bar 8 downbeat label mismatch: checker=\"Imaj7\" vs engine=\"I7\" ([F#2, C#4, Bb4, F5])"
+      "detail": "Bar 8 downbeat spelling difference: checker=\"Imaj7\" vs engine=\"I7\" ([F#2, C#4, Bb4, F5])"
     },
     {
       "pieceId": "auto_06_Gb_major_3",
       "scenario": "auto-24keys",
+      "cls": "R14u",
       "barBeatSix": "5.1.1",
       "detail": "Unidentified pitch-class set [6, 8, 10]: ?{6,8,10} ([F#3, Ab3, Bb3, F#4])"
     },
     {
       "pieceId": "auto_06_Gb_major_3",
       "scenario": "auto-24keys",
+      "cls": "R14u",
       "barBeatSix": "8.1.1",
       "detail": "Unidentified pitch-class set [6, 8, 10]: ?{6,8,10} ([F#3, Ab3, Bb3, F#4])"
     },
     {
       "pieceId": "auto_06_Gb_major_3",
       "scenario": "auto-24keys",
+      "cls": "R14u",
       "barBeatSix": "9.1.1",
       "detail": "Unidentified pitch-class set [6, 8, 10]: ?{6,8,10} ([F#3, Ab3, Bb3, F#4])"
     },
     {
       "pieceId": "auto_06_Gb_major_3",
       "scenario": "auto-24keys",
+      "cls": "R14u",
       "barBeatSix": "10.1.1",
       "detail": "Unidentified pitch-class set [6, 8, 10]: ?{6,8,10} ([F#3, Ab3, Bb3, F#4])"
     },
     {
       "pieceId": "auto_06_Gb_major_3",
       "scenario": "auto-24keys",
+      "cls": "R14s",
       "barBeatSix": "4.1.1",
-      "detail": "Bar 4 downbeat label mismatch: checker=\"Imaj9\" vs engine=\"I79\" ([F#2, F3, Bb3, F#4, Ab4])"
+      "detail": "Bar 4 downbeat spelling difference: checker=\"Imaj9\" vs engine=\"I79\" ([F#2, F3, Bb3, F#4, Ab4])"
     },
     {
       "pieceId": "auto_06_Gb_major_3",
       "scenario": "auto-24keys",
+      "cls": "R14m",
       "barBeatSix": "5.1.1",
       "detail": "Bar 5 downbeat label mismatch: checker=\"?{6,8,10}\" vs engine=\"I\" ([F#3, Ab3, Bb3, F#4])"
     },
     {
       "pieceId": "auto_06_Gb_major_3",
       "scenario": "auto-24keys",
+      "cls": "R14m",
       "barBeatSix": "8.1.1",
       "detail": "Bar 8 downbeat label mismatch: checker=\"?{6,8,10}\" vs engine=\"I79\" ([F#3, Ab3, Bb3, F#4])"
     },
     {
       "pieceId": "auto_06_Gb_major_3",
       "scenario": "auto-24keys",
+      "cls": "R14m",
       "barBeatSix": "9.1.1",
       "detail": "Bar 9 downbeat label mismatch: checker=\"?{6,8,10}\" vs engine=\"I\" ([F#3, Ab3, Bb3, F#4])"
     },
     {
       "pieceId": "auto_06_Gb_major_3",
       "scenario": "auto-24keys",
+      "cls": "R14m",
       "barBeatSix": "10.1.1",
       "detail": "Bar 10 downbeat label mismatch: checker=\"?{6,8,10}\" vs engine=\"I\" ([F#3, Ab3, Bb3, F#4])"
     },
     {
       "pieceId": "auto_06_Gb_major_3",
       "scenario": "auto-24keys",
+      "cls": "R14s",
       "barBeatSix": "12.1.1",
-      "detail": "Bar 12 downbeat label mismatch: checker=\"Imaj9\" vs engine=\"I79\" ([F#3, Ab3, Bb3, F4])"
+      "detail": "Bar 12 downbeat spelling difference: checker=\"Imaj9\" vs engine=\"I79\" ([F#3, Ab3, Bb3, F4])"
     },
     {
       "pieceId": "auto_06_Gb_minor_1",
       "scenario": "auto-24keys",
+      "cls": "R14v",
       "barBeatSix": "14.1.1",
       "detail": "Diminished/half-diminished 7th with added extension (9) is non-standard common-practice vocabulary: ii°4/2(9) ([F2, D4, B4, Ab5, A5])"
     },
     {
       "pieceId": "auto_06_Gb_minor_1",
       "scenario": "auto-24keys",
+      "cls": "R14s",
       "barBeatSix": "10.1.1",
-      "detail": "Bar 10 downbeat label mismatch: checker=\"iiø7\" vs engine=\"ii°7\" ([Ab2, F#4, D5, B5])"
+      "detail": "Bar 10 downbeat spelling difference: checker=\"iiø7\" vs engine=\"ii°7\" ([Ab2, F#4, D5, B5])"
     },
     {
       "pieceId": "auto_06_Gb_minor_1",
       "scenario": "auto-24keys",
+      "cls": "R14s",
       "barBeatSix": "13.1.1",
-      "detail": "Bar 13 downbeat label mismatch: checker=\"V9\" vs engine=\"V79\" ([C#2, B3, Ab4, F5, D6])"
+      "detail": "Bar 13 downbeat spelling difference: checker=\"V9\" vs engine=\"V79\" ([C#2, B3, Ab4, F5, D6])"
     },
     {
       "pieceId": "auto_06_Gb_minor_1",
       "scenario": "auto-24keys",
+      "cls": "R14m",
       "barBeatSix": "14.1.1",
       "detail": "Bar 14 downbeat label mismatch: checker=\"ii°4/2(9)\" vs engine=\"vii°79\" ([F2, D4, B4, Ab5, A5])"
     },
     {
       "pieceId": "auto_06_Gb_minor_1",
       "scenario": "auto-24keys",
+      "cls": "R14s",
       "barBeatSix": "15.1.1",
-      "detail": "Bar 15 downbeat label mismatch: checker=\"V9\" vs engine=\"V79\" ([C#2, B3, Ab4, F5, D6])"
+      "detail": "Bar 15 downbeat spelling difference: checker=\"V9\" vs engine=\"V79\" ([C#2, B3, Ab4, F5, D6])"
     },
     {
       "pieceId": "auto_06_Gb_minor_2",
       "scenario": "auto-24keys",
+      "cls": "R14v",
       "barBeatSix": "3.1.1",
       "detail": "Diminished/half-diminished 7th with added extension (9) is non-standard common-practice vocabulary: ii°4/2(9) ([F3, D4, B4, Ab5, A5])"
     },
     {
       "pieceId": "auto_06_Gb_minor_2",
       "scenario": "auto-24keys",
+      "cls": "R14s",
       "barBeatSix": "2.1.1",
-      "detail": "Bar 2 downbeat label mismatch: checker=\"V9\" vs engine=\"V79\" ([C#3, B3, Ab4, F5, D6])"
+      "detail": "Bar 2 downbeat spelling difference: checker=\"V9\" vs engine=\"V79\" ([C#3, B3, Ab4, F5, D6])"
     },
     {
       "pieceId": "auto_06_Gb_minor_2",
       "scenario": "auto-24keys",
+      "cls": "R14m",
       "barBeatSix": "3.1.1",
       "detail": "Bar 3 downbeat label mismatch: checker=\"ii°4/2(9)\" vs engine=\"vii°79\" ([F3, D4, B4, Ab5, A5])"
     },
     {
       "pieceId": "auto_06_Gb_minor_2",
       "scenario": "auto-24keys",
+      "cls": "R14s",
       "barBeatSix": "4.1.1",
-      "detail": "Bar 4 downbeat label mismatch: checker=\"i9\" vs engine=\"i79\" ([F#3, C#4, A4, E5, Ab5])"
+      "detail": "Bar 4 downbeat spelling difference: checker=\"i9\" vs engine=\"i79\" ([F#3, C#4, A4, E5, Ab5])"
     },
     {
       "pieceId": "auto_06_Gb_minor_2",
       "scenario": "auto-24keys",
+      "cls": "R14s",
       "barBeatSix": "5.1.1",
-      "detail": "Bar 5 downbeat label mismatch: checker=\"iiø7\" vs engine=\"ii°7\" ([Ab2, D4, B4, F#5])"
+      "detail": "Bar 5 downbeat spelling difference: checker=\"iiø7\" vs engine=\"ii°7\" ([Ab2, D4, B4, F#5])"
     },
     {
       "pieceId": "auto_06_Gb_minor_3",
       "scenario": "auto-24keys",
+      "cls": "R14u",
       "barBeatSix": "5.1.1",
       "detail": "Unidentified pitch-class set [6, 8, 10]: ?{6,8,10} ([F#3, Ab3, Bb3, F#4])"
     },
     {
       "pieceId": "auto_06_Gb_minor_3",
       "scenario": "auto-24keys",
+      "cls": "R14u",
       "barBeatSix": "7.1.1",
       "detail": "Unidentified pitch-class set [1, 5, 7, 8]: ?{1,5,7,8} ([C#3, G3, Ab3, F4])"
     },
     {
       "pieceId": "auto_06_Gb_minor_3",
       "scenario": "auto-24keys",
+      "cls": "R14u",
       "barBeatSix": "8.1.1",
       "detail": "Unidentified pitch-class set [6, 8, 10]: ?{6,8,10} ([F#3, Ab3, Bb3, F#4])"
     },
     {
       "pieceId": "auto_06_Gb_minor_3",
       "scenario": "auto-24keys",
+      "cls": "R14s",
       "barBeatSix": "4.1.1",
-      "detail": "Bar 4 downbeat label mismatch: checker=\"i9\" vs engine=\"i79\" ([F#2, E3, A3, F#4, Ab4])"
+      "detail": "Bar 4 downbeat spelling difference: checker=\"i9\" vs engine=\"i79\" ([F#2, E3, A3, F#4, Ab4])"
     },
     {
       "pieceId": "auto_06_Gb_minor_3",
       "scenario": "auto-24keys",
+      "cls": "R14m",
       "barBeatSix": "5.1.1",
       "detail": "Bar 5 downbeat label mismatch: checker=\"?{6,8,10}\" vs engine=\"i\" ([F#3, Ab3, Bb3, F#4])"
     },
     {
       "pieceId": "auto_06_Gb_minor_3",
       "scenario": "auto-24keys",
+      "cls": "R14m",
       "barBeatSix": "7.1.1",
       "detail": "Bar 7 downbeat label mismatch: checker=\"?{1,5,7,8}\" vs engine=\"V7\" ([C#3, G3, Ab3, F4])"
     },
     {
       "pieceId": "auto_06_Gb_minor_3",
       "scenario": "auto-24keys",
+      "cls": "R14m",
       "barBeatSix": "8.1.1",
       "detail": "Bar 8 downbeat label mismatch: checker=\"?{6,8,10}\" vs engine=\"i79\" ([F#3, Ab3, Bb3, F#4])"
     },
     {
       "pieceId": "auto_06_Gb_minor_3",
       "scenario": "auto-24keys",
+      "cls": "R14s",
       "barBeatSix": "12.1.1",
-      "detail": "Bar 12 downbeat label mismatch: checker=\"i9\" vs engine=\"i79\" ([F#3, A3, C#4, E4, Ab4])"
+      "detail": "Bar 12 downbeat spelling difference: checker=\"i9\" vs engine=\"i79\" ([F#3, A3, C#4, E4, Ab4])"
     },
     {
       "pieceId": "auto_07_G_major_1",
       "scenario": "auto-24keys",
+      "cls": "R14s",
       "barBeatSix": "9.1.1",
-      "detail": "Bar 9 downbeat label mismatch: checker=\"IVmaj7\" vs engine=\"IV7\" ([C3, E4, B4, B5])"
+      "detail": "Bar 9 downbeat spelling difference: checker=\"IVmaj7\" vs engine=\"IV7\" ([C3, E4, B4, B5])"
     },
     {
       "pieceId": "auto_07_G_major_1",
       "scenario": "auto-24keys",
+      "cls": "R14s",
       "barBeatSix": "12.1.1",
-      "detail": "Bar 12 downbeat label mismatch: checker=\"Imaj7\" vs engine=\"I7\" ([G2, F#4, D5, B5])"
+      "detail": "Bar 12 downbeat spelling difference: checker=\"Imaj7\" vs engine=\"I7\" ([G2, F#4, D5, B5])"
     },
     {
       "pieceId": "auto_07_G_major_1",
       "scenario": "auto-24keys",
+      "cls": "R14s",
       "barBeatSix": "13.1.1",
-      "detail": "Bar 13 downbeat label mismatch: checker=\"V9\" vs engine=\"V79\" ([D2, F#4, D5, C6, E6])"
+      "detail": "Bar 13 downbeat spelling difference: checker=\"V9\" vs engine=\"V79\" ([D2, F#4, D5, C6, E6])"
     },
     {
       "pieceId": "auto_07_G_major_1",
       "scenario": "auto-24keys",
+      "cls": "R14m",
       "barBeatSix": "14.1.1",
       "detail": "Bar 14 downbeat label mismatch: checker=\"viiø7\" vs engine=\"vii°79\" ([F#2, E4, C5, A5, E6])"
     },
     {
       "pieceId": "auto_07_G_major_1",
       "scenario": "auto-24keys",
+      "cls": "R14s",
       "barBeatSix": "15.1.1",
-      "detail": "Bar 15 downbeat label mismatch: checker=\"V9\" vs engine=\"V79\" ([D2, C4, A4, F#5, E6])"
+      "detail": "Bar 15 downbeat spelling difference: checker=\"V9\" vs engine=\"V79\" ([D2, C4, A4, F#5, E6])"
     },
     {
       "pieceId": "auto_07_G_major_2",
       "scenario": "auto-24keys",
+      "cls": "R14s",
       "barBeatSix": "2.1.1",
-      "detail": "Bar 2 downbeat label mismatch: checker=\"V9\" vs engine=\"V79\" ([D3, C4, A4, F#5, E6])"
+      "detail": "Bar 2 downbeat spelling difference: checker=\"V9\" vs engine=\"V79\" ([D3, C4, A4, F#5, E6])"
     },
     {
       "pieceId": "auto_07_G_major_2",
       "scenario": "auto-24keys",
+      "cls": "R14m",
       "barBeatSix": "3.1.1",
       "detail": "Bar 3 downbeat label mismatch: checker=\"viiø7\" vs engine=\"vii°79\" ([F#3, E4, C5, A5, E6])"
     },
     {
       "pieceId": "auto_07_G_major_2",
       "scenario": "auto-24keys",
+      "cls": "R14s",
       "barBeatSix": "4.1.1",
-      "detail": "Bar 4 downbeat label mismatch: checker=\"Imaj9\" vs engine=\"I79\" ([G3, D4, B4, F#5, A5])"
+      "detail": "Bar 4 downbeat spelling difference: checker=\"Imaj9\" vs engine=\"I79\" ([G3, D4, B4, F#5, A5])"
     },
     {
       "pieceId": "auto_07_G_major_2",
       "scenario": "auto-24keys",
+      "cls": "R14s",
       "barBeatSix": "7.1.1",
-      "detail": "Bar 7 downbeat label mismatch: checker=\"viiø7\" vs engine=\"vii°7\" ([F#2, E4, C5, A5])"
+      "detail": "Bar 7 downbeat spelling difference: checker=\"viiø7\" vs engine=\"vii°7\" ([F#2, E4, C5, A5])"
     },
     {
       "pieceId": "auto_07_G_major_2",
       "scenario": "auto-24keys",
+      "cls": "R14s",
       "barBeatSix": "8.1.1",
-      "detail": "Bar 8 downbeat label mismatch: checker=\"Imaj7\" vs engine=\"I7\" ([G2, D4, B4, F#5])"
+      "detail": "Bar 8 downbeat spelling difference: checker=\"Imaj7\" vs engine=\"I7\" ([G2, D4, B4, F#5])"
     },
     {
       "pieceId": "auto_07_G_major_3",
       "scenario": "auto-24keys",
+      "cls": "R14u",
       "barBeatSix": "5.1.1",
       "detail": "Unidentified pitch-class set [7, 9, 11]: ?{7,9,11} ([G3, A3, B3, G4])"
     },
     {
       "pieceId": "auto_07_G_major_3",
       "scenario": "auto-24keys",
+      "cls": "R14u",
       "barBeatSix": "7.1.1",
       "detail": "Unidentified pitch-class set [2, 4, 6, 9]: ?{2,4,6,9} ([D3, E3, A3, F#4])"
     },
     {
       "pieceId": "auto_07_G_major_3",
       "scenario": "auto-24keys",
+      "cls": "R14u",
       "barBeatSix": "8.1.1",
       "detail": "Unidentified pitch-class set [7, 9, 11]: ?{7,9,11} ([G3, A3, B3, G4])"
     },
     {
       "pieceId": "auto_07_G_major_3",
       "scenario": "auto-24keys",
+      "cls": "R14u",
       "barBeatSix": "9.1.1",
       "detail": "Unidentified pitch-class set [7, 9, 11]: ?{7,9,11} ([G3, A3, B3, G4])"
     },
     {
       "pieceId": "auto_07_G_major_3",
       "scenario": "auto-24keys",
+      "cls": "R14u",
       "barBeatSix": "10.1.1",
       "detail": "Unidentified pitch-class set [7, 9, 11]: ?{7,9,11} ([G3, A3, B3, G4])"
     },
     {
       "pieceId": "auto_07_G_major_3",
       "scenario": "auto-24keys",
+      "cls": "R14s",
       "barBeatSix": "4.1.1",
-      "detail": "Bar 4 downbeat label mismatch: checker=\"Imaj9\" vs engine=\"I79\" ([G2, B2, F#3, G4, A4])"
+      "detail": "Bar 4 downbeat spelling difference: checker=\"Imaj9\" vs engine=\"I79\" ([G2, B2, F#3, G4, A4])"
     },
     {
       "pieceId": "auto_07_G_major_3",
       "scenario": "auto-24keys",
+      "cls": "R14m",
       "barBeatSix": "5.1.1",
       "detail": "Bar 5 downbeat label mismatch: checker=\"?{7,9,11}\" vs engine=\"I\" ([G3, A3, B3, G4])"
     },
     {
       "pieceId": "auto_07_G_major_3",
       "scenario": "auto-24keys",
+      "cls": "R14m",
       "barBeatSix": "7.1.1",
       "detail": "Bar 7 downbeat label mismatch: checker=\"?{2,4,6,9}\" vs engine=\"V7\" ([D3, E3, A3, F#4])"
     },
     {
       "pieceId": "auto_07_G_major_3",
       "scenario": "auto-24keys",
+      "cls": "R14m",
       "barBeatSix": "8.1.1",
       "detail": "Bar 8 downbeat label mismatch: checker=\"?{7,9,11}\" vs engine=\"I79\" ([G3, A3, B3, G4])"
     },
     {
       "pieceId": "auto_07_G_major_3",
       "scenario": "auto-24keys",
+      "cls": "R14m",
       "barBeatSix": "9.1.1",
       "detail": "Bar 9 downbeat label mismatch: checker=\"?{7,9,11}\" vs engine=\"I\" ([G3, A3, B3, G4])"
     },
     {
       "pieceId": "auto_07_G_major_3",
       "scenario": "auto-24keys",
+      "cls": "R14m",
       "barBeatSix": "10.1.1",
       "detail": "Bar 10 downbeat label mismatch: checker=\"?{7,9,11}\" vs engine=\"I\" ([G3, A3, B3, G4])"
     },
     {
       "pieceId": "auto_07_G_major_3",
       "scenario": "auto-24keys",
+      "cls": "R14s",
       "barBeatSix": "12.1.1",
-      "detail": "Bar 12 downbeat label mismatch: checker=\"Imaj9\" vs engine=\"I79\" ([G3, A3, B3, F#4])"
+      "detail": "Bar 12 downbeat spelling difference: checker=\"Imaj9\" vs engine=\"I79\" ([G3, A3, B3, F#4])"
     },
     {
       "pieceId": "auto_07_G_minor_1",
       "scenario": "auto-24keys",
+      "cls": "R14v",
       "barBeatSix": "14.1.1",
       "detail": "Diminished/half-diminished 7th with added extension (13) is non-standard common-practice vocabulary: viiø13 ([F#2, Eb4, C5, A5, E6])"
     },
     {
       "pieceId": "auto_07_G_minor_1",
       "scenario": "auto-24keys",
+      "cls": "R14s",
       "barBeatSix": "10.1.1",
-      "detail": "Bar 10 downbeat label mismatch: checker=\"iiø7\" vs engine=\"ii°7\" ([A2, G4, Eb5, C6])"
+      "detail": "Bar 10 downbeat spelling difference: checker=\"iiø7\" vs engine=\"ii°7\" ([A2, G4, Eb5, C6])"
     },
     {
       "pieceId": "auto_07_G_minor_1",
       "scenario": "auto-24keys",
+      "cls": "R14s",
       "barBeatSix": "13.1.1",
-      "detail": "Bar 13 downbeat label mismatch: checker=\"V9\" vs engine=\"V79\" ([D2, C4, A4, F#5, Eb6])"
+      "detail": "Bar 13 downbeat spelling difference: checker=\"V9\" vs engine=\"V79\" ([D2, C4, A4, F#5, Eb6])"
     },
     {
       "pieceId": "auto_07_G_minor_1",
       "scenario": "auto-24keys",
+      "cls": "R14m",
       "barBeatSix": "14.1.1",
       "detail": "Bar 14 downbeat label mismatch: checker=\"viiø13\" vs engine=\"vii°79\" ([F#2, Eb4, C5, A5, E6])"
     },
     {
       "pieceId": "auto_07_G_minor_1",
       "scenario": "auto-24keys",
+      "cls": "R14s",
       "barBeatSix": "15.1.1",
-      "detail": "Bar 15 downbeat label mismatch: checker=\"V9\" vs engine=\"V79\" ([D2, C4, A4, F#5, Eb6])"
+      "detail": "Bar 15 downbeat spelling difference: checker=\"V9\" vs engine=\"V79\" ([D2, C4, A4, F#5, Eb6])"
     },
     {
       "pieceId": "auto_07_G_minor_2",
       "scenario": "auto-24keys",
+      "cls": "R14v",
       "barBeatSix": "3.1.1",
       "detail": "Diminished/half-diminished 7th with added extension (13) is non-standard common-practice vocabulary: viiø13 ([F#3, Eb4, C5, A5, E6])"
     },
     {
       "pieceId": "auto_07_G_minor_2",
       "scenario": "auto-24keys",
+      "cls": "R14s",
       "barBeatSix": "2.1.1",
-      "detail": "Bar 2 downbeat label mismatch: checker=\"V9\" vs engine=\"V79\" ([D3, C4, A4, F#5, Eb6])"
+      "detail": "Bar 2 downbeat spelling difference: checker=\"V9\" vs engine=\"V79\" ([D3, C4, A4, F#5, Eb6])"
     },
     {
       "pieceId": "auto_07_G_minor_2",
       "scenario": "auto-24keys",
+      "cls": "R14m",
       "barBeatSix": "3.1.1",
       "detail": "Bar 3 downbeat label mismatch: checker=\"viiø13\" vs engine=\"vii°79\" ([F#3, Eb4, C5, A5, E6])"
     },
     {
       "pieceId": "auto_07_G_minor_2",
       "scenario": "auto-24keys",
+      "cls": "R14s",
       "barBeatSix": "4.1.1",
-      "detail": "Bar 4 downbeat label mismatch: checker=\"i9\" vs engine=\"i79\" ([G3, D4, Bb4, F5, A5])"
+      "detail": "Bar 4 downbeat spelling difference: checker=\"i9\" vs engine=\"i79\" ([G3, D4, Bb4, F5, A5])"
     },
     {
       "pieceId": "auto_07_G_minor_2",
       "scenario": "auto-24keys",
+      "cls": "R14s",
       "barBeatSix": "5.1.1",
-      "detail": "Bar 5 downbeat label mismatch: checker=\"iiø7\" vs engine=\"ii°7\" ([A2, Eb4, C5, G5])"
+      "detail": "Bar 5 downbeat spelling difference: checker=\"iiø7\" vs engine=\"ii°7\" ([A2, Eb4, C5, G5])"
     },
     {
       "pieceId": "auto_07_G_minor_3",
       "scenario": "auto-24keys",
+      "cls": "R14u",
       "barBeatSix": "12.1.1",
       "detail": "Unidentified pitch-class set [2, 7, 9, 10]: ?{2,7,9,10} ([G3, A3, D4, Bb4])"
     },
     {
       "pieceId": "auto_07_G_minor_3",
       "scenario": "auto-24keys",
+      "cls": "R14s",
       "barBeatSix": "4.1.1",
-      "detail": "Bar 4 downbeat label mismatch: checker=\"i9\" vs engine=\"i79\" ([G2, Bb2, F3, G4, A4])"
+      "detail": "Bar 4 downbeat spelling difference: checker=\"i9\" vs engine=\"i79\" ([G2, Bb2, F3, G4, A4])"
     },
     {
       "pieceId": "auto_07_G_minor_3",
       "scenario": "auto-24keys",
+      "cls": "R14s",
       "barBeatSix": "8.1.1",
-      "detail": "Bar 8 downbeat label mismatch: checker=\"i9\" vs engine=\"i79\" ([G3, Bb3, F4, G4, A4])"
+      "detail": "Bar 8 downbeat spelling difference: checker=\"i9\" vs engine=\"i79\" ([G3, Bb3, F4, G4, A4])"
     },
     {
       "pieceId": "auto_07_G_minor_3",
       "scenario": "auto-24keys",
+      "cls": "R14m",
       "barBeatSix": "12.1.1",
       "detail": "Bar 12 downbeat label mismatch: checker=\"?{2,7,9,10}\" vs engine=\"i79\" ([G3, A3, D4, Bb4])"
     },
     {
       "pieceId": "auto_08_Ab_major_1",
       "scenario": "auto-24keys",
+      "cls": "R14v",
       "barBeatSix": "14.1.1",
       "detail": "Diminished/half-diminished 7th with added extension (9) is non-standard common-practice vocabulary: viiø9 ([G2, C#4, Bb4, F5, A5])"
     },
     {
       "pieceId": "auto_08_Ab_major_1",
       "scenario": "auto-24keys",
+      "cls": "R14s",
       "barBeatSix": "9.1.1",
-      "detail": "Bar 9 downbeat label mismatch: checker=\"IVmaj7\" vs engine=\"IV7\" ([C#3, F4, C5, C6])"
+      "detail": "Bar 9 downbeat spelling difference: checker=\"IVmaj7\" vs engine=\"IV7\" ([C#3, F4, C5, C6])"
     },
     {
       "pieceId": "auto_08_Ab_major_1",
       "scenario": "auto-24keys",
+      "cls": "R14s",
       "barBeatSix": "12.1.1",
-      "detail": "Bar 12 downbeat label mismatch: checker=\"Imaj7\" vs engine=\"I7\" ([Ab2, C4, G4, Ab5])"
+      "detail": "Bar 12 downbeat spelling difference: checker=\"Imaj7\" vs engine=\"I7\" ([Ab2, C4, G4, Ab5])"
     },
     {
       "pieceId": "auto_08_Ab_major_1",
       "scenario": "auto-24keys",
+      "cls": "R14m",
       "barBeatSix": "13.1.1",
       "detail": "Bar 13 downbeat label mismatch: checker=\"V11\" vs engine=\"V79\" ([Eb2, C#4, Bb4, G5, Ab5])"
     },
     {
       "pieceId": "auto_08_Ab_major_1",
       "scenario": "auto-24keys",
+      "cls": "R14s",
       "barBeatSix": "14.1.1",
-      "detail": "Bar 14 downbeat label mismatch: checker=\"viiø9\" vs engine=\"vii°79\" ([G2, C#4, Bb4, F5, A5])"
+      "detail": "Bar 14 downbeat spelling difference: checker=\"viiø9\" vs engine=\"vii°79\" ([G2, C#4, Bb4, F5, A5])"
     },
     {
       "pieceId": "auto_08_Ab_major_1",
       "scenario": "auto-24keys",
+      "cls": "R14m",
       "barBeatSix": "15.1.1",
       "detail": "Bar 15 downbeat label mismatch: checker=\"V11\" vs engine=\"V79\" ([Eb2, C#4, Bb4, G5, Ab5])"
     },
     {
       "pieceId": "auto_08_Ab_major_2",
       "scenario": "auto-24keys",
+      "cls": "R14v",
       "barBeatSix": "3.1.1",
       "detail": "Diminished/half-diminished 7th with added extension (9) is non-standard common-practice vocabulary: viiø9 ([G3, C#4, Bb4, F5, A5])"
     },
     {
       "pieceId": "auto_08_Ab_major_2",
       "scenario": "auto-24keys",
+      "cls": "R14m",
       "barBeatSix": "2.1.1",
       "detail": "Bar 2 downbeat label mismatch: checker=\"V11\" vs engine=\"V79\" ([Eb3, C#4, Bb4, G5, Ab5])"
     },
     {
       "pieceId": "auto_08_Ab_major_2",
       "scenario": "auto-24keys",
+      "cls": "R14s",
       "barBeatSix": "3.1.1",
-      "detail": "Bar 3 downbeat label mismatch: checker=\"viiø9\" vs engine=\"vii°79\" ([G3, C#4, Bb4, F5, A5])"
+      "detail": "Bar 3 downbeat spelling difference: checker=\"viiø9\" vs engine=\"vii°79\" ([G3, C#4, Bb4, F5, A5])"
     },
     {
       "pieceId": "auto_08_Ab_major_2",
       "scenario": "auto-24keys",
+      "cls": "R14s",
       "barBeatSix": "4.1.1",
-      "detail": "Bar 4 downbeat label mismatch: checker=\"Imaj9\" vs engine=\"I79\" ([Ab3, Eb4, C5, G5, Bb5])"
+      "detail": "Bar 4 downbeat spelling difference: checker=\"Imaj9\" vs engine=\"I79\" ([Ab3, Eb4, C5, G5, Bb5])"
     },
     {
       "pieceId": "auto_08_Ab_major_2",
       "scenario": "auto-24keys",
+      "cls": "R14s",
       "barBeatSix": "7.1.1",
-      "detail": "Bar 7 downbeat label mismatch: checker=\"viiø7\" vs engine=\"vii°7\" ([G2, F4, C#5, Bb5])"
+      "detail": "Bar 7 downbeat spelling difference: checker=\"viiø7\" vs engine=\"vii°7\" ([G2, F4, C#5, Bb5])"
     },
     {
       "pieceId": "auto_08_Ab_major_2",
       "scenario": "auto-24keys",
+      "cls": "R14s",
       "barBeatSix": "8.1.1",
-      "detail": "Bar 8 downbeat label mismatch: checker=\"Imaj7\" vs engine=\"I7\" ([Ab2, Eb4, C5, G5])"
+      "detail": "Bar 8 downbeat spelling difference: checker=\"Imaj7\" vs engine=\"I7\" ([Ab2, Eb4, C5, G5])"
     },
     {
       "pieceId": "auto_08_Ab_major_3",
       "scenario": "auto-24keys",
+      "cls": "R14u",
       "barBeatSix": "7.1.1",
       "detail": "Unidentified pitch-class set [3, 5, 7, 10]: ?{3,5,7,10} ([Eb3, F3, Bb3, G4])"
     },
     {
       "pieceId": "auto_08_Ab_major_3",
       "scenario": "auto-24keys",
+      "cls": "R14u",
       "barBeatSix": "8.1.1",
       "detail": "Unidentified pitch-class set [0, 8, 10]: ?{0,8,10} ([Ab3, Bb3, C4, Ab4])"
     },
     {
       "pieceId": "auto_08_Ab_major_3",
       "scenario": "auto-24keys",
+      "cls": "R14u",
       "barBeatSix": "9.1.1",
       "detail": "Unidentified pitch-class set [0, 8, 10]: ?{0,8,10} ([Ab3, Bb3, C4, Ab4])"
     },
     {
       "pieceId": "auto_08_Ab_major_3",
       "scenario": "auto-24keys",
+      "cls": "R14u",
       "barBeatSix": "10.1.1",
       "detail": "Unidentified pitch-class set [0, 8, 10]: ?{0,8,10} ([Ab3, Bb3, C4, Ab4])"
     },
     {
       "pieceId": "auto_08_Ab_major_3",
       "scenario": "auto-24keys",
+      "cls": "R14s",
       "barBeatSix": "4.1.1",
-      "detail": "Bar 4 downbeat label mismatch: checker=\"Imaj9\" vs engine=\"I79\" ([Ab2, C3, G3, Ab4, Bb4])"
+      "detail": "Bar 4 downbeat spelling difference: checker=\"Imaj9\" vs engine=\"I79\" ([Ab2, C3, G3, Ab4, Bb4])"
     },
     {
       "pieceId": "auto_08_Ab_major_3",
       "scenario": "auto-24keys",
+      "cls": "R14m",
       "barBeatSix": "7.1.1",
       "detail": "Bar 7 downbeat label mismatch: checker=\"?{3,5,7,10}\" vs engine=\"V7\" ([Eb3, F3, Bb3, G4])"
     },
     {
       "pieceId": "auto_08_Ab_major_3",
       "scenario": "auto-24keys",
+      "cls": "R14m",
       "barBeatSix": "8.1.1",
       "detail": "Bar 8 downbeat label mismatch: checker=\"?{0,8,10}\" vs engine=\"I79\" ([Ab3, Bb3, C4, Ab4])"
     },
     {
       "pieceId": "auto_08_Ab_major_3",
       "scenario": "auto-24keys",
+      "cls": "R14m",
       "barBeatSix": "9.1.1",
       "detail": "Bar 9 downbeat label mismatch: checker=\"?{0,8,10}\" vs engine=\"I\" ([Ab3, Bb3, C4, Ab4])"
     },
     {
       "pieceId": "auto_08_Ab_major_3",
       "scenario": "auto-24keys",
+      "cls": "R14m",
       "barBeatSix": "10.1.1",
       "detail": "Bar 10 downbeat label mismatch: checker=\"?{0,8,10}\" vs engine=\"I\" ([Ab3, Bb3, C4, Ab4])"
     },
     {
       "pieceId": "auto_08_Ab_major_3",
       "scenario": "auto-24keys",
+      "cls": "R14s",
       "barBeatSix": "12.1.1",
-      "detail": "Bar 12 downbeat label mismatch: checker=\"Imaj9\" vs engine=\"I79\" ([Ab3, Bb3, C4, G4])"
+      "detail": "Bar 12 downbeat spelling difference: checker=\"Imaj9\" vs engine=\"I79\" ([Ab3, Bb3, C4, G4])"
     },
     {
       "pieceId": "auto_08_Ab_minor_1",
       "scenario": "auto-24keys",
+      "cls": "R14s",
       "barBeatSix": "10.1.1",
-      "detail": "Bar 10 downbeat label mismatch: checker=\"iiø7\" vs engine=\"ii°7\" ([Bb2, E4, C#5, Ab5])"
+      "detail": "Bar 10 downbeat spelling difference: checker=\"iiø7\" vs engine=\"ii°7\" ([Bb2, E4, C#5, Ab5])"
     },
     {
       "pieceId": "auto_08_Ab_minor_1",
       "scenario": "auto-24keys",
+      "cls": "R14s",
       "barBeatSix": "13.1.1",
-      "detail": "Bar 13 downbeat label mismatch: checker=\"V9\" vs engine=\"V79\" ([Eb2, C#4, Bb4, G5, E6])"
+      "detail": "Bar 13 downbeat spelling difference: checker=\"V9\" vs engine=\"V79\" ([Eb2, C#4, Bb4, G5, E6])"
     },
     {
       "pieceId": "auto_08_Ab_minor_1",
       "scenario": "auto-24keys",
+      "cls": "R14m",
       "barBeatSix": "14.1.1",
       "detail": "Bar 14 downbeat label mismatch: checker=\"vii°7\" vs engine=\"vii°79\" ([G2, E4, C#5, Bb5, E6])"
     },
     {
       "pieceId": "auto_08_Ab_minor_1",
       "scenario": "auto-24keys",
+      "cls": "R14s",
       "barBeatSix": "15.1.1",
-      "detail": "Bar 15 downbeat label mismatch: checker=\"V9\" vs engine=\"V79\" ([Eb2, C#4, Bb4, G5, E6])"
+      "detail": "Bar 15 downbeat spelling difference: checker=\"V9\" vs engine=\"V79\" ([Eb2, C#4, Bb4, G5, E6])"
     },
     {
       "pieceId": "auto_08_Ab_minor_2",
       "scenario": "auto-24keys",
+      "cls": "R14s",
       "barBeatSix": "2.1.1",
-      "detail": "Bar 2 downbeat label mismatch: checker=\"V9\" vs engine=\"V79\" ([Eb3, C#4, Bb4, G5, E6])"
+      "detail": "Bar 2 downbeat spelling difference: checker=\"V9\" vs engine=\"V79\" ([Eb3, C#4, Bb4, G5, E6])"
     },
     {
       "pieceId": "auto_08_Ab_minor_2",
       "scenario": "auto-24keys",
+      "cls": "R14m",
       "barBeatSix": "3.1.1",
       "detail": "Bar 3 downbeat label mismatch: checker=\"vii°7\" vs engine=\"vii°79\" ([G3, E4, C#5, Bb5, E6])"
     },
     {
       "pieceId": "auto_08_Ab_minor_2",
       "scenario": "auto-24keys",
+      "cls": "R14s",
       "barBeatSix": "4.1.1",
-      "detail": "Bar 4 downbeat label mismatch: checker=\"i9\" vs engine=\"i79\" ([Ab3, Eb4, B4, F#5, Bb5])"
+      "detail": "Bar 4 downbeat spelling difference: checker=\"i9\" vs engine=\"i79\" ([Ab3, Eb4, B4, F#5, Bb5])"
     },
     {
       "pieceId": "auto_08_Ab_minor_2",
       "scenario": "auto-24keys",
+      "cls": "R14s",
       "barBeatSix": "5.1.1",
-      "detail": "Bar 5 downbeat label mismatch: checker=\"iiø7\" vs engine=\"ii°7\" ([Bb2, E4, C#5, Ab5])"
+      "detail": "Bar 5 downbeat spelling difference: checker=\"iiø7\" vs engine=\"ii°7\" ([Bb2, E4, C#5, Ab5])"
     },
     {
       "pieceId": "auto_08_Ab_minor_3",
       "scenario": "auto-24keys",
+      "cls": "R14u",
       "barBeatSix": "7.1.1",
       "detail": "Unidentified pitch-class set [3, 5, 7, 10]: ?{3,5,7,10} ([Eb3, F3, Bb3, G4])"
     },
     {
       "pieceId": "auto_08_Ab_minor_3",
       "scenario": "auto-24keys",
+      "cls": "R14u",
       "barBeatSix": "12.1.1",
       "detail": "Unidentified pitch-class set [3, 8, 10, 11]: ?{3,8,10,11} ([Ab3, Bb3, Eb4, B4])"
     },
     {
       "pieceId": "auto_08_Ab_minor_3",
       "scenario": "auto-24keys",
+      "cls": "R14s",
       "barBeatSix": "4.1.1",
-      "detail": "Bar 4 downbeat label mismatch: checker=\"i9\" vs engine=\"i79\" ([Ab2, B2, F#3, Ab4, Bb4])"
+      "detail": "Bar 4 downbeat spelling difference: checker=\"i9\" vs engine=\"i79\" ([Ab2, B2, F#3, Ab4, Bb4])"
     },
     {
       "pieceId": "auto_08_Ab_minor_3",
       "scenario": "auto-24keys",
+      "cls": "R14m",
       "barBeatSix": "7.1.1",
       "detail": "Bar 7 downbeat label mismatch: checker=\"?{3,5,7,10}\" vs engine=\"V7\" ([Eb3, F3, Bb3, G4])"
     },
     {
       "pieceId": "auto_08_Ab_minor_3",
       "scenario": "auto-24keys",
+      "cls": "R14s",
       "barBeatSix": "8.1.1",
-      "detail": "Bar 8 downbeat label mismatch: checker=\"i9\" vs engine=\"i79\" ([Ab3, B3, F#4, Ab4, Bb4])"
+      "detail": "Bar 8 downbeat spelling difference: checker=\"i9\" vs engine=\"i79\" ([Ab3, B3, F#4, Ab4, Bb4])"
     },
     {
       "pieceId": "auto_08_Ab_minor_3",
       "scenario": "auto-24keys",
+      "cls": "R14m",
       "barBeatSix": "12.1.1",
       "detail": "Bar 12 downbeat label mismatch: checker=\"?{3,8,10,11}\" vs engine=\"i79\" ([Ab3, Bb3, Eb4, B4])"
     },
     {
       "pieceId": "auto_09_A_major_1",
       "scenario": "auto-24keys",
+      "cls": "R14u",
       "barBeatSix": "3.1.1",
       "detail": "Unidentified pitch-class set [4, 6, 8, 11]: ?{4,6,8,11} ([E3, F#3, B3, Ab4])"
     },
     {
       "pieceId": "auto_09_A_major_1",
       "scenario": "auto-24keys",
+      "cls": "R14u",
       "barBeatSix": "4.1.1",
       "detail": "Unidentified pitch-class set [1, 9, 11]: ?{1,9,11} ([A3, B3, C#4, A4])"
     },
     {
       "pieceId": "auto_09_A_major_1",
       "scenario": "auto-24keys",
+      "cls": "R14u",
       "barBeatSix": "6.1.1",
       "detail": "Unidentified pitch-class set [1, 9, 11]: ?{1,9,11} ([A3, B3, C#4, A4])"
     },
     {
       "pieceId": "auto_09_A_major_1",
       "scenario": "auto-24keys",
+      "cls": "R14v",
       "barBeatSix": "14.1.1",
       "detail": "Diminished/half-diminished 7th with added extension (9) is non-standard common-practice vocabulary: viiø9 ([Ab2, B3, F#4, D5, Bb5])"
     },
     {
       "pieceId": "auto_09_A_major_1",
       "scenario": "auto-24keys",
+      "cls": "R14m",
       "barBeatSix": "3.1.1",
       "detail": "Bar 3 downbeat label mismatch: checker=\"?{4,6,8,11}\" vs engine=\"V7\" ([E3, F#3, B3, Ab4])"
     },
     {
       "pieceId": "auto_09_A_major_1",
       "scenario": "auto-24keys",
+      "cls": "R14m",
       "barBeatSix": "4.1.1",
       "detail": "Bar 4 downbeat label mismatch: checker=\"?{1,9,11}\" vs engine=\"I\" ([A3, B3, C#4, A4])"
     },
     {
       "pieceId": "auto_09_A_major_1",
       "scenario": "auto-24keys",
+      "cls": "R14m",
       "barBeatSix": "6.1.1",
       "detail": "Bar 6 downbeat label mismatch: checker=\"?{1,9,11}\" vs engine=\"I\" ([A3, B3, C#4, A4])"
     },
     {
       "pieceId": "auto_09_A_major_1",
       "scenario": "auto-24keys",
+      "cls": "R14s",
       "barBeatSix": "9.1.1",
-      "detail": "Bar 9 downbeat label mismatch: checker=\"IVmaj7\" vs engine=\"IV7\" ([D3, F#3, C#4, C#5])"
+      "detail": "Bar 9 downbeat spelling difference: checker=\"IVmaj7\" vs engine=\"IV7\" ([D3, F#3, C#4, C#5])"
     },
     {
       "pieceId": "auto_09_A_major_1",
       "scenario": "auto-24keys",
+      "cls": "R14s",
       "barBeatSix": "12.1.1",
-      "detail": "Bar 12 downbeat label mismatch: checker=\"Imaj7\" vs engine=\"I7\" ([A2, Ab3, E4, C#5])"
+      "detail": "Bar 12 downbeat spelling difference: checker=\"Imaj7\" vs engine=\"I7\" ([A2, Ab3, E4, C#5])"
     },
     {
       "pieceId": "auto_09_A_major_1",
       "scenario": "auto-24keys",
+      "cls": "R14s",
       "barBeatSix": "13.1.1",
-      "detail": "Bar 13 downbeat label mismatch: checker=\"V9\" vs engine=\"V79\" ([E2, B3, Ab4, D5, F#5])"
+      "detail": "Bar 13 downbeat spelling difference: checker=\"V9\" vs engine=\"V79\" ([E2, B3, Ab4, D5, F#5])"
     },
     {
       "pieceId": "auto_09_A_major_1",
       "scenario": "auto-24keys",
+      "cls": "R14s",
       "barBeatSix": "14.1.1",
-      "detail": "Bar 14 downbeat label mismatch: checker=\"viiø9\" vs engine=\"vii°79\" ([Ab2, B3, F#4, D5, Bb5])"
+      "detail": "Bar 14 downbeat spelling difference: checker=\"viiø9\" vs engine=\"vii°79\" ([Ab2, B3, F#4, D5, Bb5])"
     },
     {
       "pieceId": "auto_09_A_major_1",
       "scenario": "auto-24keys",
+      "cls": "R14m",
       "barBeatSix": "15.1.1",
       "detail": "Bar 15 downbeat label mismatch: checker=\"V11\" vs engine=\"V79\" ([E2, D4, B4, Ab5, A5])"
     },
     {
       "pieceId": "auto_09_A_major_2",
       "scenario": "auto-24keys",
+      "cls": "R14u",
       "barBeatSix": "2.1.1",
       "detail": "Unidentified pitch-class set [4, 6, 8, 11]: ?{4,6,8,11} ([E3, F#3, B3, Ab4])"
     },
     {
       "pieceId": "auto_09_A_major_2",
       "scenario": "auto-24keys",
+      "cls": "R14v",
       "barBeatSix": "3.1.1",
       "detail": "Diminished/half-diminished 7th with added extension (9) is non-standard common-practice vocabulary: viiø9 ([Ab3, B3, D4, F#4, Bb4])"
     },
     {
       "pieceId": "auto_09_A_major_2",
       "scenario": "auto-24keys",
+      "cls": "R14m",
       "barBeatSix": "2.1.1",
       "detail": "Bar 2 downbeat label mismatch: checker=\"?{4,6,8,11}\" vs engine=\"V79\" ([E3, F#3, B3, Ab4])"
     },
     {
       "pieceId": "auto_09_A_major_2",
       "scenario": "auto-24keys",
+      "cls": "R14s",
       "barBeatSix": "3.1.1",
-      "detail": "Bar 3 downbeat label mismatch: checker=\"viiø9\" vs engine=\"vii°79\" ([Ab3, B3, D4, F#4, Bb4])"
+      "detail": "Bar 3 downbeat spelling difference: checker=\"viiø9\" vs engine=\"vii°79\" ([Ab3, B3, D4, F#4, Bb4])"
     },
     {
       "pieceId": "auto_09_A_major_2",
       "scenario": "auto-24keys",
+      "cls": "R14s",
       "barBeatSix": "4.1.1",
-      "detail": "Bar 4 downbeat label mismatch: checker=\"Imaj9\" vs engine=\"I79\" ([A3, B3, C#4, Ab4])"
+      "detail": "Bar 4 downbeat spelling difference: checker=\"Imaj9\" vs engine=\"I79\" ([A3, B3, C#4, Ab4])"
     },
     {
       "pieceId": "auto_09_A_major_2",
       "scenario": "auto-24keys",
+      "cls": "R14s",
       "barBeatSix": "7.1.1",
-      "detail": "Bar 7 downbeat label mismatch: checker=\"viiø7\" vs engine=\"vii°7\" ([Ab2, F#3, D4, B4])"
+      "detail": "Bar 7 downbeat spelling difference: checker=\"viiø7\" vs engine=\"vii°7\" ([Ab2, F#3, D4, B4])"
     },
     {
       "pieceId": "auto_09_A_major_2",
       "scenario": "auto-24keys",
+      "cls": "R14s",
       "barBeatSix": "8.1.1",
-      "detail": "Bar 8 downbeat label mismatch: checker=\"Imaj7\" vs engine=\"I7\" ([A2, E3, C#4, Ab4])"
+      "detail": "Bar 8 downbeat spelling difference: checker=\"Imaj7\" vs engine=\"I7\" ([A2, E3, C#4, Ab4])"
     },
     {
       "pieceId": "auto_09_A_major_3",
       "scenario": "auto-24keys",
+      "cls": "R14u",
       "barBeatSix": "7.1.1",
       "detail": "Unidentified pitch-class set [4, 6, 8, 11]: ?{4,6,8,11} ([E3, F#3, B3, Ab4])"
     },
     {
       "pieceId": "auto_09_A_major_3",
       "scenario": "auto-24keys",
+      "cls": "R14u",
       "barBeatSix": "8.1.1",
       "detail": "Unidentified pitch-class set [1, 9, 11]: ?{1,9,11} ([A3, B3, C#4, A4])"
     },
     {
       "pieceId": "auto_09_A_major_3",
       "scenario": "auto-24keys",
+      "cls": "R14u",
       "barBeatSix": "9.1.1",
       "detail": "Unidentified pitch-class set [1, 9, 11]: ?{1,9,11} ([A3, B3, C#4, A4])"
     },
     {
       "pieceId": "auto_09_A_major_3",
       "scenario": "auto-24keys",
+      "cls": "R14u",
       "barBeatSix": "10.1.1",
       "detail": "Unidentified pitch-class set [1, 9, 11]: ?{1,9,11} ([A3, B3, C#4, A4])"
     },
     {
       "pieceId": "auto_09_A_major_3",
       "scenario": "auto-24keys",
+      "cls": "R14s",
       "barBeatSix": "4.1.1",
-      "detail": "Bar 4 downbeat label mismatch: checker=\"Imaj9\" vs engine=\"I79\" ([A2, C#3, Ab3, A4, B4])"
+      "detail": "Bar 4 downbeat spelling difference: checker=\"Imaj9\" vs engine=\"I79\" ([A2, C#3, Ab3, A4, B4])"
     },
     {
       "pieceId": "auto_09_A_major_3",
       "scenario": "auto-24keys",
+      "cls": "R14m",
       "barBeatSix": "7.1.1",
       "detail": "Bar 7 downbeat label mismatch: checker=\"?{4,6,8,11}\" vs engine=\"V7\" ([E3, F#3, B3, Ab4])"
     },
     {
       "pieceId": "auto_09_A_major_3",
       "scenario": "auto-24keys",
+      "cls": "R14m",
       "barBeatSix": "8.1.1",
       "detail": "Bar 8 downbeat label mismatch: checker=\"?{1,9,11}\" vs engine=\"I79\" ([A3, B3, C#4, A4])"
     },
     {
       "pieceId": "auto_09_A_major_3",
       "scenario": "auto-24keys",
+      "cls": "R14m",
       "barBeatSix": "9.1.1",
       "detail": "Bar 9 downbeat label mismatch: checker=\"?{1,9,11}\" vs engine=\"I\" ([A3, B3, C#4, A4])"
     },
     {
       "pieceId": "auto_09_A_major_3",
       "scenario": "auto-24keys",
+      "cls": "R14m",
       "barBeatSix": "10.1.1",
       "detail": "Bar 10 downbeat label mismatch: checker=\"?{1,9,11}\" vs engine=\"I\" ([A3, B3, C#4, A4])"
     },
     {
       "pieceId": "auto_09_A_major_3",
       "scenario": "auto-24keys",
+      "cls": "R14s",
       "barBeatSix": "12.1.1",
-      "detail": "Bar 12 downbeat label mismatch: checker=\"Imaj9\" vs engine=\"I79\" ([A3, B3, C#4, Ab4])"
+      "detail": "Bar 12 downbeat spelling difference: checker=\"Imaj9\" vs engine=\"I79\" ([A3, B3, C#4, Ab4])"
     },
     {
       "pieceId": "auto_09_A_minor_1",
       "scenario": "auto-24keys",
+      "cls": "R14u",
       "barBeatSix": "3.1.1",
       "detail": "Unidentified pitch-class set [4, 6, 8, 11]: ?{4,6,8,11} ([E3, F#3, B3, Ab4])"
     },
     {
       "pieceId": "auto_09_A_minor_1",
       "scenario": "auto-24keys",
+      "cls": "R14u",
       "barBeatSix": "4.1.1",
       "detail": "Unidentified pitch-class set [1, 9, 11]: ?{1,9,11} ([A3, B3, C#4, A4])"
     },
     {
       "pieceId": "auto_09_A_minor_1",
       "scenario": "auto-24keys",
+      "cls": "R14v",
       "barBeatSix": "14.1.1",
       "detail": "Diminished/half-diminished 7th with added extension (9) is non-standard common-practice vocabulary: vii°9 ([Ab2, F3, D4, B4, Bb5])"
     },
     {
       "pieceId": "auto_09_A_minor_1",
       "scenario": "auto-24keys",
+      "cls": "R14m",
       "barBeatSix": "3.1.1",
       "detail": "Bar 3 downbeat label mismatch: checker=\"?{4,6,8,11}\" vs engine=\"V7\" ([E3, F#3, B3, Ab4])"
     },
     {
       "pieceId": "auto_09_A_minor_1",
       "scenario": "auto-24keys",
+      "cls": "R14m",
       "barBeatSix": "4.1.1",
       "detail": "Bar 4 downbeat label mismatch: checker=\"?{1,9,11}\" vs engine=\"i\" ([A3, B3, C#4, A4])"
     },
     {
       "pieceId": "auto_09_A_minor_1",
       "scenario": "auto-24keys",
+      "cls": "R14s",
       "barBeatSix": "10.1.1",
-      "detail": "Bar 10 downbeat label mismatch: checker=\"iiø7\" vs engine=\"ii°7\" ([B2, A3, F4, D5])"
+      "detail": "Bar 10 downbeat spelling difference: checker=\"iiø7\" vs engine=\"ii°7\" ([B2, A3, F4, D5])"
     },
     {
       "pieceId": "auto_09_A_minor_1",
       "scenario": "auto-24keys",
+      "cls": "R14s",
       "barBeatSix": "13.1.1",
-      "detail": "Bar 13 downbeat label mismatch: checker=\"V9\" vs engine=\"V79\" ([E2, D3, B3, Ab4, F5])"
+      "detail": "Bar 13 downbeat spelling difference: checker=\"V9\" vs engine=\"V79\" ([E2, D3, B3, Ab4, F5])"
     },
     {
       "pieceId": "auto_09_A_minor_1",
       "scenario": "auto-24keys",
+      "cls": "R14s",
       "barBeatSix": "14.1.1",
-      "detail": "Bar 14 downbeat label mismatch: checker=\"vii°9\" vs engine=\"vii°79\" ([Ab2, F3, D4, B4, Bb5])"
+      "detail": "Bar 14 downbeat spelling difference: checker=\"vii°9\" vs engine=\"vii°79\" ([Ab2, F3, D4, B4, Bb5])"
     },
     {
       "pieceId": "auto_09_A_minor_1",
       "scenario": "auto-24keys",
+      "cls": "R14m",
       "barBeatSix": "15.1.1",
       "detail": "Bar 15 downbeat label mismatch: checker=\"V11\" vs engine=\"V79\" ([E2, D3, B3, Ab5, A5])"
     },
     {
       "pieceId": "auto_09_A_minor_2",
       "scenario": "auto-24keys",
+      "cls": "R14u",
       "barBeatSix": "2.1.1",
       "detail": "Unidentified pitch-class set [4, 5, 6, 8, 11]: ?{4,5,6,8,11} ([E3, F#3, B3, Ab4, F5])"
     },
     {
       "pieceId": "auto_09_A_minor_2",
       "scenario": "auto-24keys",
+      "cls": "R14v",
       "barBeatSix": "3.1.1",
       "detail": "Diminished/half-diminished 7th with added extension (9) is non-standard common-practice vocabulary: vii°9 ([Ab3, B3, F4, D5, Bb5])"
     },
     {
       "pieceId": "auto_09_A_minor_2",
       "scenario": "auto-24keys",
+      "cls": "R14m",
       "barBeatSix": "2.1.1",
       "detail": "Bar 2 downbeat label mismatch: checker=\"?{4,5,6,8,11}\" vs engine=\"V79\" ([E3, F#3, B3, Ab4, F5])"
     },
     {
       "pieceId": "auto_09_A_minor_2",
       "scenario": "auto-24keys",
+      "cls": "R14s",
       "barBeatSix": "3.1.1",
-      "detail": "Bar 3 downbeat label mismatch: checker=\"vii°9\" vs engine=\"vii°79\" ([Ab3, B3, F4, D5, Bb5])"
+      "detail": "Bar 3 downbeat spelling difference: checker=\"vii°9\" vs engine=\"vii°79\" ([Ab3, B3, F4, D5, Bb5])"
     },
     {
       "pieceId": "auto_09_A_minor_2",
       "scenario": "auto-24keys",
+      "cls": "R14s",
       "barBeatSix": "4.1.1",
-      "detail": "Bar 4 downbeat label mismatch: checker=\"i9\" vs engine=\"i79\" ([A3, C4, E4, G5, B5])"
+      "detail": "Bar 4 downbeat spelling difference: checker=\"i9\" vs engine=\"i79\" ([A3, C4, E4, G5, B5])"
     },
     {
       "pieceId": "auto_09_A_minor_2",
       "scenario": "auto-24keys",
+      "cls": "R14s",
       "barBeatSix": "5.1.1",
-      "detail": "Bar 5 downbeat label mismatch: checker=\"iiø7\" vs engine=\"ii°7\" ([B2, D4, A4, F5])"
+      "detail": "Bar 5 downbeat spelling difference: checker=\"iiø7\" vs engine=\"ii°7\" ([B2, D4, A4, F5])"
     },
     {
       "pieceId": "auto_09_A_minor_3",
       "scenario": "auto-24keys",
+      "cls": "R14u",
       "barBeatSix": "7.1.1",
       "detail": "Unidentified pitch-class set [4, 6, 8, 11]: ?{4,6,8,11} ([E3, F#3, B3, Ab4])"
     },
     {
       "pieceId": "auto_09_A_minor_3",
       "scenario": "auto-24keys",
+      "cls": "R14u",
       "barBeatSix": "8.1.1",
       "detail": "Unidentified pitch-class set [1, 9, 11]: ?{1,9,11} ([A3, B3, C#4, A4])"
     },
     {
       "pieceId": "auto_09_A_minor_3",
       "scenario": "auto-24keys",
+      "cls": "R14u",
       "barBeatSix": "9.1.1",
       "detail": "Unidentified pitch-class set [1, 9, 11]: ?{1,9,11} ([A3, B3, C#4, A4])"
     },
     {
       "pieceId": "auto_09_A_minor_3",
       "scenario": "auto-24keys",
+      "cls": "R14u",
       "barBeatSix": "10.1.1",
       "detail": "Unidentified pitch-class set [1, 9, 11]: ?{1,9,11} ([A3, B3, C#4, A4])"
     },
     {
       "pieceId": "auto_09_A_minor_3",
       "scenario": "auto-24keys",
+      "cls": "R14s",
       "barBeatSix": "4.1.1",
-      "detail": "Bar 4 downbeat label mismatch: checker=\"i9\" vs engine=\"i79\" ([A2, C3, G3, A4, B4])"
+      "detail": "Bar 4 downbeat spelling difference: checker=\"i9\" vs engine=\"i79\" ([A2, C3, G3, A4, B4])"
     },
     {
       "pieceId": "auto_09_A_minor_3",
       "scenario": "auto-24keys",
+      "cls": "R14m",
       "barBeatSix": "7.1.1",
       "detail": "Bar 7 downbeat label mismatch: checker=\"?{4,6,8,11}\" vs engine=\"V7\" ([E3, F#3, B3, Ab4])"
     },
     {
       "pieceId": "auto_09_A_minor_3",
       "scenario": "auto-24keys",
+      "cls": "R14m",
       "barBeatSix": "8.1.1",
       "detail": "Bar 8 downbeat label mismatch: checker=\"?{1,9,11}\" vs engine=\"i79\" ([A3, B3, C#4, A4])"
     },
     {
       "pieceId": "auto_09_A_minor_3",
       "scenario": "auto-24keys",
+      "cls": "R14m",
       "barBeatSix": "9.1.1",
       "detail": "Bar 9 downbeat label mismatch: checker=\"?{1,9,11}\" vs engine=\"i\" ([A3, B3, C#4, A4])"
     },
     {
       "pieceId": "auto_09_A_minor_3",
       "scenario": "auto-24keys",
+      "cls": "R14m",
       "barBeatSix": "10.1.1",
       "detail": "Bar 10 downbeat label mismatch: checker=\"?{1,9,11}\" vs engine=\"i\" ([A3, B3, C#4, A4])"
     },
     {
       "pieceId": "auto_09_A_minor_3",
       "scenario": "auto-24keys",
+      "cls": "R14m",
       "barBeatSix": "12.1.1",
       "detail": "Bar 12 downbeat label mismatch: checker=\"V9/iv\" vs engine=\"i79\" ([A3, B3, C#4, G4])"
     },
     {
       "pieceId": "auto_10_Bb_major_1",
       "scenario": "auto-24keys",
+      "cls": "R14u",
       "barBeatSix": "3.1.1",
       "detail": "Unidentified pitch-class set [0, 5, 7, 9]: ?{0,5,7,9} ([F3, G3, C4, A4])"
     },
     {
       "pieceId": "auto_10_Bb_major_1",
       "scenario": "auto-24keys",
+      "cls": "R14u",
       "barBeatSix": "4.1.1",
       "detail": "Unidentified pitch-class set [1, 2, 10]: ?{1,2,10} ([Bb3, C#4, D4, Bb4])"
     },
     {
       "pieceId": "auto_10_Bb_major_1",
       "scenario": "auto-24keys",
+      "cls": "R14v",
       "barBeatSix": "14.1.1",
       "detail": "Diminished/half-diminished 7th with added extension (9) is non-standard common-practice vocabulary: viiø9 ([A2, G3, Eb4, C5, B5])"
     },
     {
       "pieceId": "auto_10_Bb_major_1",
       "scenario": "auto-24keys",
+      "cls": "R14u",
       "barBeatSix": "15.1.1",
       "detail": "Unidentified pitch-class set [0, 3, 4, 5, 9]: ?{0,3,4,5,9} ([F2, A3, Eb4, C6, E6])"
     },
     {
       "pieceId": "auto_10_Bb_major_1",
       "scenario": "auto-24keys",
+      "cls": "R14m",
       "barBeatSix": "3.1.1",
       "detail": "Bar 3 downbeat label mismatch: checker=\"?{0,5,7,9}\" vs engine=\"V7\" ([F3, G3, C4, A4])"
     },
     {
       "pieceId": "auto_10_Bb_major_1",
       "scenario": "auto-24keys",
+      "cls": "R14m",
       "barBeatSix": "4.1.1",
       "detail": "Bar 4 downbeat label mismatch: checker=\"?{1,2,10}\" vs engine=\"I\" ([Bb3, C#4, D4, Bb4])"
     },
     {
       "pieceId": "auto_10_Bb_major_1",
       "scenario": "auto-24keys",
+      "cls": "R14s",
       "barBeatSix": "9.1.1",
-      "detail": "Bar 9 downbeat label mismatch: checker=\"IVmaj7\" vs engine=\"IV7\" ([Eb3, G3, D4, Bb4])"
+      "detail": "Bar 9 downbeat spelling difference: checker=\"IVmaj7\" vs engine=\"IV7\" ([Eb3, G3, D4, Bb4])"
     },
     {
       "pieceId": "auto_10_Bb_major_1",
       "scenario": "auto-24keys",
+      "cls": "R14s",
       "barBeatSix": "12.1.1",
-      "detail": "Bar 12 downbeat label mismatch: checker=\"Imaj7\" vs engine=\"I7\" ([Bb2, F3, D4, A4])"
+      "detail": "Bar 12 downbeat spelling difference: checker=\"Imaj7\" vs engine=\"I7\" ([Bb2, F3, D4, A4])"
     },
     {
       "pieceId": "auto_10_Bb_major_1",
       "scenario": "auto-24keys",
+      "cls": "R14s",
       "barBeatSix": "13.1.1",
-      "detail": "Bar 13 downbeat label mismatch: checker=\"V9\" vs engine=\"V79\" ([F2, Eb3, C4, A4, G5])"
+      "detail": "Bar 13 downbeat spelling difference: checker=\"V9\" vs engine=\"V79\" ([F2, Eb3, C4, A4, G5])"
     },
     {
       "pieceId": "auto_10_Bb_major_1",
       "scenario": "auto-24keys",
+      "cls": "R14s",
       "barBeatSix": "14.1.1",
-      "detail": "Bar 14 downbeat label mismatch: checker=\"viiø9\" vs engine=\"vii°79\" ([A2, G3, Eb4, C5, B5])"
+      "detail": "Bar 14 downbeat spelling difference: checker=\"viiø9\" vs engine=\"vii°79\" ([A2, G3, Eb4, C5, B5])"
     },
     {
       "pieceId": "auto_10_Bb_major_1",
       "scenario": "auto-24keys",
+      "cls": "R14m",
       "barBeatSix": "15.1.1",
       "detail": "Bar 15 downbeat label mismatch: checker=\"?{0,3,4,5,9}\" vs engine=\"V79\" ([F2, A3, Eb4, C6, E6])"
     },
     {
       "pieceId": "auto_10_Bb_major_2",
       "scenario": "auto-24keys",
+      "cls": "R14u",
       "barBeatSix": "2.1.1",
       "detail": "Unidentified pitch-class set [0, 5, 7, 9]: ?{0,5,7,9} ([F3, G3, C4, A4])"
     },
     {
       "pieceId": "auto_10_Bb_major_2",
       "scenario": "auto-24keys",
+      "cls": "R14u",
       "barBeatSix": "4.1.1",
       "detail": "Unidentified pitch-class set [0, 1, 2, 9, 10]: ?{0,1,2,9,10} ([Bb3, C#4, D4, A4, C5])"
     },
     {
       "pieceId": "auto_10_Bb_major_2",
       "scenario": "auto-24keys",
+      "cls": "R14m",
       "barBeatSix": "2.1.1",
       "detail": "Bar 2 downbeat label mismatch: checker=\"?{0,5,7,9}\" vs engine=\"V79\" ([F3, G3, C4, A4])"
     },
     {
       "pieceId": "auto_10_Bb_major_2",
       "scenario": "auto-24keys",
+      "cls": "R14m",
       "barBeatSix": "3.1.1",
       "detail": "Bar 3 downbeat label mismatch: checker=\"V9/iii\" vs engine=\"vii°79\" ([A3, B3, C#4, G4])"
     },
     {
       "pieceId": "auto_10_Bb_major_2",
       "scenario": "auto-24keys",
+      "cls": "R14m",
       "barBeatSix": "4.1.1",
       "detail": "Bar 4 downbeat label mismatch: checker=\"?{0,1,2,9,10}\" vs engine=\"I79\" ([Bb3, C#4, D4, A4, C5])"
     },
     {
       "pieceId": "auto_10_Bb_major_2",
       "scenario": "auto-24keys",
+      "cls": "R14s",
       "barBeatSix": "7.1.1",
-      "detail": "Bar 7 downbeat label mismatch: checker=\"viiø7\" vs engine=\"vii°7\" ([A2, Eb4, G4, C5])"
+      "detail": "Bar 7 downbeat spelling difference: checker=\"viiø7\" vs engine=\"vii°7\" ([A2, Eb4, G4, C5])"
     },
     {
       "pieceId": "auto_10_Bb_major_2",
       "scenario": "auto-24keys",
+      "cls": "R14s",
       "barBeatSix": "8.1.1",
-      "detail": "Bar 8 downbeat label mismatch: checker=\"Imaj7\" vs engine=\"I7\" ([Bb2, D4, F4, A4])"
+      "detail": "Bar 8 downbeat spelling difference: checker=\"Imaj7\" vs engine=\"I7\" ([Bb2, D4, F4, A4])"
     },
     {
       "pieceId": "auto_10_Bb_major_3",
       "scenario": "auto-24keys",
+      "cls": "R14u",
       "barBeatSix": "7.1.1",
       "detail": "Unidentified pitch-class set [0, 5, 7, 9]: ?{0,5,7,9} ([F3, G3, C4, A4])"
     },
     {
       "pieceId": "auto_10_Bb_major_3",
       "scenario": "auto-24keys",
+      "cls": "R14u",
       "barBeatSix": "8.1.1",
       "detail": "Unidentified pitch-class set [0, 1, 2, 10]: ?{0,1,2,10} ([Bb3, C#4, D4, Bb4, C5])"
     },
     {
       "pieceId": "auto_10_Bb_major_3",
       "scenario": "auto-24keys",
+      "cls": "R14u",
       "barBeatSix": "9.1.1",
       "detail": "Unidentified pitch-class set [1, 2, 10]: ?{1,2,10} ([Bb3, C#4, D4, D5])"
     },
     {
       "pieceId": "auto_10_Bb_major_3",
       "scenario": "auto-24keys",
+      "cls": "R14u",
       "barBeatSix": "10.1.1",
       "detail": "Unidentified pitch-class set [1, 2, 10]: ?{1,2,10} ([Bb3, C#4, D4, D5])"
     },
     {
       "pieceId": "auto_10_Bb_major_3",
       "scenario": "auto-24keys",
+      "cls": "R14s",
       "barBeatSix": "4.1.1",
-      "detail": "Bar 4 downbeat label mismatch: checker=\"Imaj9\" vs engine=\"I79\" ([Bb2, D3, A3, Bb4, C5])"
+      "detail": "Bar 4 downbeat spelling difference: checker=\"Imaj9\" vs engine=\"I79\" ([Bb2, D3, A3, Bb4, C5])"
     },
     {
       "pieceId": "auto_10_Bb_major_3",
       "scenario": "auto-24keys",
+      "cls": "R14m",
       "barBeatSix": "7.1.1",
       "detail": "Bar 7 downbeat label mismatch: checker=\"?{0,5,7,9}\" vs engine=\"V7\" ([F3, G3, C4, A4])"
     },
     {
       "pieceId": "auto_10_Bb_major_3",
       "scenario": "auto-24keys",
+      "cls": "R14m",
       "barBeatSix": "8.1.1",
       "detail": "Bar 8 downbeat label mismatch: checker=\"?{0,1,2,10}\" vs engine=\"I79\" ([Bb3, C#4, D4, Bb4, C5])"
     },
     {
       "pieceId": "auto_10_Bb_major_3",
       "scenario": "auto-24keys",
+      "cls": "R14m",
       "barBeatSix": "9.1.1",
       "detail": "Bar 9 downbeat label mismatch: checker=\"?{1,2,10}\" vs engine=\"I\" ([Bb3, C#4, D4, D5])"
     },
     {
       "pieceId": "auto_10_Bb_major_3",
       "scenario": "auto-24keys",
+      "cls": "R14m",
       "barBeatSix": "10.1.1",
       "detail": "Bar 10 downbeat label mismatch: checker=\"?{1,2,10}\" vs engine=\"I\" ([Bb3, C#4, D4, D5])"
     },
     {
       "pieceId": "auto_10_Bb_major_3",
       "scenario": "auto-24keys",
+      "cls": "R14m",
       "barBeatSix": "12.1.1",
       "detail": "Bar 12 downbeat label mismatch: checker=\"V4/2(11)/V\" vs engine=\"I79\" ([Bb3, E4, F4, D5, C6])"
     },
     {
       "pieceId": "auto_10_Bb_minor_1",
       "scenario": "auto-24keys",
+      "cls": "R14u",
       "barBeatSix": "3.1.1",
       "detail": "Unidentified pitch-class set [0, 5, 7, 9]: ?{0,5,7,9} ([F3, G3, C4, A4])"
     },
     {
       "pieceId": "auto_10_Bb_minor_1",
       "scenario": "auto-24keys",
+      "cls": "R14u",
       "barBeatSix": "4.1.1",
       "detail": "Unidentified pitch-class set [1, 2, 10]: ?{1,2,10} ([Bb3, C#4, D4, Bb4])"
     },
     {
       "pieceId": "auto_10_Bb_minor_1",
       "scenario": "auto-24keys",
+      "cls": "R14v",
       "barBeatSix": "14.1.1",
       "detail": "Diminished/half-diminished 7th with added extension (9) is non-standard common-practice vocabulary: vii°9 ([A2, F#3, Eb4, C5, B5])"
     },
     {
       "pieceId": "auto_10_Bb_minor_1",
       "scenario": "auto-24keys",
+      "cls": "R14u",
       "barBeatSix": "15.1.1",
       "detail": "Unidentified pitch-class set [0, 3, 4, 5, 9]: ?{0,3,4,5,9} ([F2, Eb3, C4, A5, E6])"
     },
     {
       "pieceId": "auto_10_Bb_minor_1",
       "scenario": "auto-24keys",
+      "cls": "R14m",
       "barBeatSix": "3.1.1",
       "detail": "Bar 3 downbeat label mismatch: checker=\"?{0,5,7,9}\" vs engine=\"V7\" ([F3, G3, C4, A4])"
     },
     {
       "pieceId": "auto_10_Bb_minor_1",
       "scenario": "auto-24keys",
+      "cls": "R14m",
       "barBeatSix": "4.1.1",
       "detail": "Bar 4 downbeat label mismatch: checker=\"?{1,2,10}\" vs engine=\"i\" ([Bb3, C#4, D4, Bb4])"
     },
     {
       "pieceId": "auto_10_Bb_minor_1",
       "scenario": "auto-24keys",
+      "cls": "R14s",
       "barBeatSix": "10.1.1",
-      "detail": "Bar 10 downbeat label mismatch: checker=\"iiø7\" vs engine=\"ii°7\" ([C3, F#3, Eb4, Bb4])"
+      "detail": "Bar 10 downbeat spelling difference: checker=\"iiø7\" vs engine=\"ii°7\" ([C3, F#3, Eb4, Bb4])"
     },
     {
       "pieceId": "auto_10_Bb_minor_1",
       "scenario": "auto-24keys",
+      "cls": "R14s",
       "barBeatSix": "13.1.1",
-      "detail": "Bar 13 downbeat label mismatch: checker=\"V9\" vs engine=\"V79\" ([F2, Eb3, C4, A4, F#5])"
+      "detail": "Bar 13 downbeat spelling difference: checker=\"V9\" vs engine=\"V79\" ([F2, Eb3, C4, A4, F#5])"
     },
     {
       "pieceId": "auto_10_Bb_minor_1",
       "scenario": "auto-24keys",
+      "cls": "R14s",
       "barBeatSix": "14.1.1",
-      "detail": "Bar 14 downbeat label mismatch: checker=\"vii°9\" vs engine=\"vii°79\" ([A2, F#3, Eb4, C5, B5])"
+      "detail": "Bar 14 downbeat spelling difference: checker=\"vii°9\" vs engine=\"vii°79\" ([A2, F#3, Eb4, C5, B5])"
     },
     {
       "pieceId": "auto_10_Bb_minor_1",
       "scenario": "auto-24keys",
+      "cls": "R14m",
       "barBeatSix": "15.1.1",
       "detail": "Bar 15 downbeat label mismatch: checker=\"?{0,3,4,5,9}\" vs engine=\"V79\" ([F2, Eb3, C4, A5, E6])"
     },
     {
       "pieceId": "auto_10_Bb_minor_2",
       "scenario": "auto-24keys",
+      "cls": "R14u",
       "barBeatSix": "2.1.1",
       "detail": "Unidentified pitch-class set [0, 5, 6, 7, 9]: ?{0,5,6,7,9} ([F3, G3, C4, A4, F#5])"
     },
     {
       "pieceId": "auto_10_Bb_minor_2",
       "scenario": "auto-24keys",
+      "cls": "R14v",
       "barBeatSix": "3.1.1",
       "detail": "Diminished/half-diminished 7th with added extension (9) is non-standard common-practice vocabulary: vii°9 ([A3, C4, F#4, Eb5, B5])"
     },
     {
       "pieceId": "auto_10_Bb_minor_2",
       "scenario": "auto-24keys",
+      "cls": "R14m",
       "barBeatSix": "2.1.1",
       "detail": "Bar 2 downbeat label mismatch: checker=\"?{0,5,6,7,9}\" vs engine=\"V79\" ([F3, G3, C4, A4, F#5])"
     },
     {
       "pieceId": "auto_10_Bb_minor_2",
       "scenario": "auto-24keys",
+      "cls": "R14s",
       "barBeatSix": "3.1.1",
-      "detail": "Bar 3 downbeat label mismatch: checker=\"vii°9\" vs engine=\"vii°79\" ([A3, C4, F#4, Eb5, B5])"
+      "detail": "Bar 3 downbeat spelling difference: checker=\"vii°9\" vs engine=\"vii°79\" ([A3, C4, F#4, Eb5, B5])"
     },
     {
       "pieceId": "auto_10_Bb_minor_2",
       "scenario": "auto-24keys",
+      "cls": "R14m",
       "barBeatSix": "4.1.1",
       "detail": "Bar 4 downbeat label mismatch: checker=\"V4/2(11)/V\" vs engine=\"i79\" ([Bb3, E4, F4, C#5, C6])"
     },
     {
       "pieceId": "auto_10_Bb_minor_2",
       "scenario": "auto-24keys",
+      "cls": "R14s",
       "barBeatSix": "5.1.1",
-      "detail": "Bar 5 downbeat label mismatch: checker=\"iiø7\" vs engine=\"ii°7\" ([C3, Eb4, Bb4, F#5])"
+      "detail": "Bar 5 downbeat spelling difference: checker=\"iiø7\" vs engine=\"ii°7\" ([C3, Eb4, Bb4, F#5])"
     },
     {
       "pieceId": "auto_10_Bb_minor_3",
       "scenario": "auto-24keys",
+      "cls": "R14u",
       "barBeatSix": "7.1.1",
       "detail": "Unidentified pitch-class set [0, 5, 7, 9]: ?{0,5,7,9} ([F3, G3, C4, A4])"
     },
     {
       "pieceId": "auto_10_Bb_minor_3",
       "scenario": "auto-24keys",
+      "cls": "R14u",
       "barBeatSix": "8.1.1",
       "detail": "Unidentified pitch-class set [0, 1, 2, 10]: ?{0,1,2,10} ([Bb3, C#4, D4, Bb4, C5])"
     },
     {
       "pieceId": "auto_10_Bb_minor_3",
       "scenario": "auto-24keys",
+      "cls": "R14u",
       "barBeatSix": "9.1.1",
       "detail": "Unidentified pitch-class set [1, 2, 10]: ?{1,2,10} ([Bb3, C#4, D4, C#5])"
     },
     {
       "pieceId": "auto_10_Bb_minor_3",
       "scenario": "auto-24keys",
+      "cls": "R14u",
       "barBeatSix": "10.1.1",
       "detail": "Unidentified pitch-class set [1, 2, 10]: ?{1,2,10} ([Bb3, C#4, D4, C#5])"
     },
     {
       "pieceId": "auto_10_Bb_minor_3",
       "scenario": "auto-24keys",
+      "cls": "R14s",
       "barBeatSix": "4.1.1",
-      "detail": "Bar 4 downbeat label mismatch: checker=\"i9\" vs engine=\"i79\" ([Bb2, C#3, Ab3, Bb4, C5])"
+      "detail": "Bar 4 downbeat spelling difference: checker=\"i9\" vs engine=\"i79\" ([Bb2, C#3, Ab3, Bb4, C5])"
     },
     {
       "pieceId": "auto_10_Bb_minor_3",
       "scenario": "auto-24keys",
+      "cls": "R14m",
       "barBeatSix": "7.1.1",
       "detail": "Bar 7 downbeat label mismatch: checker=\"?{0,5,7,9}\" vs engine=\"V7\" ([F3, G3, C4, A4])"
     },
     {
       "pieceId": "auto_10_Bb_minor_3",
       "scenario": "auto-24keys",
+      "cls": "R14m",
       "barBeatSix": "8.1.1",
       "detail": "Bar 8 downbeat label mismatch: checker=\"?{0,1,2,10}\" vs engine=\"i79\" ([Bb3, C#4, D4, Bb4, C5])"
     },
     {
       "pieceId": "auto_10_Bb_minor_3",
       "scenario": "auto-24keys",
+      "cls": "R14m",
       "barBeatSix": "9.1.1",
       "detail": "Bar 9 downbeat label mismatch: checker=\"?{1,2,10}\" vs engine=\"i\" ([Bb3, C#4, D4, C#5])"
     },
     {
       "pieceId": "auto_10_Bb_minor_3",
       "scenario": "auto-24keys",
+      "cls": "R14m",
       "barBeatSix": "10.1.1",
       "detail": "Bar 10 downbeat label mismatch: checker=\"?{1,2,10}\" vs engine=\"i\" ([Bb3, C#4, D4, C#5])"
     },
     {
       "pieceId": "auto_10_Bb_minor_3",
       "scenario": "auto-24keys",
+      "cls": "R14m",
       "barBeatSix": "12.1.1",
       "detail": "Bar 12 downbeat label mismatch: checker=\"V4/2(11)/V\" vs engine=\"i79\" ([Bb3, E4, F4, C#5, C6])"
     },
     {
       "pieceId": "auto_11_B_major_1",
       "scenario": "auto-24keys",
+      "cls": "R14u",
       "barBeatSix": "3.1.1",
       "detail": "Unidentified pitch-class set [1, 6, 8, 10]: ?{1,6,8,10} ([F#3, Ab3, C#4, Bb4])"
     },
     {
       "pieceId": "auto_11_B_major_1",
       "scenario": "auto-24keys",
+      "cls": "R14v",
       "barBeatSix": "14.1.1",
       "detail": "Diminished/half-diminished 7th with added extension (9) is non-standard common-practice vocabulary: viiø9 ([Bb2, Ab3, E4, C#5, C6])"
     },
     {
       "pieceId": "auto_11_B_major_1",
       "scenario": "auto-24keys",
+      "cls": "R14m",
       "barBeatSix": "3.1.1",
       "detail": "Bar 3 downbeat label mismatch: checker=\"?{1,6,8,10}\" vs engine=\"V7\" ([F#3, Ab3, C#4, Bb4])"
     },
     {
       "pieceId": "auto_11_B_major_1",
       "scenario": "auto-24keys",
+      "cls": "R14s",
       "barBeatSix": "9.1.1",
-      "detail": "Bar 9 downbeat label mismatch: checker=\"IVmaj7\" vs engine=\"IV7\" ([E3, Ab3, Eb4, B4])"
+      "detail": "Bar 9 downbeat spelling difference: checker=\"IVmaj7\" vs engine=\"IV7\" ([E3, Ab3, Eb4, B4])"
     },
     {
       "pieceId": "auto_11_B_major_1",
       "scenario": "auto-24keys",
+      "cls": "R14s",
       "barBeatSix": "12.1.1",
-      "detail": "Bar 12 downbeat label mismatch: checker=\"Imaj7\" vs engine=\"I7\" ([B2, F#3, Eb4, Bb4])"
+      "detail": "Bar 12 downbeat spelling difference: checker=\"Imaj7\" vs engine=\"I7\" ([B2, F#3, Eb4, Bb4])"
     },
     {
       "pieceId": "auto_11_B_major_1",
       "scenario": "auto-24keys",
+      "cls": "R14s",
       "barBeatSix": "13.1.1",
-      "detail": "Bar 13 downbeat label mismatch: checker=\"V9\" vs engine=\"V79\" ([F#2, E3, C#4, Bb4, Ab5])"
+      "detail": "Bar 13 downbeat spelling difference: checker=\"V9\" vs engine=\"V79\" ([F#2, E3, C#4, Bb4, Ab5])"
     },
     {
       "pieceId": "auto_11_B_major_1",
       "scenario": "auto-24keys",
+      "cls": "R14s",
       "barBeatSix": "14.1.1",
-      "detail": "Bar 14 downbeat label mismatch: checker=\"viiø9\" vs engine=\"vii°79\" ([Bb2, Ab3, E4, C#5, C6])"
+      "detail": "Bar 14 downbeat spelling difference: checker=\"viiø9\" vs engine=\"vii°79\" ([Bb2, Ab3, E4, C#5, C6])"
     },
     {
       "pieceId": "auto_11_B_major_1",
       "scenario": "auto-24keys",
+      "cls": "R14s",
       "barBeatSix": "15.1.1",
-      "detail": "Bar 15 downbeat label mismatch: checker=\"V9\" vs engine=\"V79\" ([F#2, Bb3, E4, C#5, Ab5])"
+      "detail": "Bar 15 downbeat spelling difference: checker=\"V9\" vs engine=\"V79\" ([F#2, Bb3, E4, C#5, Ab5])"
     },
     {
       "pieceId": "auto_11_B_major_2",
       "scenario": "auto-24keys",
+      "cls": "R14u",
       "barBeatSix": "2.1.1",
       "detail": "Unidentified pitch-class set [1, 6, 8, 10]: ?{1,6,8,10} ([F#3, Ab3, C#4, Bb4])"
     },
     {
       "pieceId": "auto_11_B_major_2",
       "scenario": "auto-24keys",
+      "cls": "R14m",
       "barBeatSix": "2.1.1",
       "detail": "Bar 2 downbeat label mismatch: checker=\"?{1,6,8,10}\" vs engine=\"V79\" ([F#3, Ab3, C#4, Bb4])"
     },
     {
       "pieceId": "auto_11_B_major_2",
       "scenario": "auto-24keys",
+      "cls": "R14m",
       "barBeatSix": "3.1.1",
       "detail": "Bar 3 downbeat label mismatch: checker=\"V9/iii\" vs engine=\"vii°79\" ([Bb3, C#4, D4, Ab4, C5])"
     },
     {
       "pieceId": "auto_11_B_major_2",
       "scenario": "auto-24keys",
+      "cls": "R14s",
       "barBeatSix": "4.1.1",
-      "detail": "Bar 4 downbeat label mismatch: checker=\"Imaj9\" vs engine=\"I79\" ([B2, Bb3, F#4, Eb5, C#6])"
+      "detail": "Bar 4 downbeat spelling difference: checker=\"Imaj9\" vs engine=\"I79\" ([B2, Bb3, F#4, Eb5, C#6])"
     },
     {
       "pieceId": "auto_11_B_major_2",
       "scenario": "auto-24keys",
+      "cls": "R14s",
       "barBeatSix": "7.1.1",
-      "detail": "Bar 7 downbeat label mismatch: checker=\"viiø7\" vs engine=\"vii°7\" ([Bb2, E4, C#5, Ab5])"
+      "detail": "Bar 7 downbeat spelling difference: checker=\"viiø7\" vs engine=\"vii°7\" ([Bb2, E4, C#5, Ab5])"
     },
     {
       "pieceId": "auto_11_B_major_2",
       "scenario": "auto-24keys",
+      "cls": "R14s",
       "barBeatSix": "8.1.1",
-      "detail": "Bar 8 downbeat label mismatch: checker=\"Imaj7\" vs engine=\"I7\" ([B2, Eb4, Bb4, F#5])"
+      "detail": "Bar 8 downbeat spelling difference: checker=\"Imaj7\" vs engine=\"I7\" ([B2, Eb4, Bb4, F#5])"
     },
     {
       "pieceId": "auto_11_B_major_3",
       "scenario": "auto-24keys",
+      "cls": "R14u",
       "barBeatSix": "7.1.1",
       "detail": "Unidentified pitch-class set [1, 6, 8, 10]: ?{1,6,8,10} ([F#3, Ab3, C#4, Bb4])"
     },
     {
       "pieceId": "auto_11_B_major_3",
       "scenario": "auto-24keys",
+      "cls": "R14s",
       "barBeatSix": "4.1.1",
-      "detail": "Bar 4 downbeat label mismatch: checker=\"Imaj9\" vs engine=\"I79\" ([B2, Eb3, Bb3, B4, C#5])"
+      "detail": "Bar 4 downbeat spelling difference: checker=\"Imaj9\" vs engine=\"I79\" ([B2, Eb3, Bb3, B4, C#5])"
     },
     {
       "pieceId": "auto_11_B_major_3",
       "scenario": "auto-24keys",
+      "cls": "R14m",
       "barBeatSix": "7.1.1",
       "detail": "Bar 7 downbeat label mismatch: checker=\"?{1,6,8,10}\" vs engine=\"V7\" ([F#3, Ab3, C#4, Bb4])"
     },
     {
       "pieceId": "auto_11_B_major_3",
       "scenario": "auto-24keys",
+      "cls": "R14s",
       "barBeatSix": "8.1.1",
-      "detail": "Bar 8 downbeat label mismatch: checker=\"Imaj9\" vs engine=\"I79\" ([B2, Bb3, Eb4, B4, C#5])"
+      "detail": "Bar 8 downbeat spelling difference: checker=\"Imaj9\" vs engine=\"I79\" ([B2, Bb3, Eb4, B4, C#5])"
     },
     {
       "pieceId": "auto_11_B_major_3",
       "scenario": "auto-24keys",
+      "cls": "R14s",
       "barBeatSix": "12.1.1",
-      "detail": "Bar 12 downbeat label mismatch: checker=\"Imaj9\" vs engine=\"I79\" ([B2, F#3, Eb4, Bb4, C#5])"
+      "detail": "Bar 12 downbeat spelling difference: checker=\"Imaj9\" vs engine=\"I79\" ([B2, F#3, Eb4, Bb4, C#5])"
     },
     {
       "pieceId": "auto_11_B_minor_1",
       "scenario": "auto-24keys",
+      "cls": "R14u",
       "barBeatSix": "3.1.1",
       "detail": "Unidentified pitch-class set [1, 6, 8, 10]: ?{1,6,8,10} ([F#3, Ab3, C#4, Bb4])"
     },
     {
       "pieceId": "auto_11_B_minor_1",
       "scenario": "auto-24keys",
+      "cls": "R14v",
       "barBeatSix": "14.1.1",
       "detail": "Diminished/half-diminished 7th with added extension (9) is non-standard common-practice vocabulary: vii°9 ([Bb2, G3, E4, C#5, C6])"
     },
     {
       "pieceId": "auto_11_B_minor_1",
       "scenario": "auto-24keys",
+      "cls": "R14m",
       "barBeatSix": "3.1.1",
       "detail": "Bar 3 downbeat label mismatch: checker=\"?{1,6,8,10}\" vs engine=\"V7\" ([F#3, Ab3, C#4, Bb4])"
     },
     {
       "pieceId": "auto_11_B_minor_1",
       "scenario": "auto-24keys",
+      "cls": "R14s",
       "barBeatSix": "10.1.1",
-      "detail": "Bar 10 downbeat label mismatch: checker=\"iiø7\" vs engine=\"ii°7\" ([C#3, G3, E4, B4])"
+      "detail": "Bar 10 downbeat spelling difference: checker=\"iiø7\" vs engine=\"ii°7\" ([C#3, G3, E4, B4])"
     },
     {
       "pieceId": "auto_11_B_minor_1",
       "scenario": "auto-24keys",
+      "cls": "R14s",
       "barBeatSix": "13.1.1",
-      "detail": "Bar 13 downbeat label mismatch: checker=\"V9\" vs engine=\"V79\" ([F#2, E3, C#4, Bb4, G5])"
+      "detail": "Bar 13 downbeat spelling difference: checker=\"V9\" vs engine=\"V79\" ([F#2, E3, C#4, Bb4, G5])"
     },
     {
       "pieceId": "auto_11_B_minor_1",
       "scenario": "auto-24keys",
+      "cls": "R14s",
       "barBeatSix": "14.1.1",
-      "detail": "Bar 14 downbeat label mismatch: checker=\"vii°9\" vs engine=\"vii°79\" ([Bb2, G3, E4, C#5, C6])"
+      "detail": "Bar 14 downbeat spelling difference: checker=\"vii°9\" vs engine=\"vii°79\" ([Bb2, G3, E4, C#5, C6])"
     },
     {
       "pieceId": "auto_11_B_minor_1",
       "scenario": "auto-24keys",
+      "cls": "R14m",
       "barBeatSix": "15.1.1",
       "detail": "Bar 15 downbeat label mismatch: checker=\"V7\" vs engine=\"V79\" ([F#2, E3, C#4, Bb5, E6])"
     },
     {
       "pieceId": "auto_11_B_minor_2",
       "scenario": "auto-24keys",
+      "cls": "R14u",
       "barBeatSix": "2.1.1",
       "detail": "Unidentified pitch-class set [1, 6, 7, 8, 10]: ?{1,6,7,8,10} ([F#3, Ab3, C#4, Bb4, G5])"
     },
     {
       "pieceId": "auto_11_B_minor_2",
       "scenario": "auto-24keys",
+      "cls": "R14v",
       "barBeatSix": "3.1.1",
       "detail": "Diminished/half-diminished 7th with added extension (9) is non-standard common-practice vocabulary: vii°9 ([Bb3, C#4, G4, E5, C6])"
     },
     {
       "pieceId": "auto_11_B_minor_2",
       "scenario": "auto-24keys",
+      "cls": "R14m",
       "barBeatSix": "2.1.1",
       "detail": "Bar 2 downbeat label mismatch: checker=\"?{1,6,7,8,10}\" vs engine=\"V79\" ([F#3, Ab3, C#4, Bb4, G5])"
     },
     {
       "pieceId": "auto_11_B_minor_2",
       "scenario": "auto-24keys",
+      "cls": "R14s",
       "barBeatSix": "3.1.1",
-      "detail": "Bar 3 downbeat label mismatch: checker=\"vii°9\" vs engine=\"vii°79\" ([Bb3, C#4, G4, E5, C6])"
+      "detail": "Bar 3 downbeat spelling difference: checker=\"vii°9\" vs engine=\"vii°79\" ([Bb3, C#4, G4, E5, C6])"
     },
     {
       "pieceId": "auto_11_B_minor_2",
       "scenario": "auto-24keys",
+      "cls": "R14s",
       "barBeatSix": "4.1.1",
-      "detail": "Bar 4 downbeat label mismatch: checker=\"i9\" vs engine=\"i79\" ([B2, A3, F#4, D5, C#6])"
+      "detail": "Bar 4 downbeat spelling difference: checker=\"i9\" vs engine=\"i79\" ([B2, A3, F#4, D5, C#6])"
     },
     {
       "pieceId": "auto_11_B_minor_2",
       "scenario": "auto-24keys",
+      "cls": "R14s",
       "barBeatSix": "5.1.1",
-      "detail": "Bar 5 downbeat label mismatch: checker=\"iiø7\" vs engine=\"ii°7\" ([C#3, B3, G4, E5])"
+      "detail": "Bar 5 downbeat spelling difference: checker=\"iiø7\" vs engine=\"ii°7\" ([C#3, B3, G4, E5])"
     },
     {
       "pieceId": "auto_11_B_minor_3",
       "scenario": "auto-24keys",
+      "cls": "R14u",
       "barBeatSix": "7.1.1",
       "detail": "Unidentified pitch-class set [1, 6, 8, 10]: ?{1,6,8,10} ([F#3, Ab3, C#4, Bb4])"
     },
     {
       "pieceId": "auto_11_B_minor_3",
       "scenario": "auto-24keys",
+      "cls": "R14u",
       "barBeatSix": "11.1.1",
       "detail": "Unidentified pitch-class set [1, 6, 8, 10]: ?{1,6,8,10} ([F#3, Ab3, C#4, Bb4])"
     },
     {
       "pieceId": "auto_11_B_minor_3",
       "scenario": "auto-24keys",
+      "cls": "R14s",
       "barBeatSix": "4.1.1",
-      "detail": "Bar 4 downbeat label mismatch: checker=\"i9\" vs engine=\"i79\" ([B2, D3, A3, B4, C#5])"
+      "detail": "Bar 4 downbeat spelling difference: checker=\"i9\" vs engine=\"i79\" ([B2, D3, A3, B4, C#5])"
     },
     {
       "pieceId": "auto_11_B_minor_3",
       "scenario": "auto-24keys",
+      "cls": "R14m",
       "barBeatSix": "7.1.1",
       "detail": "Bar 7 downbeat label mismatch: checker=\"?{1,6,8,10}\" vs engine=\"V7\" ([F#3, Ab3, C#4, Bb4])"
     },
     {
       "pieceId": "auto_11_B_minor_3",
       "scenario": "auto-24keys",
+      "cls": "R14s",
       "barBeatSix": "8.1.1",
-      "detail": "Bar 8 downbeat label mismatch: checker=\"i9\" vs engine=\"i79\" ([B2, A3, D4, B4, C#5])"
+      "detail": "Bar 8 downbeat spelling difference: checker=\"i9\" vs engine=\"i79\" ([B2, A3, D4, B4, C#5])"
     },
     {
       "pieceId": "auto_11_B_minor_3",
       "scenario": "auto-24keys",
+      "cls": "R14m",
       "barBeatSix": "11.1.1",
       "detail": "Bar 11 downbeat label mismatch: checker=\"?{1,6,8,10}\" vs engine=\"V7\" ([F#3, Ab3, C#4, Bb4])"
     },
     {
       "pieceId": "auto_11_B_minor_3",
       "scenario": "auto-24keys",
+      "cls": "R14s",
       "barBeatSix": "12.1.1",
-      "detail": "Bar 12 downbeat label mismatch: checker=\"i9\" vs engine=\"i79\" ([B2, A3, D4, B4, C#5])"
+      "detail": "Bar 12 downbeat spelling difference: checker=\"i9\" vs engine=\"i79\" ([B2, A3, D4, B4, C#5])"
     },
     {
       "pieceId": "preset_inessa",
       "scenario": "preset:INESSA",
+      "cls": "R14u",
       "barBeatSix": "2.1.1",
       "detail": "Unidentified pitch-class set [0, 5, 7, 8]: ?{0,5,7,8} ([F2, G2, C3, Ab3])"
     },
     {
       "pieceId": "preset_inessa",
       "scenario": "preset:INESSA",
+      "cls": "R14u",
       "barBeatSix": "7.1.1",
       "detail": "Unidentified pitch-class set [1, 2, 7, 11]: ?{1,2,7,11} ([G2, C#3, D3, B3])"
     },
     {
       "pieceId": "preset_inessa",
       "scenario": "preset:INESSA",
+      "cls": "R14m",
       "barBeatSix": "2.1.1",
       "detail": "Bar 2 downbeat label mismatch: checker=\"?{0,5,7,8}\" vs engine=\"iv\" ([F2, G2, C3, Ab3])"
     },
     {
       "pieceId": "preset_inessa",
       "scenario": "preset:INESSA",
+      "cls": "R14m",
       "barBeatSix": "7.1.1",
       "detail": "Bar 7 downbeat label mismatch: checker=\"?{1,2,7,11}\" vs engine=\"V7\" ([G2, C#3, D3, B3])"
     },
     {
       "pieceId": "preset_bach",
       "scenario": "preset:BACH",
+      "cls": "R14s",
       "barBeatSix": "8.1.1",
-      "detail": "Bar 8 downbeat label mismatch: checker=\"Imaj4/2\" vs engine=\"I4/2\" ([B2, C3, E3, G3, C4])"
+      "detail": "Bar 8 downbeat spelling difference: checker=\"Imaj4/2\" vs engine=\"I4/2\" ([B2, C3, E3, G3, C4])"
     },
     {
       "pieceId": "preset_bach",
       "scenario": "preset:BACH",
+      "cls": "R14m",
       "barBeatSix": "12.1.1",
       "detail": "Bar 12 downbeat label mismatch: checker=\"vii°4/3/ii\" vs engine=\"vii°7/ii\" ([G2, Bb2, E3, G3, C#4])"
     },
     {
       "pieceId": "preset_bach",
       "scenario": "preset:BACH",
+      "cls": "R14s",
       "barBeatSix": "16.1.1",
-      "detail": "Bar 16 downbeat label mismatch: checker=\"IVmaj4/2\" vs engine=\"IV4/2\" ([E2, F2, A2, C3, F3])"
+      "detail": "Bar 16 downbeat spelling difference: checker=\"IVmaj4/2\" vs engine=\"IV4/2\" ([E2, F2, A2, C3, F3])"
     },
     {
       "pieceId": "preset_beethoven",
       "scenario": "preset:BEETHOVEN",
+      "cls": "R14m",
       "barBeatSix": "4.1.1",
       "detail": "Bar 4 downbeat label mismatch: checker=\"bII6\" vs engine=\"N6\" ([F#2, F#3, A3, D4, F#4])"
     },
     {
       "pieceId": "preset_beethoven",
       "scenario": "preset:BEETHOVEN",
+      "cls": "R14m",
       "barBeatSix": "10.1.1",
       "detail": "Bar 10 downbeat label mismatch: checker=\"VII6/5\" vs engine=\"V6/5/III\" ([Eb2, Eb3, A3, B3, F#4])"
     },
     {
       "pieceId": "preset_beethoven",
       "scenario": "preset:BEETHOVEN",
+      "cls": "R14m",
       "barBeatSix": "12.1.1",
       "detail": "Bar 12 downbeat label mismatch: checker=\"biii\" vs engine=\"iii\" ([E2, E3, G3, B3, E4])"
     },
     {
       "pieceId": "preset_beethoven",
       "scenario": "preset:BEETHOVEN",
+      "cls": "R14m",
       "barBeatSix": "13.1.1",
       "detail": "Bar 13 downbeat label mismatch: checker=\"VII\" vs engine=\"bVI/III\" ([C2, C3, G3, C4, E4])"
     },
     {
       "pieceId": "preset_beethoven",
       "scenario": "preset:BEETHOVEN",
+      "cls": "R14m",
       "barBeatSix": "14.1.1",
       "detail": "Bar 14 downbeat label mismatch: checker=\"VII7\" vs engine=\"V7/iii\" ([B1, B2, F#3, A3, Eb4])"
     },
     {
       "pieceId": "preset_tristan",
       "scenario": "preset:TRISTAN",
+      "cls": "R14m",
       "barBeatSix": "1.1.1",
       "detail": "Bar 1 downbeat label mismatch: checker=\"VImaj6/5\" vs engine=\"i(sigh)\" ([A2, F3, A3, E4])"
     },
     {
       "pieceId": "preset_tristan",
       "scenario": "preset:TRISTAN",
+      "cls": "R14m",
       "barBeatSix": "2.1.1",
       "detail": "Bar 2 downbeat label mismatch: checker=\"bviø7\" vs engine=\"TRISTAN\" ([F3, B3, Eb4, Ab4])"
     },
     {
       "pieceId": "preset_tristan",
       "scenario": "preset:TRISTAN",
+      "cls": "R14m",
       "barBeatSix": "4.1.1",
       "detail": "Bar 4 downbeat label mismatch: checker=\"V7\" vs engine=\"V7(sus)\" ([E2, E3, Ab3, D4, E4])"
     },
     {
       "pieceId": "preset_tristan",
       "scenario": "preset:TRISTAN",
+      "cls": "R14m",
       "barBeatSix": "5.1.1",
       "detail": "Bar 5 downbeat label mismatch: checker=\"vii°6\" vs engine=\"ii°(m3)\" ([B2, Ab3, D4, Ab4])"
     },
     {
       "pieceId": "preset_tristan",
       "scenario": "preset:TRISTAN",
+      "cls": "R14m",
       "barBeatSix": "6.1.1",
       "detail": "Bar 6 downbeat label mismatch: checker=\"viiø7\" vs engine=\"TRIST+3\" ([Ab3, D4, F#4, B4])"
     },
     {
       "pieceId": "preset_tristan",
       "scenario": "preset:TRISTAN",
+      "cls": "R14m",
       "barBeatSix": "7.1.1",
       "detail": "Bar 7 downbeat label mismatch: checker=\"VII7\" vs engine=\"V7/III\" ([G2, G3, B3, F4, B4])"
     },
     {
       "pieceId": "preset_tristan",
       "scenario": "preset:TRISTAN",
+      "cls": "R14m",
       "barBeatSix": "8.1.1",
       "detail": "Bar 8 downbeat label mismatch: checker=\"VII7\" vs engine=\"G7(sus)\" ([G2, G3, B3, F4, G4])"
     },
     {
       "pieceId": "preset_tristan",
       "scenario": "preset:TRISTAN",
+      "cls": "R14m",
       "barBeatSix": "9.1.1",
       "detail": "Bar 9 downbeat label mismatch: checker=\"ii6\" vs engine=\"iv(m3)\" ([D3, B3, D4, B4])"
     },
     {
       "pieceId": "preset_tristan",
       "scenario": "preset:TRISTAN",
+      "cls": "R14m",
       "barBeatSix": "10.1.1",
       "detail": "Bar 10 downbeat label mismatch: checker=\"iiø7\" vs engine=\"TRIST+6\" ([B3, F4, A4, D5])"
     },
     {
       "pieceId": "preset_tristan",
       "scenario": "preset:TRISTAN",
+      "cls": "R14m",
       "barBeatSix": "12.1.1",
       "detail": "Bar 12 downbeat label mismatch: checker=\"bviø7\" vs engine=\"TRIST*\" ([F3, B3, Eb4, Ab4, Eb5])"
     },
     {
       "pieceId": "preset_tristan",
       "scenario": "preset:TRISTAN",
+      "cls": "R14m",
       "barBeatSix": "14.1.1",
       "detail": "Bar 14 downbeat label mismatch: checker=\"V9\" vs engine=\"V7b9\" ([E2, E3, Ab3, D4, F4])"
     },
     {
       "pieceId": "preset_arabesque",
       "scenario": "preset:ARABESQUE",
+      "cls": "R14u",
       "barBeatSix": "6.1.1",
       "detail": "Unidentified pitch-class set [1, 4, 9, 11]: ?{1,4,9,11} ([A2, E3, A3, B3, C#4])"
     },
     {
       "pieceId": "preset_arabesque",
       "scenario": "preset:ARABESQUE",
+      "cls": "R14u",
       "barBeatSix": "13.1.1",
       "detail": "Unidentified pitch-class set [1, 4, 6, 8]: ?{1,4,6,8} ([F#2, C#3, E3, Ab3, C#4])"
     },
     {
       "pieceId": "preset_arabesque",
       "scenario": "preset:ARABESQUE",
+      "cls": "R14u",
       "barBeatSix": "16.1.1",
       "detail": "Unidentified pitch-class set [4, 6, 8, 11]: ?{4,6,8,11} ([E2, B2, F#3, Ab3, E4])"
     },
     {
       "pieceId": "preset_arabesque",
       "scenario": "preset:ARABESQUE",
+      "cls": "R14m",
       "barBeatSix": "6.1.1",
       "detail": "Bar 6 downbeat label mismatch: checker=\"?{1,4,9,11}\" vs engine=\"IVadd9\" ([A2, E3, A3, B3, C#4])"
     },
     {
       "pieceId": "preset_arabesque",
       "scenario": "preset:ARABESQUE",
+      "cls": "R14m",
       "barBeatSix": "13.1.1",
       "detail": "Bar 13 downbeat label mismatch: checker=\"?{1,4,6,8}\" vs engine=\"ii9\" ([F#2, C#3, E3, Ab3, C#4])"
     },
     {
       "pieceId": "preset_arabesque",
       "scenario": "preset:ARABESQUE",
+      "cls": "R14m",
       "barBeatSix": "16.1.1",
       "detail": "Bar 16 downbeat label mismatch: checker=\"?{4,6,8,11}\" vs engine=\"Imaj9\" ([E2, B2, F#3, Ab3, E4])"
     },
     {
       "pieceId": "preset_voiles",
       "scenario": "preset:VOILES",
+      "cls": "R14u",
       "barBeatSix": "8.1.1",
       "detail": "Unidentified pitch-class set [4, 10]: ?{4,10} ([Bb1, E3, Bb3, E4, Bb4])"
     },
     {
       "pieceId": "preset_voiles",
       "scenario": "preset:VOILES",
+      "cls": "R14u",
       "barBeatSix": "12.1.1",
       "detail": "Unidentified pitch-class set [3, 6, 8, 10]: ?{3,6,8,10} ([Ab2, F#3, Bb3, Eb4, Ab4])"
     },
     {
       "pieceId": "preset_voiles",
       "scenario": "preset:VOILES",
+      "cls": "R14u",
       "barBeatSix": "13.1.1",
       "detail": "Unidentified pitch-class set [1, 6, 8]: ?{1,6,8} ([C#2, C#3, Ab3, C#4, F#4])"
     },
     {
       "pieceId": "preset_voiles",
       "scenario": "preset:VOILES",
+      "cls": "R14m",
       "barBeatSix": "1.1.1",
       "detail": "Bar 1 downbeat label mismatch: checker=\"#IV9\" vs engine=\"WT0(M3)\" ([E4, Ab4, D5, F#5])"
     },
     {
       "pieceId": "preset_voiles",
       "scenario": "preset:VOILES",
+      "cls": "R14m",
       "barBeatSix": "2.1.1",
       "detail": "Bar 2 downbeat label mismatch: checker=\"V9/IV\" vs engine=\"WT0(M3)\" ([Bb3, D4, Ab4, C5])"
     },
     {
       "pieceId": "preset_voiles",
       "scenario": "preset:VOILES",
+      "cls": "R14m",
       "barBeatSix": "3.1.1",
       "detail": "Bar 3 downbeat label mismatch: checker=\"V11/IV\" vs engine=\"WT0/Bb\" ([Bb1, Bb3, E4, Ab4, D5])"
     },
     {
       "pieceId": "preset_voiles",
       "scenario": "preset:VOILES",
+      "cls": "R14m",
       "barBeatSix": "4.1.1",
       "detail": "Bar 4 downbeat label mismatch: checker=\"V4/2(13)/V\" vs engine=\"WT0(aug)\" ([Bb1, Ab3, C4, E4, Bb4])"
     },
     {
       "pieceId": "preset_voiles",
       "scenario": "preset:VOILES",
+      "cls": "R14m",
       "barBeatSix": "5.1.1",
       "detail": "Bar 5 downbeat label mismatch: checker=\"V4/2(13)/V\" vs engine=\"WT0(full)\" ([Bb1, E3, Ab3, C4, F#4])"
     },
     {
       "pieceId": "preset_voiles",
       "scenario": "preset:VOILES",
+      "cls": "R14m",
       "barBeatSix": "6.1.1",
       "detail": "Bar 6 downbeat label mismatch: checker=\"bVI6/5(13)\" vs engine=\"WT0(d2)\" ([Bb1, D3, F#3, Bb3, E4])"
     },
     {
       "pieceId": "preset_voiles",
       "scenario": "preset:VOILES",
+      "cls": "R14m",
       "barBeatSix": "7.1.1",
       "detail": "Bar 7 downbeat label mismatch: checker=\"V11/IV\" vs engine=\"WT0(hi)\" ([Bb1, C4, E4, Ab4, D5])"
     },
     {
       "pieceId": "preset_voiles",
       "scenario": "preset:VOILES",
+      "cls": "R14m",
       "barBeatSix": "8.1.1",
       "detail": "Bar 8 downbeat label mismatch: checker=\"?{4,10}\" vs engine=\"WT0(tr)\" ([Bb1, E3, Bb3, E4, Bb4])"
     },
     {
       "pieceId": "preset_voiles",
       "scenario": "preset:VOILES",
+      "cls": "R14m",
       "barBeatSix": "9.1.1",
       "detail": "Bar 9 downbeat label mismatch: checker=\"V13/IV\" vs engine=\"WT0(aug)\" ([Bb1, F#3, Bb3, D4, Ab4])"
     },
     {
       "pieceId": "preset_voiles",
       "scenario": "preset:VOILES",
+      "cls": "R14m",
       "barBeatSix": "10.1.1",
       "detail": "Bar 10 downbeat label mismatch: checker=\"V13/IV\" vs engine=\"WT0->P5\" ([Bb1, Ab3, D4, F#4, Bb4])"
     },
     {
       "pieceId": "preset_voiles",
       "scenario": "preset:VOILES",
+      "cls": "R14m",
       "barBeatSix": "11.1.1",
       "detail": "Bar 11 downbeat label mismatch: checker=\"iv7\" vs engine=\"PENT(Eb)\" ([Eb2, Eb3, Bb3, C#4, F#4])"
     },
     {
       "pieceId": "preset_voiles",
       "scenario": "preset:VOILES",
+      "cls": "R14m",
       "barBeatSix": "12.1.1",
       "detail": "Bar 12 downbeat label mismatch: checker=\"?{3,6,8,10}\" vs engine=\"PENT(Ab)\" ([Ab2, F#3, Bb3, Eb4, Ab4])"
     },
     {
       "pieceId": "preset_voiles",
       "scenario": "preset:VOILES",
+      "cls": "R14m",
       "barBeatSix": "13.1.1",
       "detail": "Bar 13 downbeat label mismatch: checker=\"?{1,6,8}\" vs engine=\"PENT(Db)\" ([C#2, C#3, Ab3, C#4, F#4])"
     },
     {
       "pieceId": "preset_voiles",
       "scenario": "preset:VOILES",
+      "cls": "R14m",
       "barBeatSix": "14.1.1",
       "detail": "Bar 14 downbeat label mismatch: checker=\"V13/IV\" vs engine=\"WT0(ret)\" ([Bb1, E3, Ab3, D4, F#4])"
     },
     {
       "pieceId": "preset_voiles",
       "scenario": "preset:VOILES",
+      "cls": "R14m",
       "barBeatSix": "15.1.1",
       "detail": "Bar 15 downbeat label mismatch: checker=\"V11/IV\" vs engine=\"WT0(M3)\" ([Bb1, D3, Ab3, C4, E4])"
     },
     {
       "pieceId": "preset_voiles",
       "scenario": "preset:VOILES",
+      "cls": "R14m",
       "barBeatSix": "16.1.1",
       "detail": "Bar 16 downbeat label mismatch: checker=\"V4/2/V\" vs engine=\"WT0(C-E)\" ([Bb1, C3, E3, C4, E4])"
     },
     {
       "pieceId": "scenario_crossbar",
       "scenario": "crossbar",
+      "cls": "R14u",
       "barBeatSix": "5.1.1",
       "detail": "Unidentified pitch-class set [5, 7, 8, 9]: ?{5,7,8,9} ([F3, G3, A3, Ab4])"
     },
     {
       "pieceId": "scenario_crossbar",
       "scenario": "crossbar",
+      "cls": "R14v",
       "barBeatSix": "14.1.1",
       "detail": "Diminished/half-diminished 7th with added extension (9) is non-standard common-practice vocabulary: vii°9 ([B2, Ab3, F4, D5, C#6])"
     },
     {
       "pieceId": "scenario_crossbar",
       "scenario": "crossbar",
+      "cls": "R14m",
       "barBeatSix": "3.1.1",
       "detail": "Bar 3 downbeat label mismatch: checker=\"REST\" vs engine=\"V7\" ([silence])"
     },
     {
       "pieceId": "scenario_crossbar",
       "scenario": "crossbar",
+      "cls": "R14m",
       "barBeatSix": "4.1.1",
       "detail": "Bar 4 downbeat label mismatch: checker=\"V7\" vs engine=\"i\" ([G2, F3, B3, D4])"
     },
     {
       "pieceId": "scenario_crossbar",
       "scenario": "crossbar",
+      "cls": "R14m",
       "barBeatSix": "5.1.1",
       "detail": "Bar 5 downbeat label mismatch: checker=\"?{5,7,8,9}\" vs engine=\"iv\" ([F3, G3, A3, Ab4])"
     },
     {
       "pieceId": "scenario_crossbar",
       "scenario": "crossbar",
+      "cls": "R14s",
       "barBeatSix": "10.1.1",
-      "detail": "Bar 10 downbeat label mismatch: checker=\"iiø7\" vs engine=\"ii°7\" ([D3, Ab3, F4, C5])"
+      "detail": "Bar 10 downbeat spelling difference: checker=\"iiø7\" vs engine=\"ii°7\" ([D3, Ab3, F4, C5])"
     },
     {
       "pieceId": "scenario_crossbar",
       "scenario": "crossbar",
+      "cls": "R14s",
       "barBeatSix": "13.1.1",
-      "detail": "Bar 13 downbeat label mismatch: checker=\"V9\" vs engine=\"V79\" ([G2, F3, D4, B4, Ab5])"
+      "detail": "Bar 13 downbeat spelling difference: checker=\"V9\" vs engine=\"V79\" ([G2, F3, D4, B4, Ab5])"
     },
     {
       "pieceId": "scenario_crossbar",
       "scenario": "crossbar",
+      "cls": "R14s",
       "barBeatSix": "14.1.1",
-      "detail": "Bar 14 downbeat label mismatch: checker=\"vii°9\" vs engine=\"vii°79\" ([B2, Ab3, F4, D5, C#6])"
+      "detail": "Bar 14 downbeat spelling difference: checker=\"vii°9\" vs engine=\"vii°79\" ([B2, Ab3, F4, D5, C#6])"
     },
     {
       "pieceId": "scenario_crossbar",
       "scenario": "crossbar",
+      "cls": "R14m",
       "barBeatSix": "15.1.1",
       "detail": "Bar 15 downbeat label mismatch: checker=\"V13\" vs engine=\"V79\" ([G2, F3, D4, B5, E6])"
     },
     {
       "pieceId": "scenario_partial",
       "scenario": "partial",
+      "cls": "R14u",
       "barBeatSix": "5.1.1",
       "detail": "Unidentified pitch-class set [0, 2, 3, 7]: ?{0,2,3,7} ([C3, D3, G3, Eb4])"
     },
     {
       "pieceId": "scenario_partial",
       "scenario": "partial",
+      "cls": "R14u",
       "barBeatSix": "6.1.1",
       "detail": "Unidentified pitch-class set [5, 7, 9]: ?{5,7,9} ([F3, G3, A3, F4])"
     },
     {
       "pieceId": "scenario_partial",
       "scenario": "partial",
+      "cls": "R14u",
       "barBeatSix": "8.1.1",
       "detail": "Unidentified pitch-class set [0, 2, 3, 7]: ?{0,2,3,7} ([C3, D3, G3, Eb4])"
     },
     {
       "pieceId": "scenario_partial",
       "scenario": "partial",
+      "cls": "R14u",
       "barBeatSix": "13.1.1",
       "detail": "Unidentified pitch-class set [2, 7, 8, 9, 11]: ?{2,7,8,9,11} ([G2, A2, D3, B3, Ab4])"
     },
     {
       "pieceId": "scenario_partial",
       "scenario": "partial",
+      "cls": "R14v",
       "barBeatSix": "14.1.1",
       "detail": "Diminished/half-diminished 7th with added extension (9) is non-standard common-practice vocabulary: vii°9 ([B2, D3, Ab3, F4, C#5])"
     },
     {
       "pieceId": "scenario_partial",
       "scenario": "partial",
+      "cls": "R14m",
       "barBeatSix": "5.1.1",
       "detail": "Bar 5 downbeat label mismatch: checker=\"?{0,2,3,7}\" vs engine=\"i\" ([C3, D3, G3, Eb4])"
     },
     {
       "pieceId": "scenario_partial",
       "scenario": "partial",
+      "cls": "R14m",
       "barBeatSix": "6.1.1",
       "detail": "Bar 6 downbeat label mismatch: checker=\"?{5,7,9}\" vs engine=\"iv\" ([F3, G3, A3, F4])"
     },
     {
       "pieceId": "scenario_partial",
       "scenario": "partial",
+      "cls": "R14m",
       "barBeatSix": "8.1.1",
       "detail": "Bar 8 downbeat label mismatch: checker=\"?{0,2,3,7}\" vs engine=\"i\" ([C3, D3, G3, Eb4])"
     },
     {
       "pieceId": "scenario_partial",
       "scenario": "partial",
+      "cls": "R14s",
       "barBeatSix": "10.1.1",
-      "detail": "Bar 10 downbeat label mismatch: checker=\"iiø7\" vs engine=\"ii°7\" ([D3, F3, Ab3, C4])"
+      "detail": "Bar 10 downbeat spelling difference: checker=\"iiø7\" vs engine=\"ii°7\" ([D3, F3, Ab3, C4])"
     },
     {
       "pieceId": "scenario_partial",
       "scenario": "partial",
+      "cls": "R14m",
       "barBeatSix": "13.1.1",
       "detail": "Bar 13 downbeat label mismatch: checker=\"?{2,7,8,9,11}\" vs engine=\"V79\" ([G2, A2, D3, B3, Ab4])"
     },
     {
       "pieceId": "scenario_partial",
       "scenario": "partial",
+      "cls": "R14s",
       "barBeatSix": "14.1.1",
-      "detail": "Bar 14 downbeat label mismatch: checker=\"vii°9\" vs engine=\"vii°79\" ([B2, D3, Ab3, F4, C#5])"
+      "detail": "Bar 14 downbeat spelling difference: checker=\"vii°9\" vs engine=\"vii°79\" ([B2, D3, Ab3, F4, C#5])"
     },
     {
       "pieceId": "scenario_partial",
       "scenario": "partial",
+      "cls": "R14s",
       "barBeatSix": "15.1.1",
-      "detail": "Bar 15 downbeat label mismatch: checker=\"V9\" vs engine=\"V79\" ([G2, F3, D4, B4, Ab5])"
+      "detail": "Bar 15 downbeat spelling difference: checker=\"V9\" vs engine=\"V79\" ([G2, F3, D4, B4, Ab5])"
     }
   ],
   "exportMismatches": [
