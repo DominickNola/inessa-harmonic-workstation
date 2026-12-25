@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-25T15:53:28.109Z",
+  "generatedAt": "2026-12-25T16:18:09.177Z",
   "corpusPieces": 80,
   "totalSonorities": 1281,
   "totalTransitions": 1201,
@@ -15,8 +15,8 @@
       "rule": "R1b",
       "severity": "W",
       "title": "Unequal 5ths (d5 -> P5 w/ Bass)",
-      "count": 2,
-      "ratePer100Transitions": 0.17
+      "count": 1,
+      "ratePer100Transitions": 0.08
     },
     {
       "rule": "R2",
@@ -36,8 +36,8 @@
       "rule": "R4",
       "severity": "V",
       "title": "Adjacent voice overlap",
-      "count": 37,
-      "ratePer100Transitions": 3.08
+      "count": 30,
+      "ratePer100Transitions": 2.5
     },
     {
       "rule": "R5",
@@ -50,8 +50,8 @@
       "rule": "R5b",
       "severity": "W",
       "title": "SATB vocal range excursion",
-      "count": 663,
-      "ratePer100Transitions": 55.2
+      "count": 509,
+      "ratePer100Transitions": 42.38
     },
     {
       "rule": "R6",
@@ -85,8 +85,8 @@
       "rule": "R9b",
       "severity": "W",
       "title": "Melodic tritone (6 semitones)",
-      "count": 129,
-      "ratePer100Transitions": 10.74
+      "count": 190,
+      "ratePer100Transitions": 15.82
     },
     {
       "rule": "R10:V",
@@ -99,8 +99,8 @@
       "rule": "R10:W",
       "severity": "W",
       "title": "Inner-voice leap > P5 (> 7 st)",
-      "count": 14,
-      "ratePer100Transitions": 1.17
+      "count": 21,
+      "ratePer100Transitions": 1.75
     },
     {
       "rule": "R11:V",
@@ -113,8 +113,8 @@
       "rule": "R11:I",
       "severity": "I",
       "title": "Root-position triad doubling non-root",
-      "count": 134,
-      "ratePer100Transitions": 11.16
+      "count": 164,
+      "ratePer100Transitions": 13.66
     },
     {
       "rule": "R13",
@@ -169,8 +169,8 @@
       "rule": "INFO:frustrated-LT",
       "severity": "I",
       "title": "Frustrated inner-voice LT (^7 -> ^5)",
-      "count": 34,
-      "ratePer100Transitions": 2.83
+      "count": 66,
+      "ratePer100Transitions": 5.5
     },
     {
       "rule": "INFO:texture-change",
@@ -246,11 +246,11 @@
       "keyStr": "Db minor",
       "pieces": 3,
       "transitions": 45,
-      "vNonR13": 2,
+      "vNonR13": 0,
       "r1": 0,
       "r2": 0,
       "r3": 0,
-      "r4": 2,
+      "r4": 0,
       "r5": 0,
       "r6": 0,
       "r7": 0,
@@ -264,14 +264,14 @@
       "keyStr": "D major",
       "pieces": 3,
       "transitions": 45,
-      "vNonR13": 1,
+      "vNonR13": 0,
       "r1": 0,
       "r2": 0,
       "r3": 0,
       "r4": 0,
       "r5": 0,
       "r6": 0,
-      "r7": 1,
+      "r7": 0,
       "r8": 0,
       "r9": 0,
       "r10v": 0,
@@ -282,11 +282,11 @@
       "keyStr": "D minor",
       "pieces": 3,
       "transitions": 45,
-      "vNonR13": 2,
+      "vNonR13": 0,
       "r1": 0,
       "r2": 0,
       "r3": 0,
-      "r4": 2,
+      "r4": 0,
       "r5": 0,
       "r6": 0,
       "r7": 0,
@@ -318,11 +318,11 @@
       "keyStr": "Eb minor",
       "pieces": 3,
       "transitions": 45,
-      "vNonR13": 1,
+      "vNonR13": 0,
       "r1": 0,
       "r2": 0,
       "r3": 0,
-      "r4": 1,
+      "r4": 0,
       "r5": 0,
       "r6": 0,
       "r7": 0,
@@ -336,11 +336,11 @@
       "keyStr": "E major",
       "pieces": 3,
       "transitions": 45,
-      "vNonR13": 3,
+      "vNonR13": 2,
       "r1": 0,
       "r2": 0,
       "r3": 0,
-      "r4": 2,
+      "r4": 1,
       "r5": 0,
       "r6": 0,
       "r7": 1,
@@ -354,11 +354,11 @@
       "keyStr": "E minor",
       "pieces": 3,
       "transitions": 45,
-      "vNonR13": 1,
+      "vNonR13": 0,
       "r1": 0,
       "r2": 0,
       "r3": 0,
-      "r4": 1,
+      "r4": 0,
       "r5": 0,
       "r6": 0,
       "r7": 0,
@@ -444,14 +444,14 @@
       "keyStr": "G major",
       "pieces": 3,
       "transitions": 45,
-      "vNonR13": 1,
+      "vNonR13": 0,
       "r1": 0,
       "r2": 0,
       "r3": 0,
       "r4": 0,
       "r5": 0,
       "r6": 0,
-      "r7": 1,
+      "r7": 0,
       "r8": 0,
       "r9": 0,
       "r10v": 0,
@@ -552,14 +552,14 @@
       "keyStr": "Bb major",
       "pieces": 3,
       "transitions": 45,
-      "vNonR13": 0,
+      "vNonR13": 1,
       "r1": 0,
       "r2": 0,
       "r3": 0,
       "r4": 0,
       "r5": 0,
       "r6": 0,
-      "r7": 0,
+      "r7": 1,
       "r8": 0,
       "r9": 0,
       "r10v": 0,
@@ -588,14 +588,14 @@
       "keyStr": "B major",
       "pieces": 3,
       "transitions": 45,
-      "vNonR13": 0,
+      "vNonR13": 1,
       "r1": 0,
       "r2": 0,
       "r3": 0,
       "r4": 0,
       "r5": 0,
       "r6": 0,
-      "r7": 0,
+      "r7": 1,
       "r8": 0,
       "r9": 0,
       "r10v": 0,
@@ -9411,7 +9411,7 @@
       "scenario": "crossbar",
       "cls": "R14m",
       "barBeatSix": "3.1.1",
-      "detail": "Bar 3 downbeat label mismatch: checker=\"ii°\" vs engine=\"V7\" ([D3, Ab3, F4, D5])"
+      "detail": "Bar 3 downbeat label mismatch: checker=\"ii°\" vs engine=\"V7\" ([D3, Ab4, D5, F5])"
     },
     {
       "pieceId": "scenario_crossbar",
@@ -9425,7 +9425,7 @@
       "scenario": "crossbar",
       "cls": "R14m",
       "barBeatSix": "11.1.1",
-      "detail": "Bar 11 downbeat label mismatch: checker=\"ii7\" vs engine=\"iiø7\" ([D3, C5, D5, F5])"
+      "detail": "Bar 11 downbeat label mismatch: checker=\"ii7\" vs engine=\"iiø7\" ([D3, C4, F4, D5])"
     },
     {
       "pieceId": "scenario_partial",
@@ -9444,16 +9444,16 @@
       "finding": {
         "rule": "R7",
         "severity": "V",
-        "at": 9,
-        "barBeatSix": "10.1.1",
+        "at": 11,
+        "barBeatSix": "12.1.1",
         "voices": [
           "A"
         ],
-        "checkerChord": "V7/vi -> vi",
-        "detail": "Unresolved chordal 7th in A on V7/vi -> vi: D3 -> E3 (delta +2)"
+        "checkerChord": "V7/V -> V7",
+        "detail": "Unresolved chordal 7th in A on V7/V -> V7: C4 -> D4 (delta +2)"
       },
-      "notesStr": "A2 C3 E3 A3",
-      "engineBarLabel": "vi"
+      "notesStr": "G2 F3 D4 B4",
+      "engineBarLabel": "V7"
     },
     {
       "pieceId": "auto_01_Db_major_3",
@@ -9462,128 +9462,33 @@
       "finding": {
         "rule": "R7",
         "severity": "V",
-        "at": 9,
-        "barBeatSix": "10.1.1",
+        "at": 11,
+        "barBeatSix": "12.1.1",
         "voices": [
           "A"
         ],
-        "checkerChord": "V7/vi -> vi",
-        "detail": "Unresolved chordal 7th in A on V7/vi -> vi: Eb3 -> F3 (delta +2)"
+        "checkerChord": "V7/V -> V7",
+        "detail": "Unresolved chordal 7th in A on V7/V -> V7: C#4 -> Eb4 (delta +2)"
       },
-      "notesStr": "Bb2 C#3 F3 Bb3",
-      "engineBarLabel": "vi"
-    },
-    {
-      "pieceId": "auto_01_Db_minor_3",
-      "scenario": "auto-24keys",
-      "keyStr": "Db minor",
-      "finding": {
-        "rule": "R4",
-        "severity": "V",
-        "at": 14,
-        "barBeatSix": "15.1.1",
-        "voices": [
-          "T",
-          "A"
-        ],
-        "checkerChord": "bII6 -> V7",
-        "detail": "Voice overlap [T, A]: T moves to Eb3 above previous A D3"
-      },
-      "notesStr": "Ab2 Eb3 C4 F#4",
+      "notesStr": "Ab2 F#3 Eb4 C5",
       "engineBarLabel": "V7"
     },
     {
-      "pieceId": "auto_01_Db_minor_3",
+      "pieceId": "auto_04_E_major_2",
       "scenario": "auto-24keys",
-      "keyStr": "Db minor",
-      "finding": {
-        "rule": "R4",
-        "severity": "V",
-        "at": 14,
-        "barBeatSix": "15.1.1",
-        "voices": [
-          "A",
-          "S"
-        ],
-        "checkerChord": "bII6 -> V7",
-        "detail": "Voice overlap [A, S]: A moves to C4 above previous S A3"
-      },
-      "notesStr": "Ab2 Eb3 C4 F#4",
-      "engineBarLabel": "V7"
-    },
-    {
-      "pieceId": "auto_02_D_major_3",
-      "scenario": "auto-24keys",
-      "keyStr": "D major",
+      "keyStr": "E major",
       "finding": {
         "rule": "R7",
         "severity": "V",
-        "at": 9,
-        "barBeatSix": "10.1.1",
+        "at": 11,
+        "barBeatSix": "12.1.1",
         "voices": [
           "A"
         ],
-        "checkerChord": "V7/vi -> vi",
-        "detail": "Unresolved chordal 7th in A on V7/vi -> vi: E3 -> F#3 (delta +2)"
+        "checkerChord": "vii°7/V -> V7",
+        "detail": "Unresolved chordal 7th in A on vii°7/V -> V7: G3 -> A3 (delta +2)"
       },
-      "notesStr": "B2 D3 F#3 B3",
-      "engineBarLabel": "vi"
-    },
-    {
-      "pieceId": "auto_02_D_minor_3",
-      "scenario": "auto-24keys",
-      "keyStr": "D minor",
-      "finding": {
-        "rule": "R4",
-        "severity": "V",
-        "at": 14,
-        "barBeatSix": "15.1.1",
-        "voices": [
-          "T",
-          "A"
-        ],
-        "checkerChord": "bII6 -> V7",
-        "detail": "Voice overlap [T, A]: T moves to E3 above previous A Eb3"
-      },
-      "notesStr": "A2 E3 C#4 G4",
-      "engineBarLabel": "V7"
-    },
-    {
-      "pieceId": "auto_02_D_minor_3",
-      "scenario": "auto-24keys",
-      "keyStr": "D minor",
-      "finding": {
-        "rule": "R4",
-        "severity": "V",
-        "at": 14,
-        "barBeatSix": "15.1.1",
-        "voices": [
-          "A",
-          "S"
-        ],
-        "checkerChord": "bII6 -> V7",
-        "detail": "Voice overlap [A, S]: A moves to C#4 above previous S Bb3"
-      },
-      "notesStr": "A2 E3 C#4 G4",
-      "engineBarLabel": "V7"
-    },
-    {
-      "pieceId": "auto_03_Eb_minor_3",
-      "scenario": "auto-24keys",
-      "keyStr": "Eb minor",
-      "finding": {
-        "rule": "R4",
-        "severity": "V",
-        "at": 14,
-        "barBeatSix": "15.1.1",
-        "voices": [
-          "T",
-          "A"
-        ],
-        "checkerChord": "bII6 -> V7",
-        "detail": "Voice overlap [T, A]: T moves to F3 above previous A E3"
-      },
-      "notesStr": "Bb2 F3 Ab3 D4",
+      "notesStr": "B2 F#3 A3 Eb4",
       "engineBarLabel": "V7"
     },
     {
@@ -9601,62 +9506,6 @@
         ],
         "checkerChord": "ii -> V7",
         "detail": "Voice overlap [B, T]: B moves to B2 above previous T A2"
-      },
-      "notesStr": "B2 Eb3 A3 B3",
-      "engineBarLabel": "V7"
-    },
-    {
-      "pieceId": "auto_04_E_major_3",
-      "scenario": "auto-24keys",
-      "keyStr": "E major",
-      "finding": {
-        "rule": "R4",
-        "severity": "V",
-        "at": 11,
-        "barBeatSix": "12.1.1",
-        "voices": [
-          "B",
-          "T"
-        ],
-        "checkerChord": "V7/V -> V7",
-        "detail": "Voice overlap [B, T]: B moves to B2 above previous T Bb2"
-      },
-      "notesStr": "B2 Eb3 A3 B3",
-      "engineBarLabel": "V7"
-    },
-    {
-      "pieceId": "auto_04_E_major_3",
-      "scenario": "auto-24keys",
-      "keyStr": "E major",
-      "finding": {
-        "rule": "R7",
-        "severity": "V",
-        "at": 11,
-        "barBeatSix": "12.1.1",
-        "voices": [
-          "A"
-        ],
-        "checkerChord": "V7/V -> V7",
-        "detail": "Unresolved chordal 7th in A on V7/V -> V7: E3 -> A3 (delta +5)"
-      },
-      "notesStr": "B2 Eb3 A3 B3",
-      "engineBarLabel": "V7"
-    },
-    {
-      "pieceId": "auto_04_E_minor_3",
-      "scenario": "auto-24keys",
-      "keyStr": "E minor",
-      "finding": {
-        "rule": "R4",
-        "severity": "V",
-        "at": 14,
-        "barBeatSix": "15.1.1",
-        "voices": [
-          "T",
-          "A"
-        ],
-        "checkerChord": "bII6 -> V7",
-        "detail": "Voice overlap [T, A]: T moves to F#3 above previous A F3"
       },
       "notesStr": "B2 F#3 A3 Eb4",
       "engineBarLabel": "V7"
@@ -9700,22 +9549,40 @@
       "engineBarLabel": "IV"
     },
     {
-      "pieceId": "auto_07_G_major_3",
+      "pieceId": "auto_10_Bb_major_3",
       "scenario": "auto-24keys",
-      "keyStr": "G major",
+      "keyStr": "Bb major",
       "finding": {
         "rule": "R7",
         "severity": "V",
-        "at": 12,
-        "barBeatSix": "13.1.1",
+        "at": 11,
+        "barBeatSix": "12.1.1",
         "voices": [
-          "T"
+          "A"
         ],
-        "checkerChord": "V7 -> I6",
-        "detail": "Unresolved chordal 7th in T on V7 -> I6: C3 -> D3 (delta +2)"
+        "checkerChord": "V7/V -> V7",
+        "detail": "Unresolved chordal 7th in A on V7/V -> V7: Bb3 -> C4 (delta +2)"
       },
-      "notesStr": "B2 D3 G3 D4",
-      "engineBarLabel": "I6"
+      "notesStr": "F2 Eb3 C4 A4",
+      "engineBarLabel": "V7"
+    },
+    {
+      "pieceId": "auto_11_B_major_3",
+      "scenario": "auto-24keys",
+      "keyStr": "B major",
+      "finding": {
+        "rule": "R7",
+        "severity": "V",
+        "at": 11,
+        "barBeatSix": "12.1.1",
+        "voices": [
+          "A"
+        ],
+        "checkerChord": "V7/V -> V7",
+        "detail": "Unresolved chordal 7th in A on V7/V -> V7: B3 -> C#4 (delta +2)"
+      },
+      "notesStr": "F#2 E3 C#4 Bb4",
+      "engineBarLabel": "V7"
     },
     {
       "pieceId": "preset_bach",

@@ -7,21 +7,21 @@
 | Rule | Sev | Description | Count | Rate / 100 Trans | Worst 5 Pieces |
 | :--- | :---: | :--- | ---: | ---: | :--- |
 | **R1** | `V` | Parallel perfect 5ths / 8ves | 39 | 3.25 | `preset_arabesque` (23), `preset_beethoven` (14), `preset_tristan` (2) |
-| **R1b** | `W` | Unequal 5ths (d5 -> P5 w/ Bass) | 2 | 0.17 | `scenario_crossbar` (1), `scenario_partial` (1) |
+| **R1b** | `W` | Unequal 5ths (d5 -> P5 w/ Bass) | 1 | 0.08 | `scenario_partial` (1) |
 | **R2** | `V` | Contrary perfect 5ths / 8ves | 0 | 0.00 | — |
 | **R3** | `V` | Hidden (direct) outer-voice 5th / 8ve | 5 | 0.42 | `preset_tristan` (3), `preset_arabesque` (2) |
-| **R4** | `V` | Adjacent voice overlap | 37 | 3.08 | `preset_arabesque` (12), `preset_voiles` (7), `preset_tristan` (5), `preset_bach` (3), `auto_01_Db_minor_3` (2) |
+| **R4** | `V` | Adjacent voice overlap | 30 | 2.50 | `preset_arabesque` (12), `preset_voiles` (7), `preset_tristan` (5), `preset_bach` (3), `auto_04_E_major_3` (1) |
 | **R5** | `V` | Upper-voice spacing > octave (S-A / A-T) | 0 | 0.00 | — |
-| **R5b** | `W` | SATB vocal range excursion | 663 | 55.20 | `auto_01_Db_major_3` (28), `auto_02_D_major_3` (28), `preset_bach` (28), `preset_arabesque` (26), `auto_00_C_major_3` (25) |
+| **R5b** | `W` | SATB vocal range excursion | 509 | 42.38 | `preset_bach` (28), `preset_arabesque` (26), `auto_02_D_minor_1` (21), `preset_beethoven` (21), `auto_01_Db_minor_1` (20) |
 | **R6** | `V` | Unresolved leading tone (^7 -> ^1) | 1 | 0.08 | `preset_bach` (1) |
 | **R7** | `V` | Unresolved chordal 7th (step down) | 29 | 2.41 | `preset_voiles` (11), `preset_tristan` (9), `preset_arabesque` (4), `auto_00_C_major_3` (1), `auto_01_Db_major_3` (1) |
 | **R8** | `V` | Doubled leading tone on Dominant | 4 | 0.33 | `preset_tristan` (2), `preset_bach` (1), `preset_beethoven` (1) |
 | **R9** | `V` | Melodic augmented 2nd (minor) | 0 | 0.00 | — |
-| **R9b** | `W` | Melodic tritone (6 semitones) | 129 | 10.74 | `preset_tristan` (13), `auto_04_E_minor_3` (6), `auto_05_F_minor_3` (5), `auto_06_Gb_minor_3` (5), `auto_07_G_minor_3` (5) |
+| **R9b** | `W` | Melodic tritone (6 semitones) | 190 | 15.82 | `preset_tristan` (13), `auto_00_C_minor_3` (6), `auto_07_G_minor_3` (6), `auto_08_Ab_minor_3` (6), `auto_01_Db_minor_3` (5) |
 | **R10:V** | `V` | Voice leap > octave (> 12 st) | 3 | 0.25 | `preset_tristan` (2), `preset_voiles` (1) |
-| **R10:W** | `W` | Inner-voice leap > P5 (> 7 st) | 14 | 1.17 | `preset_arabesque` (5), `preset_voiles` (4), `preset_beethoven` (2), `auto_01_Db_minor_3` (1), `auto_02_D_minor_3` (1) |
+| **R10:W** | `W` | Inner-voice leap > P5 (> 7 st) | 21 | 1.75 | `preset_arabesque` (5), `preset_voiles` (4), `preset_beethoven` (2), `auto_00_C_minor_3` (1), `auto_01_Db_minor_3` (1) |
 | **R11:V** | `V` | Missing 3rd or doubled chordal 7th | 3 | 0.25 | `preset_beethoven` (1), `preset_tristan` (1), `preset_voiles` (1) |
-| **R11:I** | `I` | Root-position triad doubling non-root | 134 | 11.16 | `auto_03_Eb_major_2` (3), `auto_04_E_major_2` (3), `auto_05_F_major_1` (3), `auto_06_Gb_major_1` (3), `auto_10_Bb_major_2` (3) |
+| **R11:I** | `I` | Root-position triad doubling non-root | 164 | 13.66 | `auto_09_A_major_2` (4), `auto_00_C_major_1` (3), `auto_00_C_major_2` (3), `auto_00_C_minor_2` (3), `auto_00_C_minor_3` (3) |
 | **R13** | `V` | Structural Ch 1 silence gap | 0 | 0.00 | — |
 | **R13a** | `I` | Gate breath (< half bar, ends on barline) | 1198 | 99.75 | `auto_00_C_major_1` (15), `auto_00_C_major_2` (15), `auto_00_C_major_3` (15), `auto_00_C_minor_1` (15), `auto_00_C_minor_2` (15) |
 | **R14m** | `W` | Engine label ≠ sounding chord | 40 | 3.33 | `preset_voiles` (16), `preset_tristan` (11), `preset_beethoven` (5), `preset_arabesque` (3), `scenario_crossbar` (3) |
@@ -29,7 +29,7 @@
 | **R14v** | `W` | Non-standard vocabulary (e.g. dim7 + 9) | 0 | 0.00 | — |
 | **R14s** | `I` | Label spelling only (maj7 / ø7 / 79) | 2 | 0.17 | `preset_bach` (2) |
 | **R15** | `V` | Same-pitch Ch 1 note overlap | 0 | 0.00 | — |
-| **INFO:frustrated-LT** | `I` | Frustrated inner-voice LT (^7 -> ^5) | 34 | 2.83 | `auto_00_C_major_2` (2), `auto_01_Db_major_2` (2), `auto_02_D_major_2` (2), `auto_03_Eb_major_2` (2), `auto_10_Bb_major_2` (2) |
+| **INFO:frustrated-LT** | `I` | Frustrated inner-voice LT (^7 -> ^5) | 66 | 5.50 | `auto_09_A_major_2` (3), `auto_00_C_minor_2` (2), `auto_00_C_minor_3` (2), `auto_01_Db_minor_2` (2), `auto_02_D_minor_2` (2) |
 | **INFO:texture-change** | `I` | Voice-count texture change (4 <-> 5/6) | 10 | 0.83 | `preset_tristan` (5), `scenario_crossbar` (2), `scenario_partial` (2), `preset_voiles` (1) |
 | **INFO:export-mismatch** | `I` | SMF Track 1 vs Tracks 2–5 SATB stem mismatch | 0 | 0.00 | — |
 
@@ -40,84 +40,84 @@
 | **C major** | 3 | 45 | **1** | 0 | 0 | 0 | 0 | 0 | 0 | 1 | 0 | 0 | 0 | 0 | 0 |
 | **C minor** | 3 | 45 | **0** | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | **Db major** | 3 | 45 | **1** | 0 | 0 | 0 | 0 | 0 | 0 | 1 | 0 | 0 | 0 | 0 | 0 |
-| **Db minor** | 3 | 45 | **2** | 0 | 0 | 0 | 2 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
-| **D major** | 3 | 45 | **1** | 0 | 0 | 0 | 0 | 0 | 0 | 1 | 0 | 0 | 0 | 0 | 0 |
-| **D minor** | 3 | 45 | **2** | 0 | 0 | 0 | 2 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| **Db minor** | 3 | 45 | **0** | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| **D major** | 3 | 45 | **0** | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| **D minor** | 3 | 45 | **0** | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | **Eb major** | 3 | 45 | **0** | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
-| **Eb minor** | 3 | 45 | **1** | 0 | 0 | 0 | 1 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
-| **E major** | 3 | 45 | **3** | 0 | 0 | 0 | 2 | 0 | 0 | 1 | 0 | 0 | 0 | 0 | 0 |
-| **E minor** | 3 | 45 | **1** | 0 | 0 | 0 | 1 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| **Eb minor** | 3 | 45 | **0** | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| **E major** | 3 | 45 | **2** | 0 | 0 | 0 | 1 | 0 | 0 | 1 | 0 | 0 | 0 | 0 | 0 |
+| **E minor** | 3 | 45 | **0** | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | **F major** | 3 | 45 | **1** | 0 | 0 | 0 | 1 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | **F minor** | 3 | 45 | **0** | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | **Gb major** | 3 | 45 | **1** | 0 | 0 | 0 | 1 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | **Gb minor** | 3 | 45 | **0** | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
-| **G major** | 3 | 45 | **1** | 0 | 0 | 0 | 0 | 0 | 0 | 1 | 0 | 0 | 0 | 0 | 0 |
+| **G major** | 3 | 45 | **0** | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | **G minor** | 3 | 45 | **0** | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | **Ab major** | 3 | 45 | **0** | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | **Ab minor** | 3 | 45 | **0** | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | **A major** | 3 | 45 | **0** | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | **A minor** | 3 | 45 | **0** | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
-| **Bb major** | 3 | 45 | **0** | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| **Bb major** | 3 | 45 | **1** | 0 | 0 | 0 | 0 | 0 | 0 | 1 | 0 | 0 | 0 | 0 | 0 |
 | **Bb minor** | 3 | 45 | **0** | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
-| **B major** | 3 | 45 | **0** | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| **B major** | 3 | 45 | **1** | 0 | 0 | 0 | 0 | 0 | 0 | 1 | 0 | 0 | 0 | 0 | 0 |
 | **B minor** | 3 | 45 | **0** | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 
 ## 3. First 50 Part-Writing & Spacing Violations (Excl. R13 Gate Gaps — See Section 4)
 
 | # | Piece | Pos | Rule | Voices | Notes (B→S) | Checker ID | Engine Bar Label | Detail |
 | ---: | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| 1 | `auto_00_C_major_3` | `10.1.1` | **R7** | `A` | `A2 C3 E3 A3` | `V7/vi -> vi` | `vi` | Unresolved chordal 7th in A on V7/vi -> vi: D3 -> E3 (delta +2) |
-| 2 | `auto_01_Db_major_3` | `10.1.1` | **R7** | `A` | `Bb2 C#3 F3 Bb3` | `V7/vi -> vi` | `vi` | Unresolved chordal 7th in A on V7/vi -> vi: Eb3 -> F3 (delta +2) |
-| 3 | `auto_01_Db_minor_3` | `15.1.1` | **R4** | `T,A` | `Ab2 Eb3 C4 F#4` | `bII6 -> V7` | `V7` | Voice overlap [T, A]: T moves to Eb3 above previous A D3 |
-| 4 | `auto_01_Db_minor_3` | `15.1.1` | **R4** | `A,S` | `Ab2 Eb3 C4 F#4` | `bII6 -> V7` | `V7` | Voice overlap [A, S]: A moves to C4 above previous S A3 |
-| 5 | `auto_02_D_major_3` | `10.1.1` | **R7** | `A` | `B2 D3 F#3 B3` | `V7/vi -> vi` | `vi` | Unresolved chordal 7th in A on V7/vi -> vi: E3 -> F#3 (delta +2) |
-| 6 | `auto_02_D_minor_3` | `15.1.1` | **R4** | `T,A` | `A2 E3 C#4 G4` | `bII6 -> V7` | `V7` | Voice overlap [T, A]: T moves to E3 above previous A Eb3 |
-| 7 | `auto_02_D_minor_3` | `15.1.1` | **R4** | `A,S` | `A2 E3 C#4 G4` | `bII6 -> V7` | `V7` | Voice overlap [A, S]: A moves to C#4 above previous S Bb3 |
-| 8 | `auto_03_Eb_minor_3` | `15.1.1` | **R4** | `T,A` | `Bb2 F3 Ab3 D4` | `bII6 -> V7` | `V7` | Voice overlap [T, A]: T moves to F3 above previous A E3 |
-| 9 | `auto_04_E_major_3` | `4.1.1` | **R4** | `B,T` | `B2 Eb3 A3 B3` | `ii -> V7` | `V7` | Voice overlap [B, T]: B moves to B2 above previous T A2 |
-| 10 | `auto_04_E_major_3` | `12.1.1` | **R4** | `B,T` | `B2 Eb3 A3 B3` | `V7/V -> V7` | `V7` | Voice overlap [B, T]: B moves to B2 above previous T Bb2 |
-| 11 | `auto_04_E_major_3` | `12.1.1` | **R7** | `A` | `B2 Eb3 A3 B3` | `V7/V -> V7` | `V7` | Unresolved chordal 7th in A on V7/V -> V7: E3 -> A3 (delta +5) |
-| 12 | `auto_04_E_minor_3` | `15.1.1` | **R4** | `T,A` | `B2 F#3 A3 Eb4` | `bII6 -> V7` | `V7` | Voice overlap [T, A]: T moves to F#3 above previous A F3 |
-| 13 | `auto_05_F_major_3` | `6.1.1` | **R4** | `B,T` | `Bb2 D3 Bb3 F4` | `vi -> IV` | `IV` | Voice overlap [B, T]: B moves to Bb2 above previous T A2 |
-| 14 | `auto_06_Gb_major_3` | `6.1.1` | **R4** | `B,T` | `B2 Eb3 B3 F#4` | `vi -> IV` | `IV` | Voice overlap [B, T]: B moves to B2 above previous T Bb2 |
-| 15 | `auto_07_G_major_3` | `13.1.1` | **R7** | `T` | `B2 D3 G3 D4` | `V7 -> I6` | `I6` | Unresolved chordal 7th in T on V7 -> I6: C3 -> D3 (delta +2) |
-| 16 | `preset_bach` | `11.1.1` | **R8** | `T,V5` | `G2 B2 D3 G3 B3` | `V` | `V` | Doubled leading tone (^7) in [T, V5] on V |
-| 17 | `preset_bach` | `6.1.1` | **R4** | `S,V5` | `C3 D3 F#3 A3 D4` | `vi6 -> V4/2/V` | `V4/2/V` | Voice overlap [S, V5]: V5 moves to D4 below previous S E4 |
-| 18 | `preset_bach` | `8.1.1` | **R4** | `S,V5` | `B2 C3 E3 G3 C4` | `V6 -> Imaj4/2` | `I4/2` | Voice overlap [S, V5]: V5 moves to C4 below previous S D4 |
-| 19 | `preset_bach` | `8.1.1` | **R6** | `B` | `B2 C3 E3 G3 C4` | `V6 -> Imaj4/2` | `I4/2` | Unresolved leading tone (^7) in B on V6 -> Imaj4/2: B2 -> B2 |
-| 20 | `preset_bach` | `16.1.1` | **R4** | `S,V5` | `E2 F2 A2 C3 F3` | `I6 -> IVmaj4/2` | `IV4/2` | Voice overlap [S, V5]: V5 moves to F3 below previous S G3 |
-| 21 | `preset_beethoven` | `2.1.1` | **R11** | `B,T` | `B1 B2 Ab3 C#4 E4` | `i4/2` | `i4/2` | Doubled chordal 7th in [B, T] on i4/2 |
-| 22 | `preset_beethoven` | `7.1.1` | **R8** | `B,T` | `C2 C3 Ab3 Eb4 F#4` | `V6/5` | `V6/5` | Doubled leading tone (^7) in [B, T] on V6/5 |
-| 23 | `preset_beethoven` | `2.1.1` | **R1** | `B,T` | `B1 B2 Ab3 C#4 E4` | `i -> i4/2` | `i4/2` | Parallel P8/P1 in [B, T]: C#2/C#3 -> B1/B2 |
-| 24 | `preset_beethoven` | `3.1.1` | **R1** | `B,T` | `A1 A2 A3 C#4 E4` | `i4/2 -> VI` | `VI` | Parallel P8/P1 in [B, T]: B1/B2 -> A1/A2 |
-| 25 | `preset_beethoven` | `4.1.1` | **R1** | `B,T` | `F#2 F#3 A3 D4 F#4` | `VI -> bII6` | `N6` | Parallel P8/P1 in [B, T]: A1/A2 -> F#2/F#3 |
-| 26 | `preset_beethoven` | `5.1.1` | **R1** | `B,T` | `Ab1 Ab2 Ab3 C4 F#4` | `bII6 -> V7` | `V7` | Parallel P8/P1 in [B, T]: F#2/F#3 -> Ab1/Ab2 |
-| 27 | `preset_beethoven` | `6.1.1` | **R1** | `B,T` | `C#2 C#3 Ab3 C#4 E4` | `V7 -> i` | `i` | Parallel P8/P1 in [B, T]: Ab1/Ab2 -> C#2/C#3 |
-| 28 | `preset_beethoven` | `7.1.1` | **R1** | `B,T` | `C2 C3 Ab3 Eb4 F#4` | `i -> V6/5` | `V6/5` | Parallel P8/P1 in [B, T]: C#2/C#3 -> C2/C3 |
-| 29 | `preset_beethoven` | `8.1.1` | **R1** | `B,T` | `C#2 C#3 Ab3 C#4 E4` | `V6/5 -> i` | `i` | Parallel P8/P1 in [B, T]: C2/C3 -> C#2/C#3 |
-| 30 | `preset_beethoven` | `9.1.1` | **R1** | `B,T` | `E2 E3 Ab3 B3 E4` | `i -> III` | `III` | Parallel P8/P1 in [B, T]: C#2/C#3 -> E2/E3 |
-| 31 | `preset_beethoven` | `10.1.1` | **R1** | `B,T` | `Eb2 Eb3 A3 B3 F#4` | `III -> VII6/5` | `V6/5/III` | Parallel P8/P1 in [B, T]: E2/E3 -> Eb2/Eb3 |
-| 32 | `preset_beethoven` | `11.1.1` | **R1** | `B,T` | `E2 E3 Ab3 B3 E4` | `VII6/5 -> III` | `III` | Parallel P8/P1 in [B, T]: Eb2/Eb3 -> E2/E3 |
-| 33 | `preset_beethoven` | `13.1.1` | **R1** | `B,T` | `C2 C3 G3 C4 E4` | `biii -> VII` | `bVI/III` | Parallel P8/P1 in [B, T]: E2/E3 -> C2/C3 |
-| 34 | `preset_beethoven` | `14.1.1` | **R1** | `B,T` | `B1 B2 A3 Eb4 F#4` | `VII -> VII7` | `V7/iii` | Parallel P8/P1 in [B, T]: C2/C3 -> B1/B2 |
-| 35 | `preset_beethoven` | `15.1.1` | **R1** | `B,T` | `Ab1 Ab2 Ab3 C4 F#4` | `VII7 -> V7` | `V7` | Parallel P8/P1 in [B, T]: B1/B2 -> Ab1/Ab2 |
-| 36 | `preset_beethoven` | `16.1.1` | **R1** | `B,T` | `C#2 C#3 Ab3 C#4 E4` | `V7 -> i` | `i` | Parallel P8/P1 in [B, T]: Ab1/Ab2 -> C#2/C#3 |
-| 37 | `preset_tristan` | `3.1.1` | **R8** | `T,V5` | `E3 Ab3 B3 D4 Ab4` | `V7` | `V7` | Doubled leading tone (^7) in [T, V5] on V7 |
-| 38 | `preset_tristan` | `5.1.1` | **R8** | `T,S` | `B2 Ab3 D4 Ab4` | `vii°6` | `ii°(m3)` | Doubled leading tone (^7) in [T, S] on vii°6 |
-| 39 | `preset_tristan` | `12.1.1` | **R11** | `A,V5` | `F3 B3 Eb4 Ab4 Eb5` | `bviø7` | `TRIST*` | Doubled chordal 7th in [A, V5] on bviø7 |
-| 40 | `preset_tristan` | `2.1.1` | **R4** | `T,A` | `F3 B3 Eb4 Ab4` | `VImaj6/5 -> bviø7` | `TRISTAN` | Voice overlap [T, A]: T moves to B3 above previous A A3 |
-| 41 | `preset_tristan` | `2.1.1` | **R7** | `S` | `F3 B3 Eb4 Ab4` | `VImaj6/5 -> bviø7` | `TRISTAN` | Unresolved chordal 7th in S on VImaj6/5 -> bviø7: E4 -> Ab4 (delta +4) |
-| 42 | `preset_tristan` | `3.1.1` | **R7** | `A` | `E3 Ab3 B3 D4 Ab4` | `bviø7 -> V7` | `V7` | Unresolved chordal 7th in A on bviø7 -> V7: Eb4 -> B3 (delta -4) |
-| 43 | `preset_tristan` | `4.1.1` | **R3** | `B,S` | `E2 E3 Ab3 D4 E4` | `V7 -> V7` | `V7(sus)` | Hidden (direct) 8ve in outer voices [B, S]: E3/Ab4 -> E2/E4 (S leaps -4) |
-| 44 | `preset_tristan` | `4.1.1` | **R1** | `T,V5` | `E2 E3 Ab3 D4 E4` | `V7 -> V7` | `V7(sus)` | Parallel P8/P1 in [T, V5]: Ab3/Ab4 -> E3/E4 |
-| 45 | `preset_tristan` | `5.1.1` | **R7** | `S` | `B2 Ab3 D4 Ab4` | `V7 -> vii°6` | `ii°(m3)` | Unresolved chordal 7th in S on V7 -> vii°6: D4 -> Ab4 (delta +6) |
-| 46 | `preset_tristan` | `7.1.1` | **R7** | `A` | `G2 G3 B3 F4 B4` | `viiø7 -> VII7` | `V7/III` | Unresolved chordal 7th in A on viiø7 -> VII7: F#4 -> B3 (delta -7) |
-| 47 | `preset_tristan` | `7.1.1` | **R10** | `B` | `G2 G3 B3 F4 B4` | `viiø7 -> VII7` | `V7/III` | Voice leap > octave (13 semitones) in B: Ab3 -> G2 |
-| 48 | `preset_tristan` | `9.1.1` | **R7** | `S` | `D3 B3 D4 B4` | `VII7 -> ii6` | `iv(m3)` | Unresolved chordal 7th in S on VII7 -> ii6: F4 -> B4 (delta +6) |
-| 49 | `preset_tristan` | `10.1.1` | **R4** | `T,A` | `B3 F4 A4 D5` | `ii6 -> iiø7` | `TRIST+6` | Voice overlap [T, A]: T moves to F4 above previous A D4 |
-| 50 | `preset_tristan` | `11.1.1` | **R3** | `B,S` | `B2 A3 Eb4 F#4 B4` | `iiø7 -> V7/V` | `V7/V` | Hidden (direct) 8ve in outer voices [B, S]: B3/D5 -> B2/B4 (S leaps -3) |
+| 1 | `auto_00_C_major_3` | `12.1.1` | **R7** | `A` | `G2 F3 D4 B4` | `V7/V -> V7` | `V7` | Unresolved chordal 7th in A on V7/V -> V7: C4 -> D4 (delta +2) |
+| 2 | `auto_01_Db_major_3` | `12.1.1` | **R7** | `A` | `Ab2 F#3 Eb4 C5` | `V7/V -> V7` | `V7` | Unresolved chordal 7th in A on V7/V -> V7: C#4 -> Eb4 (delta +2) |
+| 3 | `auto_04_E_major_2` | `12.1.1` | **R7** | `A` | `B2 F#3 A3 Eb4` | `vii°7/V -> V7` | `V7` | Unresolved chordal 7th in A on vii°7/V -> V7: G3 -> A3 (delta +2) |
+| 4 | `auto_04_E_major_3` | `4.1.1` | **R4** | `B,T` | `B2 F#3 A3 Eb4` | `ii -> V7` | `V7` | Voice overlap [B, T]: B moves to B2 above previous T A2 |
+| 5 | `auto_05_F_major_3` | `6.1.1` | **R4** | `B,T` | `Bb2 D3 Bb3 F4` | `vi -> IV` | `IV` | Voice overlap [B, T]: B moves to Bb2 above previous T A2 |
+| 6 | `auto_06_Gb_major_3` | `6.1.1` | **R4** | `B,T` | `B2 Eb3 B3 F#4` | `vi -> IV` | `IV` | Voice overlap [B, T]: B moves to B2 above previous T Bb2 |
+| 7 | `auto_10_Bb_major_3` | `12.1.1` | **R7** | `A` | `F2 Eb3 C4 A4` | `V7/V -> V7` | `V7` | Unresolved chordal 7th in A on V7/V -> V7: Bb3 -> C4 (delta +2) |
+| 8 | `auto_11_B_major_3` | `12.1.1` | **R7** | `A` | `F#2 E3 C#4 Bb4` | `V7/V -> V7` | `V7` | Unresolved chordal 7th in A on V7/V -> V7: B3 -> C#4 (delta +2) |
+| 9 | `preset_bach` | `11.1.1` | **R8** | `T,V5` | `G2 B2 D3 G3 B3` | `V` | `V` | Doubled leading tone (^7) in [T, V5] on V |
+| 10 | `preset_bach` | `6.1.1` | **R4** | `S,V5` | `C3 D3 F#3 A3 D4` | `vi6 -> V4/2/V` | `V4/2/V` | Voice overlap [S, V5]: V5 moves to D4 below previous S E4 |
+| 11 | `preset_bach` | `8.1.1` | **R4** | `S,V5` | `B2 C3 E3 G3 C4` | `V6 -> Imaj4/2` | `I4/2` | Voice overlap [S, V5]: V5 moves to C4 below previous S D4 |
+| 12 | `preset_bach` | `8.1.1` | **R6** | `B` | `B2 C3 E3 G3 C4` | `V6 -> Imaj4/2` | `I4/2` | Unresolved leading tone (^7) in B on V6 -> Imaj4/2: B2 -> B2 |
+| 13 | `preset_bach` | `16.1.1` | **R4** | `S,V5` | `E2 F2 A2 C3 F3` | `I6 -> IVmaj4/2` | `IV4/2` | Voice overlap [S, V5]: V5 moves to F3 below previous S G3 |
+| 14 | `preset_beethoven` | `2.1.1` | **R11** | `B,T` | `B1 B2 Ab3 C#4 E4` | `i4/2` | `i4/2` | Doubled chordal 7th in [B, T] on i4/2 |
+| 15 | `preset_beethoven` | `7.1.1` | **R8** | `B,T` | `C2 C3 Ab3 Eb4 F#4` | `V6/5` | `V6/5` | Doubled leading tone (^7) in [B, T] on V6/5 |
+| 16 | `preset_beethoven` | `2.1.1` | **R1** | `B,T` | `B1 B2 Ab3 C#4 E4` | `i -> i4/2` | `i4/2` | Parallel P8/P1 in [B, T]: C#2/C#3 -> B1/B2 |
+| 17 | `preset_beethoven` | `3.1.1` | **R1** | `B,T` | `A1 A2 A3 C#4 E4` | `i4/2 -> VI` | `VI` | Parallel P8/P1 in [B, T]: B1/B2 -> A1/A2 |
+| 18 | `preset_beethoven` | `4.1.1` | **R1** | `B,T` | `F#2 F#3 A3 D4 F#4` | `VI -> bII6` | `N6` | Parallel P8/P1 in [B, T]: A1/A2 -> F#2/F#3 |
+| 19 | `preset_beethoven` | `5.1.1` | **R1** | `B,T` | `Ab1 Ab2 Ab3 C4 F#4` | `bII6 -> V7` | `V7` | Parallel P8/P1 in [B, T]: F#2/F#3 -> Ab1/Ab2 |
+| 20 | `preset_beethoven` | `6.1.1` | **R1** | `B,T` | `C#2 C#3 Ab3 C#4 E4` | `V7 -> i` | `i` | Parallel P8/P1 in [B, T]: Ab1/Ab2 -> C#2/C#3 |
+| 21 | `preset_beethoven` | `7.1.1` | **R1** | `B,T` | `C2 C3 Ab3 Eb4 F#4` | `i -> V6/5` | `V6/5` | Parallel P8/P1 in [B, T]: C#2/C#3 -> C2/C3 |
+| 22 | `preset_beethoven` | `8.1.1` | **R1** | `B,T` | `C#2 C#3 Ab3 C#4 E4` | `V6/5 -> i` | `i` | Parallel P8/P1 in [B, T]: C2/C3 -> C#2/C#3 |
+| 23 | `preset_beethoven` | `9.1.1` | **R1** | `B,T` | `E2 E3 Ab3 B3 E4` | `i -> III` | `III` | Parallel P8/P1 in [B, T]: C#2/C#3 -> E2/E3 |
+| 24 | `preset_beethoven` | `10.1.1` | **R1** | `B,T` | `Eb2 Eb3 A3 B3 F#4` | `III -> VII6/5` | `V6/5/III` | Parallel P8/P1 in [B, T]: E2/E3 -> Eb2/Eb3 |
+| 25 | `preset_beethoven` | `11.1.1` | **R1** | `B,T` | `E2 E3 Ab3 B3 E4` | `VII6/5 -> III` | `III` | Parallel P8/P1 in [B, T]: Eb2/Eb3 -> E2/E3 |
+| 26 | `preset_beethoven` | `13.1.1` | **R1** | `B,T` | `C2 C3 G3 C4 E4` | `biii -> VII` | `bVI/III` | Parallel P8/P1 in [B, T]: E2/E3 -> C2/C3 |
+| 27 | `preset_beethoven` | `14.1.1` | **R1** | `B,T` | `B1 B2 A3 Eb4 F#4` | `VII -> VII7` | `V7/iii` | Parallel P8/P1 in [B, T]: C2/C3 -> B1/B2 |
+| 28 | `preset_beethoven` | `15.1.1` | **R1** | `B,T` | `Ab1 Ab2 Ab3 C4 F#4` | `VII7 -> V7` | `V7` | Parallel P8/P1 in [B, T]: B1/B2 -> Ab1/Ab2 |
+| 29 | `preset_beethoven` | `16.1.1` | **R1** | `B,T` | `C#2 C#3 Ab3 C#4 E4` | `V7 -> i` | `i` | Parallel P8/P1 in [B, T]: Ab1/Ab2 -> C#2/C#3 |
+| 30 | `preset_tristan` | `3.1.1` | **R8** | `T,V5` | `E3 Ab3 B3 D4 Ab4` | `V7` | `V7` | Doubled leading tone (^7) in [T, V5] on V7 |
+| 31 | `preset_tristan` | `5.1.1` | **R8** | `T,S` | `B2 Ab3 D4 Ab4` | `vii°6` | `ii°(m3)` | Doubled leading tone (^7) in [T, S] on vii°6 |
+| 32 | `preset_tristan` | `12.1.1` | **R11** | `A,V5` | `F3 B3 Eb4 Ab4 Eb5` | `bviø7` | `TRIST*` | Doubled chordal 7th in [A, V5] on bviø7 |
+| 33 | `preset_tristan` | `2.1.1` | **R4** | `T,A` | `F3 B3 Eb4 Ab4` | `VImaj6/5 -> bviø7` | `TRISTAN` | Voice overlap [T, A]: T moves to B3 above previous A A3 |
+| 34 | `preset_tristan` | `2.1.1` | **R7** | `S` | `F3 B3 Eb4 Ab4` | `VImaj6/5 -> bviø7` | `TRISTAN` | Unresolved chordal 7th in S on VImaj6/5 -> bviø7: E4 -> Ab4 (delta +4) |
+| 35 | `preset_tristan` | `3.1.1` | **R7** | `A` | `E3 Ab3 B3 D4 Ab4` | `bviø7 -> V7` | `V7` | Unresolved chordal 7th in A on bviø7 -> V7: Eb4 -> B3 (delta -4) |
+| 36 | `preset_tristan` | `4.1.1` | **R3** | `B,S` | `E2 E3 Ab3 D4 E4` | `V7 -> V7` | `V7(sus)` | Hidden (direct) 8ve in outer voices [B, S]: E3/Ab4 -> E2/E4 (S leaps -4) |
+| 37 | `preset_tristan` | `4.1.1` | **R1** | `T,V5` | `E2 E3 Ab3 D4 E4` | `V7 -> V7` | `V7(sus)` | Parallel P8/P1 in [T, V5]: Ab3/Ab4 -> E3/E4 |
+| 38 | `preset_tristan` | `5.1.1` | **R7** | `S` | `B2 Ab3 D4 Ab4` | `V7 -> vii°6` | `ii°(m3)` | Unresolved chordal 7th in S on V7 -> vii°6: D4 -> Ab4 (delta +6) |
+| 39 | `preset_tristan` | `7.1.1` | **R7** | `A` | `G2 G3 B3 F4 B4` | `viiø7 -> VII7` | `V7/III` | Unresolved chordal 7th in A on viiø7 -> VII7: F#4 -> B3 (delta -7) |
+| 40 | `preset_tristan` | `7.1.1` | **R10** | `B` | `G2 G3 B3 F4 B4` | `viiø7 -> VII7` | `V7/III` | Voice leap > octave (13 semitones) in B: Ab3 -> G2 |
+| 41 | `preset_tristan` | `9.1.1` | **R7** | `S` | `D3 B3 D4 B4` | `VII7 -> ii6` | `iv(m3)` | Unresolved chordal 7th in S on VII7 -> ii6: F4 -> B4 (delta +6) |
+| 42 | `preset_tristan` | `10.1.1` | **R4** | `T,A` | `B3 F4 A4 D5` | `ii6 -> iiø7` | `TRIST+6` | Voice overlap [T, A]: T moves to F4 above previous A D4 |
+| 43 | `preset_tristan` | `11.1.1` | **R3** | `B,S` | `B2 A3 Eb4 F#4 B4` | `iiø7 -> V7/V` | `V7/V` | Hidden (direct) 8ve in outer voices [B, S]: B3/D5 -> B2/B4 (S leaps -3) |
+| 44 | `preset_tristan` | `11.1.1` | **R7** | `A` | `B2 A3 Eb4 F#4 B4` | `iiø7 -> V7/V` | `V7/V` | Unresolved chordal 7th in A on iiø7 -> V7/V: A4 -> Eb4 (delta -6) |
+| 45 | `preset_tristan` | `12.1.1` | **R7** | `T` | `F3 B3 Eb4 Ab4 Eb5` | `V7/V -> bviø7` | `TRIST*` | Unresolved chordal 7th in T on V7/V -> bviø7: A3 -> B3 (delta +2) |
+| 46 | `preset_tristan` | `13.1.1` | **R3** | `B,S` | `E2 E3 Ab3 D4 B4` | `bviø7 -> V7` | `V7` | Hidden (direct) 5th in outer voices [B, S]: F3/Eb5 -> E2/B4 (S leaps -4) |
+| 47 | `preset_tristan` | `13.1.1` | **R4** | `B,T` | `E2 E3 Ab3 D4 B4` | `bviø7 -> V7` | `V7` | Voice overlap [B, T]: T moves to E3 below previous B F3 |
+| 48 | `preset_tristan` | `13.1.1` | **R4** | `T,A` | `E2 E3 Ab3 D4 B4` | `bviø7 -> V7` | `V7` | Voice overlap [T, A]: A moves to Ab3 below previous T B3 |
+| 49 | `preset_tristan` | `13.1.1` | **R4** | `A,S` | `E2 E3 Ab3 D4 B4` | `bviø7 -> V7` | `V7` | Voice overlap [A, S]: S moves to D4 below previous A Eb4 |
+| 50 | `preset_tristan` | `13.1.1` | **R7** | `A` | `E2 E3 Ab3 D4 B4` | `bviø7 -> V7` | `V7` | Unresolved chordal 7th in A on bviø7 -> V7: Eb4 -> Ab3 (delta -7) |
 
-*(Showing 50 of 121 non-gap V-level violations; full list in `theory_report.json`.)*
+*(Showing 50 of 114 non-gap V-level violations; full list in `theory_report.json`.)*
 
 ## 4. R13 Interior Silence Gaps
 
@@ -269,9 +269,9 @@
 | 40 | `R14m` | `preset_voiles` | `14.1.1` | Bar 14 downbeat label mismatch: checker="V13/IV" vs engine="WT0(ret)" ([Bb1, E3, Ab3, D4, F#4]) |
 | 41 | `R14m` | `preset_voiles` | `15.1.1` | Bar 15 downbeat label mismatch: checker="V11/IV" vs engine="WT0(M3)" ([Bb1, D3, Ab3, C4, E4]) |
 | 42 | `R14m` | `preset_voiles` | `16.1.1` | Bar 16 downbeat label mismatch: checker="V4/2/V" vs engine="WT0(C-E)" ([Bb1, C3, E3, C4, E4]) |
-| 43 | `R14m` | `scenario_crossbar` | `3.1.1` | Bar 3 downbeat label mismatch: checker="ii°" vs engine="V7" ([D3, Ab3, F4, D5]) |
+| 43 | `R14m` | `scenario_crossbar` | `3.1.1` | Bar 3 downbeat label mismatch: checker="ii°" vs engine="V7" ([D3, Ab4, D5, F5]) |
 | 44 | `R14m` | `scenario_crossbar` | `4.1.1` | Bar 4 downbeat label mismatch: checker="V7" vs engine="VI" ([G3, D4, B4, F5]) |
-| 45 | `R14m` | `scenario_crossbar` | `11.1.1` | Bar 11 downbeat label mismatch: checker="ii7" vs engine="iiø7" ([D3, C5, D5, F5]) |
+| 45 | `R14m` | `scenario_crossbar` | `11.1.1` | Bar 11 downbeat label mismatch: checker="ii7" vs engine="iiø7" ([D3, C4, F4, D5]) |
 | 46 | `R14m` | `scenario_partial` | `11.1.1` | Bar 11 downbeat label mismatch: checker="ii7" vs engine="iiø7" ([D3, C4, F4, D5]) |
 
 ## 7. Engine Bugs & Conservatory Findings (Plain-Language Summary)
@@ -279,7 +279,7 @@
 1. **Unaudited Extension-Voice Parallels (`R1` = `39` total; `0` in `COMPOSE_AUTO`, `39` in planing/romantic presets):** The voicing solver sorts first, then audits parallels on `notes[0..3]` only — extension voices 5/6 are never checked, and the fallback extension placement can land inside the SATB span so voice indices shift after sorting (e.g. `auto_04_E_minor_2` `[T, V5]: C4/G5 -> B3/F#5`, `auto_08_Ab_major_2` `[A, S]: Bb4/F5 -> C5/G5`). The repo test helper also checks only 4 voices, and `parallelClean` is reported but not enforced.
 2. **Unlabeled Altered/Cluster Pitch Sets & Displaced 7ths (`R14m` = `40`, `R14u` = `6`):** High dissonance modulation injects chromatic alteration/extension tones into non-dominant chords without updating the Roman numeral — producing split-3rd clusters like `[C3, Eb3, E3, E4]` labeled plain `"I"` (`auto_00_C_major_3` Bar 5) and `[F3, G3, A3, F4]` (no 5th) labeled `"IV"` (Bar 6), or dropping the chordal 7th `F` for `A` on `[G3, A3, D4, B4]` while still labeling the bar `"V7"` (`auto_00_C_major_1` Bar 3).
 3. **Doubled Chordal 7ths (`R11:V` = `3`) & Non-Dominant 7th / `vii°` Resolution Leaks (`R7` = `29`, `R6` = `1`, `R9` = `0` in `AUTO`):** Non-dominant 7ths (`IVmaj7`, `iv7`, `Imaj7`) occasionally omit the 5th and double the 7th (`[Bb2, D4, A4, A5]` in `auto_05_F_major_1`), and do not enforce downward-step 7th resolution (`R7`). On `vii° -> V` (`auto_01_Db_minor_1` Bar 15), Soprano leaps an augmented 2nd `A5 -> C6` (`R9`) because the aug-2nd guard only checked `V7` exits, and Bass `^7` on `vii°7 -> I7` drops an octave `B2 -> C2` instead of `+1` (`R6`).
-4. **Unchecked Counterpoint Rules in Voicing Solver (`R2` = `0`, `R3` = `5`, `R4` = `37`, `R5` = `0`):** The solver has no cost terms for adjacent-voice overlap (`R4`), contrary 5ths/8ves (`R2`, e.g. `G2/D4 -> C2/G4`), outer-voice hidden 5ths/8ves (`R3`), or upper-voice `<= 12 st` chorale spacing (`R5`, triggered when default `spread = 0.60` targets wide ~22-semitone piano voicings).
+4. **Unchecked Counterpoint Rules in Voicing Solver (`R2` = `0`, `R3` = `5`, `R4` = `30`, `R5` = `0`):** The solver has no cost terms for adjacent-voice overlap (`R4`), contrary 5ths/8ves (`R2`, e.g. `G2/D4 -> C2/G4`), outer-voice hidden 5ths/8ves (`R3`), or upper-voice `<= 12 st` chorale spacing (`R5`, triggered when default `spread = 0.60` targets wide ~22-semitone piano voicings).
 5. **Roman Numeral Spelling & `vii°79` Vocabulary (`R14s` = `2`, `R14v` = `0`):** Engine labels major-7th chords as `I7`/`IV7` instead of `Imaj7`/`IVmaj7`, minor half-diminished `iiø7` as `ii°7`, ninth chords as `V79`/`I79` instead of `V9`/`Imaj9`, and generates non-standard `vii°79` (`vii°7`/`viiø7` + added 9th).
 6. **Mid-Bar Pre-Chord Silence Gap (`R13`) & Tonic Camping (`R12`):** In `scenario_crossbar`, placing `V7` at `3.4` marks Bar 3 as written so `COMPOSE_AUTO` leaves `3.1–3.3` completely silent (`[27, 44)` = `17` sixteenths after Bar 2's `11/16` gate). Across `72` `AUTO` runs, tonic appears on `39.8%` of downbeats (up to `62.5%`, `5/8` bars) with `35` consecutive identical downbeats.
 7. **SMF Track 2–5 SATB Stem Desync (`INFO:export-mismatch` = `0`):** Tracks 2–5 write one bar-aligned chord from `voicingMidi` and ignore sub-bar/cross-bar `noteEvents`, playing `V7` on `3.1` (while Track 1 is silent until `3.4`) and `i` on `4.1` (while Track 1 is still sustaining `V7` until `4.2`).

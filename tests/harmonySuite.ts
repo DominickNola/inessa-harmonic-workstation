@@ -2929,6 +2929,70 @@ const CASES: SuiteCase[] = [
       return 'C2 (36..48), C3 (48..60), C4 (60..72) + G-Major (43..79) + live SPREAD hold + AUTO SATB <=58 verified';
     },
   },
+  // ────────────────────────────────────────────────────────────────────────────
+  // 28. CHORDS Glyph Contour Shaping (LIN UP / LIN DN / ARCH / BOWL)
+  // ────────────────────────────────────────────────────────────────────────────
+  {
+    id: 'glyph-contour-shaping',
+    title: 'CHORDS Glyph Contour Shaping: LIN UP/DN, ARCH/BOWL Sculpt Soprano Arc & Preserve Chromatic Chords',
+    tags: ['all', 'voice-leading', 'producer'],
+    run: () => {
+      let base = reduceSnapshot(createInitialSnapshot(), { type: 'COMPOSE_FRESH' });
+      base = reduceSnapshot(base, { type: 'SET_KEY', tonicPc: 0, mode: 'major' });
+      base = reduceSnapshot(base, { type: 'COMPOSE_AUTO' });
+      const origRomans = base.chords.bars.map((b) => b.roman).join('|');
+      const origChroms = base.chords.bars.map((b) => b.chromaticKind ?? '-').join('|');
+
+      const avg = (arr: number[]) => arr.reduce((a, b) => a + b, 0) / arr.length;
+      const sopAvg = (s: ReturnType<typeof createInitialSnapshot>, idxs: number[]) =>
+        avg(idxs.map((i) => s.chords.bars[i].voicingMidi[s.chords.bars[i].voicingMidi.length - 1]));
+
+      const gUp = reduceSnapshot(base, { type: 'ASSIGN_MOD_GLYPH', dest: 'chords', glyphId: 1 });
+      const gDn = reduceSnapshot(base, { type: 'ASSIGN_MOD_GLYPH', dest: 'chords', glyphId: 2 });
+      const gArch = reduceSnapshot(base, { type: 'ASSIGN_MOD_GLYPH', dest: 'chords', glyphId: 4 });
+      const gBowl = reduceSnapshot(base, { type: 'ASSIGN_MOD_GLYPH', dest: 'chords', glyphId: 5 });
+
+      for (const [label, snap] of [
+        ['LIN UP', gUp],
+        ['LIN DN', gDn],
+        ['ARCH', gArch],
+        ['BOWL', gBowl],
+      ] as const) {
+        assert(
+          snap.chords.bars.map((b) => b.roman).join('|') === origRomans,
+          `${label} changed chord progression: expected ${origRomans}`
+        );
+        assert(
+          snap.chords.bars.map((b) => b.chromaticKind ?? '-').join('|') === origChroms,
+          `${label} dropped chromaticKind`
+        );
+        for (let i = 1; i < snap.chords.bars.length; i++) {
+          assert(snap.chords.bars[i].parallelClean, `${label} bar ${i + 1} introduced parallel 5th/8ve`);
+        }
+      }
+
+      const upFirst = sopAvg(gUp, [0, 1, 2, 3]);
+      const upLast = sopAvg(gUp, [12, 13, 14, 15]);
+      assert(upLast - upFirst >= 5, `LIN UP should climb >=5st, got ${upFirst.toFixed(1)} -> ${upLast.toFixed(1)}`);
+
+      const dnFirst = sopAvg(gDn, [0, 1, 2, 3]);
+      const dnLast = sopAvg(gDn, [12, 13, 14, 15]);
+      assert(dnFirst - dnLast >= 5, `LIN DN should descend >=5st, got ${dnFirst.toFixed(1)} -> ${dnLast.toFixed(1)}`);
+
+      const archEdges = sopAvg(gArch, [0, 1, 14, 15]);
+      const archMid = sopAvg(gArch, [6, 7, 8, 9]);
+      assert(archMid - archEdges >= 4, `ARCH should peak >=4st in middle, got edges=${archEdges.toFixed(1)} mid=${archMid.toFixed(1)}`);
+
+      const bowlStart = gBowl.chords.bars[0].voicingMidi[gBowl.chords.bars[0].voicingMidi.length - 1];
+      const bowlMid = sopAvg(gBowl, [7, 8, 9, 10, 11]);
+      assert(
+        bowlStart >= 76 && bowlStart - bowlMid >= 3 && archMid > bowlMid,
+        `BOWL should start high and dip below ARCH mid, got start=${bowlStart} bowlMid=${bowlMid.toFixed(1)} archMid=${archMid.toFixed(1)}`
+      );
+
+      return `LIN UP (${upFirst.toFixed(0)}→${upLast.toFixed(0)}), LIN DN (${dnFirst.toFixed(0)}→${dnLast.toFixed(0)}), ARCH (+${(archMid - archEdges).toFixed(1)}st), BOWL (${bowlStart}→${bowlMid.toFixed(0)}), 0 parallels & chromatic chords preserved`;
+    },
+  },
 ];
 
 // ============================================================================

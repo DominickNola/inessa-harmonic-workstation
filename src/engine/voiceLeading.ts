@@ -465,7 +465,8 @@ export function solveVoicingNumericO1(
   motionDir: 1 | -1 = 1,
   chromaticCode: number = CHROM_NONE,
   prevChromaticCode: number = CHROM_NONE,
-  strictPadOctave = false
+  strictPadOctave = false,
+  regTarget = -1
 ): NumericVoicingBuffer {
   const tpl = DEGREE_TEMPLATES[degreeIdx & 7];
   fillChordPitchClassesO1(
@@ -705,12 +706,35 @@ export function solveVoicingNumericO1(
       }
     }
 
+    const barHasTendency =
+      hasPrev &&
+      (resolvesDomToTonic ||
+        resolvesDomToDecep ||
+        resolvesLtAnyExit ||
+        (prevSecLtResolves && prevSopPc === prevSecLtPc) ||
+        (prevChordSeventhPc >= 0 && prevSopPc === prevChordSeventhPc));
+    const glyphContourActive = regTarget >= 0 && !strictPadOctave && wedgeExchCode === 0 && !barHasTendency;
+    const glyphContourDelta = glyphContourActive ? (64 + regTarget * 16) - prevSop : 0;
+    if (glyphContourActive) {
+      // Sculpt upper-voice contour cleanly along the 16-bar CHORDS glyph (E4 at 0.0 -> A5 at 1.0)
+      const contourSop = 64 + regTarget * 16;
+      if (!hasPrev) {
+        sopTarget = Math.max(62, Math.min(80, Math.round(contourSop)));
+      } else if (motionCode === 4 || motionCode === 0) {
+        const pull = Math.max(-5, Math.min(6, (contourSop - sopTarget) * 0.72));
+        const minSafeSop = Math.max(62, prevVoicing[2]);
+        sopTarget = Math.max(minSafeSop, Math.min(80, Math.round(sopTarget + pull)));
+      }
+    }
+
     const prevTenor = hasPrev ? prevVoicing[1] : Math.round(bass + (sopTarget - bass) * 0.42);
     const prevAlto = hasPrev ? prevVoicing[2] : Math.round(bass + (sopTarget - bass) * 0.72);
     const sopMin =
       hasPrev && prevChordSeventhPc >= 0 && prevSopPc === prevChordSeventhPc
         ? Math.max(54, bass + 8)
         : Math.max(56, bass + 8);
+    const sopTrackWeight = glyphContourActive && Math.abs(glyphContourDelta) >= 3 ? 1.85 : 1.1;
+    const softContraryPen = glyphContourActive && Math.abs(glyphContourDelta) >= 4 ? 2 : 10;
 
     for (let si = 0; si < searchPcs; si++) {
       const sPc = PCS_SCRATCH[si];
@@ -724,10 +748,10 @@ export function solveVoicingNumericO1(
         const candSop = so === 0 ? candSop0 : candSop0 + 12;
 
         // Outer-voice motion & target cost
-        let sCost = Math.abs(candSop - sopTarget) * 1.1;
+        let sCost = Math.abs(candSop - sopTarget) * sopTrackWeight;
         let sHardViol = bHardViol;
         const sopDelta = candSop - prevSop;
-        if (effMotion === 0 && bassDelta !== 0 && sopDelta * bassDelta > 0) sCost += 10;
+        if (effMotion === 0 && bassDelta !== 0 && sopDelta * bassDelta > 0) sCost += softContraryPen;
         if (effMotion === 1 && motionDir === 1 && sopDelta !== 0) sCost += 8;
         if (effMotion === 1 && motionDir === -1 && sopDelta === 0) sCost += 6;
         if ((effMotion === 2 || effMotion === 3) && sopDelta * motionDir < 0) sCost += 10;
@@ -748,7 +772,7 @@ export function solveVoicingNumericO1(
             sHardViol = 1;
           }
           if ((resolvesDomToTonic || resolvesDomToDecep || resolvesLtAnyExit) && prevSopPc === leadingTonePc && candSop !== prevSop + 1) {
-            sCost += 72;
+            sCost += 90;
             sHardViol = 1;
           }
           if (
@@ -812,8 +836,11 @@ export function solveVoicingNumericO1(
         if (bsPar > 0) sHardViol = 1;
 
         // T5 (Q2): Route SPREAD width into the Bass-Tenor gap; keep Alto close beneath Soprano (A-S <= 12st)
-        const aAnchor = Math.max(bass + 5, candSop - 5);
-        const aIdeal = Math.min(candSop - 2, Math.max(Math.max(bass + 5, candSop - 11), (prevAlto + aAnchor) * 0.5));
+        const aAnchor = Math.max(bass + 5, candSop - (glyphContourDelta <= -3 ? 9 : 5));
+        const aIdeal = Math.min(
+          candSop - 2,
+          Math.max(Math.max(bass + 5, candSop - 11), glyphContourDelta <= -3 ? prevAlto * 0.25 + aAnchor * 0.75 : (prevAlto + aAnchor) * 0.5)
+        );
         for (let ai = 0; ai < searchPcs; ai++) {
           const aPc = PCS_SCRATCH[ai];
           const candAlto = findPitchInRange(aPc, aIdeal, bass + 4, candSop - 1);
@@ -837,7 +864,7 @@ export function solveVoicingNumericO1(
             }
             if (resolvesDomToDecep) {
               if (prevAltoPc === leadingTonePc && candAlto !== prevAlto + 1) {
-                aTendCost += 54;
+                aTendCost += 86;
                 aHardViol = 1;
               }
             } else if (resolvesDomToTonic || resolvesLtAnyExit) {
@@ -884,8 +911,11 @@ export function solveVoicingNumericO1(
           if (baPar > 0 || asPar > 0) aHardViol = 1;
 
           // T5 (Q2): Keep Tenor within an octave of Alto (T-A <= 12st), leaving extra SPREAD in Bass-Tenor!
-          const tAnchor = Math.max(bass + 3, candAlto - 5);
-          const tIdeal = Math.min(candAlto - 2, Math.max(Math.max(bass + 3, candAlto - 11), (prevTenor + tAnchor) * 0.5));
+          const tAnchor = Math.max(bass + 3, candAlto - (glyphContourDelta <= -3 ? 8 : 5));
+          const tIdeal = Math.min(
+            candAlto - 2,
+            Math.max(Math.max(bass + 3, candAlto - 11), glyphContourDelta <= -3 ? prevTenor * 0.25 + tAnchor * 0.75 : (prevTenor + tAnchor) * 0.5)
+          );
           for (let ti = 0; ti < searchPcs; ti++) {
             const tPc = PCS_SCRATCH[ti];
             const candTenor = findPitchInRange(tPc, tIdeal, bass + 2, candAlto - 1);
@@ -919,7 +949,7 @@ export function solveVoicingNumericO1(
               }
               if (resolvesDomToDecep) {
                 if (prevTenorPc === leadingTonePc && candTenor !== prevTenor + 1) {
-                  cost += 54;
+                  cost += 86;
                   hardViol = 1;
                 }
               } else if (resolvesDomToTonic || resolvesLtAnyExit) {
@@ -1311,7 +1341,8 @@ export function buildBarSlot(params: {
     motionDir,
     chromaticCode,
     prevChromaticCode,
-    params.strictPadOctave === true
+    params.strictPadOctave === true,
+    params.regTarget
   );
 
   const voicingCopy: number[] = new Array(solved.count);

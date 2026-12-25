@@ -519,6 +519,8 @@ function reprojectAllBars(state: InessaSnapshot, regenerateDegrees = false): rea
       registerRow = next.registerRow;
       extensions = next.extensions;
       overrideUsed = next.overrideUsed;
+    } else if (!existing.strictPadOctave) {
+      registerRow = regTarget > 0.66 ? 'C4' : regTarget < 0.33 ? 'C2' : 'C3';
     }
 
     const preservedChrom: ChromaticChordKind | undefined =
@@ -1872,7 +1874,7 @@ export function reduceSnapshot(state: InessaSnapshot, cmd: InessaCommand): Iness
           chords: Object.freeze({ ...state.chords, glyphId }),
           interaction: Object.freeze({ ...state.interaction, armedDestination: null }),
         };
-        const bars = reprojectAllBars(draft, true);
+        const bars = reprojectAllBars(draft, false);
         const cur = bars[draft.transport.step];
         return Object.freeze({
           ...draft,
