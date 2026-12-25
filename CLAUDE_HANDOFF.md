@@ -283,3 +283,13 @@ Severity: **V** = violation, **W** = warning, **I** = info. Intervals are in sem
     - Total non-gap `V`: `405 → 233` (`−172`; down from `665` baseline, `−65%`).
   - **Files touched:** `src/engine/voiceLeading.ts`, `tests/harmonySuite.ts`, `CLAUDE_HANDOFF.md` (+ regenerated `checker/corpus/*.mid` and `checker/reports/theory_report.{md,json}`). Zero edits to checker code or fixtures.
   - **Checks:** `npm run build` OK • `npm run test:harmony` **21/21 PASS** • `npm run check:theory:fixtures` **12/12 PASS** • `npm run check:theory` OK.
+- **T6 — Smart AUTO gap fill (DONE):**
+  - **Changes made:**
+    1. `COMPOSE_AUTO` (`src/engine/stateMachine.ts`): in partial-fill mode, when a preserved user bar starts mid-bar (e.g. `V7` at `3.4`), AUTO now fills the empty pre-chord beats (`3.1–3.3`) with a functional bridge chord leading cleanly from the previous bar into the written chord (0 parallels on both seams, user's `3.4` `noteEvents` preserved verbatim). Also expanded `hasSatbParallelPair` to check all voices.
+    2. Extended Suite #17 section 3b (`tests/harmonySuite.ts`) to assert the `3.1–3.3` lead-in chord (`startSubdiv=0, dur=12`) alongside preserved `3.4` `V7` (`startSubdiv=12, dur=8`) and `4.2` entry (`startSubdiv=4, dur=12`).
+  - **Before (post-T5) → After (`npm run check:theory`, 80 pieces, 1,201 transitions):**
+    - Structural `R13`: `1 → 0` (**target met!**)
+    - `R15` (same-pitch overlap): `0 → 0`
+    - `R14m`: `66 → 65` (Bar 3 downbeat of `scenario_crossbar` now matches its lead-in chord).
+  - **Files touched:** `src/engine/stateMachine.ts`, `tests/harmonySuite.ts`, `CLAUDE_HANDOFF.md` (+ regenerated `checker/corpus/scenario_crossbar.mid` and `checker/reports/theory_report.{md,json}`). Zero edits to checker code or fixtures.
+  - **Checks:** `npm run build` OK • `npm run test:harmony` **21/21 PASS** • `npm run check:theory:fixtures` **12/12 PASS** • `npm run check:theory` OK.

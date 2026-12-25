@@ -1,8 +1,8 @@
 {
-  "generatedAt": "2026-12-25T10:31:43.862Z",
+  "generatedAt": "2026-12-25T10:34:10.151Z",
   "corpusPieces": 80,
-  "totalSonorities": 1280,
-  "totalTransitions": 1199,
+  "totalSonorities": 1281,
+  "totalTransitions": 1201,
   "ruleSummary": [
     {
       "rule": "R1",
@@ -15,8 +15,8 @@
       "rule": "R1b",
       "severity": "W",
       "title": "Unequal 5ths (d5 -> P5 w/ Bass)",
-      "count": 23,
-      "ratePer100Transitions": 1.92
+      "count": 24,
+      "ratePer100Transitions": 2
     },
     {
       "rule": "R2",
@@ -29,15 +29,15 @@
       "rule": "R3",
       "severity": "V",
       "title": "Hidden (direct) outer-voice 5th / 8ve",
-      "count": 10,
-      "ratePer100Transitions": 0.83
+      "count": 11,
+      "ratePer100Transitions": 0.92
     },
     {
       "rule": "R4",
       "severity": "V",
       "title": "Adjacent voice overlap",
       "count": 32,
-      "ratePer100Transitions": 2.67
+      "ratePer100Transitions": 2.66
     },
     {
       "rule": "R5",
@@ -51,7 +51,7 @@
       "severity": "W",
       "title": "SATB vocal range excursion",
       "count": 465,
-      "ratePer100Transitions": 38.78
+      "ratePer100Transitions": 38.72
     },
     {
       "rule": "R6",
@@ -65,7 +65,7 @@
       "severity": "V",
       "title": "Unresolved chordal 7th (step down)",
       "count": 141,
-      "ratePer100Transitions": 11.76
+      "ratePer100Transitions": 11.74
     },
     {
       "rule": "R8",
@@ -85,8 +85,8 @@
       "rule": "R9b",
       "severity": "W",
       "title": "Melodic tritone (6 semitones)",
-      "count": 64,
-      "ratePer100Transitions": 5.34
+      "count": 65,
+      "ratePer100Transitions": 5.41
     },
     {
       "rule": "R10:V",
@@ -114,28 +114,28 @@
       "severity": "I",
       "title": "Root-position triad doubling non-root",
       "count": 148,
-      "ratePer100Transitions": 12.34
+      "ratePer100Transitions": 12.32
     },
     {
       "rule": "R13",
       "severity": "V",
       "title": "Structural Ch 1 silence gap",
-      "count": 1,
-      "ratePer100Transitions": 0.08
+      "count": 0,
+      "ratePer100Transitions": 0
     },
     {
       "rule": "R13a",
       "severity": "I",
       "title": "Gate breath (< half bar, ends on barline)",
-      "count": 1197,
-      "ratePer100Transitions": 99.83
+      "count": 1198,
+      "ratePer100Transitions": 99.75
     },
     {
       "rule": "R14m",
       "severity": "W",
       "title": "Engine label ≠ sounding chord",
-      "count": 66,
-      "ratePer100Transitions": 5.5
+      "count": 65,
+      "ratePer100Transitions": 5.41
     },
     {
       "rule": "R14u",
@@ -170,14 +170,14 @@
       "severity": "I",
       "title": "Frustrated inner-voice LT (^7 -> ^5)",
       "count": 100,
-      "ratePer100Transitions": 8.34
+      "ratePer100Transitions": 8.33
     },
     {
       "rule": "INFO:texture-change",
       "severity": "I",
       "title": "Voice-count texture change (4 <-> 5/6)",
       "count": 158,
-      "ratePer100Transitions": 13.18
+      "ratePer100Transitions": 13.16
     },
     {
       "rule": "INFO:export-mismatch",
@@ -692,7 +692,7 @@
       "avgTonicShare": 0.375,
       "maxTonicShare": 0.5,
       "totalConsecutiveIdentical": 1,
-      "topChords": "i:7, V7:3, V9:2, iv:1, iv7:1, ii7:1, vii°7:1"
+      "topChords": "i:7, V7:3, V9:2, ii°:1, iv:1, iv7:1, ii7:1, vii°7:1"
     },
     {
       "scenario": "partial",
@@ -706,16 +706,8 @@
   ],
   "r13Summary": {
     "totalGaps": 1198,
-    "gateArticulationGaps": 1197,
-    "structuralSilenceGaps": [
-      {
-        "pieceId": "scenario_crossbar",
-        "scenario": "crossbar",
-        "from": 27,
-        "to": 44,
-        "barBeatSix": "2.3.4"
-      }
-    ],
+    "gateArticulationGaps": 1198,
+    "structuralSilenceGaps": [],
     "allGaps": [
       {
         "pieceId": "auto_00_C_major_1",
@@ -8918,7 +8910,7 @@
         "pieceId": "scenario_crossbar",
         "scenario": "crossbar",
         "from": 27,
-        "to": 44,
+        "to": 32,
         "barBeatSix": "2.3.4"
       },
       {
@@ -9593,13 +9585,6 @@
       "pieceId": "scenario_crossbar",
       "scenario": "crossbar",
       "cls": "R14m",
-      "barBeatSix": "3.1.1",
-      "detail": "Bar 3 downbeat label mismatch: checker=\"REST\" vs engine=\"V7\" ([silence])"
-    },
-    {
-      "pieceId": "scenario_crossbar",
-      "scenario": "crossbar",
-      "cls": "R14m",
       "barBeatSix": "4.1.1",
       "detail": "Bar 4 downbeat label mismatch: checker=\"V7\" vs engine=\"i\" ([G2, F3, B3, D4])"
     },
@@ -9630,7 +9615,7 @@
       "pieceId": "scenario_crossbar",
       "scenario": "crossbar",
       "barBeatSix": "3.1.1",
-      "detail": "Bar 3 SMF Track 1 vs Tracks 2–5 mismatch at downbeat: Track 1=[] vs SATB tracks=[G2, F3, B3, D4]"
+      "detail": "Bar 3 SMF Track 1 vs Tracks 2–5 mismatch at downbeat: Track 1=[D3, F3, D4, Ab4] vs SATB tracks=[G2, F3, B3, D4]"
     },
     {
       "pieceId": "scenario_crossbar",
@@ -13854,9 +13839,28 @@
       "scenario": "crossbar",
       "keyStr": "C minor",
       "finding": {
+        "rule": "R3",
+        "severity": "V",
+        "at": 3,
+        "barBeatSix": "3.4.1",
+        "voices": [
+          "B",
+          "S"
+        ],
+        "checkerChord": "ii° -> V7",
+        "detail": "Hidden (direct) 5th in outer voices [B, S]: D3/Ab4 -> G2/D4 (S leaps -6)"
+      },
+      "notesStr": "G2 F3 B3 D4",
+      "engineBarLabel": "ii°"
+    },
+    {
+      "pieceId": "scenario_crossbar",
+      "scenario": "crossbar",
+      "keyStr": "C minor",
+      "finding": {
         "rule": "R7",
         "severity": "V",
-        "at": 13,
+        "at": 14,
         "barBeatSix": "14.1.1",
         "voices": [
           "A"
@@ -13874,7 +13878,7 @@
       "finding": {
         "rule": "R7",
         "severity": "V",
-        "at": 14,
+        "at": 15,
         "barBeatSix": "15.1.1",
         "voices": [
           "S"

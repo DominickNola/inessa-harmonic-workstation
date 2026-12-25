@@ -1783,12 +1783,24 @@ const CASES: SuiteCase[] = [
         'UNDO after partial Smart AUTO failed to restore empty Bars 5–16'
       );
 
-      // 3b. Cross-bar 3.4 -> 4.2 + Smart AUTO: generated Bar 4 enters cleanly at 4.2 (startSubdiv=4, dur=12) with 0 overlap!
+      // 3b. Cross-bar 3.4 -> 4.2 + Smart AUTO (T6): fills 3.1–3.3 lead-in chord (startSubdiv=0, dur=12),
+      // preserves 3.4 V7 (startSubdiv=12, dur=8), and enters Bar 4 cleanly at 4.2 (startSubdiv=4, dur=12) with 0 silence/overlap!
       let cbAuto = cleanFresh();
       cbAuto = inessaStore.dispatch({ type: 'SET_WRITE_CURSOR', barIdx: 2, subdiv: 12 });
       cbAuto = inessaStore.dispatch({ type: 'SET_MOD_BASE', dest: 'duration', value: 0.5 });
       cbAuto = inessaStore.dispatch({ type: 'TRIGGER_PAD', degreeIdx: 4, registerRow: 'C3' }); // V7 at 3.4 -> 4.2
       cbAuto = inessaStore.dispatch({ type: 'COMPOSE_AUTO' });
+      const cbBar3Evs = cbAuto.chords.bars[2].noteEvents ?? [];
+      const cbBar3Lead = cbBar3Evs.filter((e) => e.startSubdiv === 0);
+      const cbBar3V7 = cbBar3Evs.filter((e) => e.startSubdiv === 12);
+      assert(
+        cbBar3Lead.length >= 4 && cbBar3Lead.every((e) => Math.abs(e.durSixteenths - 12) < 0.01),
+        `T6: Smart AUTO should fill 3.1–3.3 before 3.4 V7 (startSubdiv=0, dur=12), got ${JSON.stringify(cbBar3Lead)}`
+      );
+      assert(
+        cbBar3V7.length >= 4 && cbBar3V7.every((e) => Math.abs(e.durSixteenths - 8) < 0.01),
+        `T6: Smart AUTO must preserve user 3.4 V7 (startSubdiv=12, dur=8), got ${JSON.stringify(cbBar3V7)}`
+      );
       const cbBar4Evs = cbAuto.chords.bars[3].noteEvents ?? [];
       assert(
         cbBar4Evs.length >= 4 && cbBar4Evs.every((e) => e.startSubdiv === 4 && Math.abs(e.durSixteenths - 12) < 0.01),

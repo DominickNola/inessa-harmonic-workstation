@@ -3222,7 +3222,7 @@ export function reduceSnapshot(state: InessaSnapshot, cmd: InessaCommand): Iness
         (isPartialFill && isWritten(existingBars[idx]));
 
       const hasSatbParallelPair = (prevMidi: readonly number[], nextMidi: readonly number[]): boolean => {
-        const n = Math.min(4, prevMidi.length, nextMidi.length);
+        const n = Math.min(prevMidi.length, nextMidi.length);
         for (let a = 0; a < n; a++) {
           for (let b = a + 1; b < n; b++) {
             const p1 = prevMidi[a];
@@ -3242,12 +3242,6 @@ export function reduceSnapshot(state: InessaSnapshot, cmd: InessaCommand): Iness
       };
 
       for (let i = 0; i < totalBars; i++) {
-        if (isPreservedIdx(i)) {
-          // User-written and outside-bracket bars are 100% sacred and immutable!
-          bars.push(existingBars[i]);
-          continue;
-        }
-
         // Check if an earlier cross-bar chord (e.g. 3.4 -> 4.2) spills across the barline into bar i!
         let spillIntoI = 0;
         for (let p = Math.max(0, i - 3); p < i; p++) {
@@ -3258,6 +3252,96 @@ export function reduceSnapshot(state: InessaSnapshot, cmd: InessaCommand): Iness
             if (endRel > spillIntoI) spillIntoI = endRel;
           }
         }
+
+        if (isPreservedIdx(i)) {
+          const preserved = existingBars[i];
+          // T6: If a user-written bar starts mid-bar (e.g. V7 at 3.4), fill the empty beats before it (3.1–3.3)
+          // with a functional lead-in chord instead of leaving structural silence!
+          if (isPartialFill && !isSubBracket && preserved.noteEvents && preserved.noteEvents.length > 0) {
+            let earliestStart = 16;
+            for (let k = 0; k < preserved.noteEvents.length; k++) {
+              const st = preserved.noteEvents[k].startSubdiv + preserved.noteEvents[k].subFrac;
+              if (st < earliestStart) earliestStart = st;
+            }
+            const leadStart = Math.ceil(spillIntoI);
+            const gapLen = Math.floor(earliestStart) - leadStart;
+            if (gapLen >= 2) {
+              let prevW: BarSlot | null = null;
+              for (let p = i - 1; p >= 0; p--) {
+                if (isWritten(bars[p])) {
+                  prevW = bars[p];
+                  break;
+                }
+              }
+              const regT = sampleContour(nextChordGlyph, Math.floor(i * state.chords.rateDiv) % 16);
+              const disT = computeEffectiveMod({
+                base: nextModMatrix.dissonance.base,
+                glyphId: nextDisGlyph,
+                stepIdx: Math.floor(i * nextModMatrix.dissonance.rateDiv) % 16,
+              });
+              const leadRow: RegisterRow = regT > 0.66 ? 'C4' : regT < 0.33 ? 'C2' : 'C3';
+              let bestLead: BarSlot | null = null;
+              let bestLeadScore = -999;
+              for (let candDeg = 0; candDeg < 7; candDeg++) {
+                if (candDeg === preserved.degreeIdx) continue;
+                const inEdge = prevW ? lookupTransitionEdge(prevW.degreeIdx, candDeg) : null;
+                const outEdge = lookupTransitionEdge(candDeg, preserved.degreeIdx);
+                if (prevW && !state.voiceLeading.override && inEdge && !inEdge.strict) continue;
+                const cand = buildBarSlot({
+                  barIdx: i,
+                  prevBar: prevW,
+                  tonicPc: state.key.tonicPc,
+                  mode: state.key.mode,
+                  minorVariant: state.key.minorVariant,
+                  degreeIdx: candDeg,
+                  registerRow: leadRow,
+                  inversion: 'R',
+                  extensions: candDeg === 4 ? ['7th'] : [],
+                  regTarget: regT,
+                  disTarget: disT,
+                  spread: spreadEff,
+                  motion: state.voiceLeading.motion,
+                  wedgeExch: state.voiceLeading.wedgeExch,
+                  overrideUsed: Boolean(inEdge && !inEdge.strict),
+                });
+                if (!cand.parallelClean) continue;
+                if (preserved.voicingMidi.length >= 4 && hasSatbParallelPair(cand.voicingMidi, preserved.voicingMidi)) continue;
+                const inSc = inEdge ? inEdge.weight * (inEdge.strict ? 1.15 : 0.6) : prevW ? 0.15 : 1.0;
+                const outSc = outEdge ? outEdge.weight * (outEdge.strict ? 1.45 : 0.7) : 0.15;
+                const sopDist = Math.abs((cand.voicingMidi[3] ?? 60) - (preserved.voicingMidi[3] ?? 60));
+                const sc = inSc + outSc - sopDist * 0.03;
+                if (sc > bestLeadScore) {
+                  bestLeadScore = sc;
+                  bestLead = cand;
+                }
+              }
+              if (bestLead && bestLead.voicingMidi.length > 0) {
+                const leadVel = preserved.noteEvents[0]?.velocity ?? 96;
+                const leadEvents: MidiNoteEvent[] = bestLead.voicingMidi.map((midi) =>
+                  Object.freeze({
+                    midi,
+                    startSubdiv: leadStart,
+                    subFrac: 0,
+                    durSixteenths: gapLen,
+                    velocity: leadVel,
+                  })
+                );
+                bars.push(
+                  Object.freeze({
+                    ...preserved,
+                    roman: leadStart === 0 ? bestLead.roman : preserved.roman,
+                    noteEvents: Object.freeze([...leadEvents, ...preserved.noteEvents]),
+                  })
+                );
+                continue;
+              }
+            }
+          }
+          // User-written and outside-bracket bars are 100% sacred and immutable!
+          bars.push(preserved);
+          continue;
+        }
+
         if (spillIntoI >= 15.95) {
           // Multi-bar chord sustains across all 16 sixteenths of bar i — leave bar i clear so it rings uninterrupted!
           bars.push(existingBars[i]);
