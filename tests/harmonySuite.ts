@@ -2139,9 +2139,10 @@ const CASES: SuiteCase[] = [
             { type: 'TOGGLE_STEP_ARM', armed: true },
             { type: 'SET_KEY', tonicPc, mode },
             { type: 'SET_AUTO_FREE', mode: 'AUTO' },
+            { type: 'COMPOSE_FRESH' },
           ]);
           for (let take = 0; take < 3; take++) {
-            snap = runSeq([{ type: take === 0 ? 'COMPOSE_FRESH' : 'COMPOSE_AUTO' }], snap);
+            snap = runSeq([{ type: 'COMPOSE_AUTO' }], snap);
             const bars = snap.chords.bars;
             for (let b = 0; b < bars.length; b++) {
               const v = bars[b].voicingMidi;
@@ -2154,9 +2155,15 @@ const CASES: SuiteCase[] = [
                 if (v[0] > p[1] || v[1] < p[0] || v[1] > p[2] || v[2] < p[1] || v[2] > p[3] || v[3] < p[2]) {
                   overlaps++;
                 }
+                // Audit true highest sounding outer voice (includes V5/V6 across 5<->4 texture changes)
+                const pTop = p[p.length - 1];
+                const vTop = v[v.length - 1];
                 const db = v[0] - p[0];
-                const ds = v[3] - p[3];
-                if (db * ds > 0 && Math.abs(ds) > 2 && ((v[3] - v[0]) % 12 === 7 || (v[3] - v[0]) % 12 === 0)) {
+                const ds = vTop - pTop;
+                const prevOutIc = (pTop - p[0]) % 12;
+                const nextOutIc = (vTop - v[0]) % 12;
+                const isR1Outer = db * ds > 0 && ((prevOutIc === 7 && nextOutIc === 7) || (prevOutIc === 0 && nextOutIc === 0));
+                if (!isR1Outer && db * ds > 0 && Math.abs(ds) > 2 && (nextOutIc === 7 || nextOutIc === 0)) {
                   hiddenOuter++;
                 }
                 for (let i = 0; i < 4; i++) {
@@ -2178,7 +2185,7 @@ const CASES: SuiteCase[] = [
       assert(spacingViols <= 10, `Too many R5 upper-voice spacing violations: ${spacingViols}`);
       assert(overlaps <= 15, `Too many R4 voice overlaps: ${overlaps}`);
       assert(contraryPerf <= 5, `Too many R2 contrary perfects: ${contraryPerf}`);
-      assert(hiddenOuter <= 5, `Too many R3 hidden outer perfects: ${hiddenOuter}`);
+      assert(hiddenOuter === 0, `Expected 0 R3 hidden outer perfects in AUTO (incl. 5->4), got ${hiddenOuter}`);
       return `${barsChecked} AUTO bars: R5=${spacingViols}, R4=${overlaps}, R2=${contraryPerf}, R3=${hiddenOuter}`;
     },
   },
@@ -2294,6 +2301,122 @@ const CASES: SuiteCase[] = [
         );
       }
       return `Tracks 2–5 synced to Track 1 sub-bar/cross-bar noteEvents (${trackNoteOns.slice(2, 6).join('/')} note-ons across 16 bars, ${smf.length}B SMF)`;
+    },
+  },
+  {
+    id: 'r3-outer-and-r7-resolution-audit',
+    title: 'R3 & R7 Audit: 0 AUTO/Crossbar Hidden Outer 5ths/8ves, 0 ii7→vii°7 Traps & Tight Chordal-7th Resolution',
+    tags: ['voice-leading', 'all', '16-bar', 'cadences'],
+    run: () => {
+      const modes: Array<'major' | 'minor'> = ['major', 'minor'];
+      let r3Count = 0;
+      let r6Count = 0;
+      let r7Count = 0;
+      let ii7ToViiCount = 0;
+      let seventhChecked = 0;
+
+      const isOuterR3 = (prev: readonly number[], next: readonly number[]): boolean => {
+        if (prev.length < 2 || next.length < 2) return false;
+        const pB = prev[0];
+        const pT = prev[prev.length - 1];
+        const nB = next[0];
+        const nT = next[next.length - 1];
+        const dB = nB - pB;
+        const dT = nT - pT;
+        const pIc = (pT - pB) % 12;
+        const nIc = (nT - nB) % 12;
+        const isR1 = dB * dT > 0 && ((pIc === 7 && nIc === 7) || (pIc === 0 && nIc === 0));
+        return !isR1 && dB * dT > 0 && Math.abs(dT) > 2 && (nIc === 7 || nIc === 0);
+      };
+
+      for (let tonicPc = 0; tonicPc < 12; tonicPc++) {
+        for (const mode of modes) {
+          const isMajor = mode === 'major';
+          const ltPc = (tonicPc + 11) % 12;
+          const fifthDegPc = (tonicPc + 7) % 12;
+          let snap = runSeq([
+            { type: 'TOGGLE_STEP_ARM', armed: true },
+            { type: 'SET_KEY', tonicPc, mode, minorVariant: 'harmonic' },
+            { type: 'SET_AUTO_FREE', mode: 'AUTO' },
+            { type: 'COMPOSE_FRESH' },
+          ]);
+          for (let take = 0; take < 3; take++) {
+            snap = runSeq([{ type: 'COMPOSE_AUTO' }], snap);
+            const bars = snap.chords.bars;
+            for (let b = 1; b < bars.length; b++) {
+              const prevBar = bars[b - 1];
+              const curBar = bars[b];
+              const p = prevBar.voicingMidi;
+              const n = curBar.voicingMidi;
+              if (p.length < 4 || n.length < 4) continue;
+
+              if (isOuterR3(p, n)) r3Count++;
+              if (prevBar.degreeIdx === 1 && curBar.degreeIdx === 6 && prevBar.extensions.includes('7th')) {
+                ii7ToViiCount++;
+              }
+
+              // R6 leading-tone audit on dominant -> tonic/submediant
+              const prevDom = prevBar.degreeIdx === 4 || prevBar.degreeIdx === 6;
+              const curTonic = curBar.degreeIdx === 0 || curBar.degreeIdx === 7;
+              const curSubmed = curBar.degreeIdx === 5;
+              if (prevDom && (curTonic || curSubmed)) {
+                const common = Math.min(p.length, n.length);
+                for (let v = 0; v < common; v++) {
+                  if (((p[v] % 12) + 12) % 12 !== ltPc) continue;
+                  const isInner = v === 1 || v === 2;
+                  if (n[v] - p[v] === 1) continue;
+                  if (curTonic && isInner && ((n[v] % 12) + 12) % 12 === fifthDegPc) continue;
+                  r6Count++;
+                }
+              }
+
+              // R7 chordal-7th resolution audit across all 7th/9th/11th chords
+              const pTpl = DEGREE_TEMPLATES[prevBar.degreeIdx & 7];
+              const pRootOff = isMajor ? pTpl.rootOffsetMajor : pTpl.rootOffsetMinor;
+              const pSevInt = isMajor ? pTpl.seventhMajor : pTpl.seventhMinorHarm;
+              const sevPc = (tonicPc + pRootOff + pSevInt) % 12;
+              const hasSev = p.some((m) => ((m % 12) + 12) % 12 === sevPc);
+              if (hasSev && (prevBar.extensions.includes('7th') || prevBar.degreeIdx === 4 || prevBar.degreeIdx === 6)) {
+                seventhChecked++;
+                const sameRoot = (prevBar.degreeIdx & 7) === (curBar.degreeIdx & 7);
+                const common = Math.min(p.length, n.length);
+                for (let v = 0; v < common; v++) {
+                  if (((p[v] % 12) + 12) % 12 !== sevPc) continue;
+                  const d = n[v] - p[v];
+                  if (d !== -1 && d !== -2 && !(d === 0 && sameRoot)) {
+                    r7Count++;
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+
+      // Crossbar lead-in forward seam R3 check (3.1 leadIn -> 3.4 preserved V7) & Bar 15->16 PAC
+      const cbSnap = runSeq([
+        { type: 'TOGGLE_STEP_ARM', armed: true },
+        { type: 'SET_KEY', tonicPc: 0, mode: 'minor', minorVariant: 'harmonic' },
+        { type: 'COMPOSE_FRESH' },
+        { type: 'SET_WRITE_CURSOR', barIdx: 2, subdiv: 12 },
+        { type: 'SET_MOD_BASE', dest: 'duration', value: 0.5 },
+        { type: 'TRIGGER_PAD', degreeIdx: 4, registerRow: 'C3' },
+        { type: 'COMPOSE_AUTO' },
+      ]);
+      const bar3 = cbSnap.chords.bars[2];
+      assert(Boolean(bar3.leadInEvents && bar3.leadInEvents.length >= 4), 'Expected Bar 3 lead-in voicing');
+      const leadMidi = bar3.leadInEvents!.map((e) => e.midi).sort((a, b) => a - b);
+      assert(!isOuterR3(leadMidi, bar3.voicingMidi), 'Crossbar Bar 3 leadIn -> V7 must have 0 outer R3');
+      assert(
+        !isOuterR3(cbSnap.chords.bars[14].voicingMidi, cbSnap.chords.bars[15].voicingMidi),
+        'Crossbar Bar 15 -> 16 PAC must have 0 outer R3'
+      );
+
+      assert(r3Count === 0, `Expected 0 AUTO outer-voice R3 violations, got ${r3Count}`);
+      assert(r6Count === 0, `Expected 0 AUTO R6 leading-tone violations, got ${r6Count}`);
+      assert(ii7ToViiCount === 0, `Expected 0 AUTO ii7 -> vii°7/viiø7 R7/R8 traps, got ${ii7ToViiCount}`);
+      assert(r7Count <= 25, `AUTO R7 unresolved 7ths too high: ${r7Count} (expected <= 25 across 72 pieces)`);
+      return `72 AUTO pieces + crossbar: R3=${r3Count}, R6=${r6Count}, ii7→vii°=${ii7ToViiCount}, R7=${r7Count}/${seventhChecked} 7th chords`;
     },
   },
 ];

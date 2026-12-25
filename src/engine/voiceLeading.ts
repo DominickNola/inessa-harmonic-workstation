@@ -203,24 +203,27 @@ export function selectNextDegreeNumericO1(
 
     // T7: 8-bar classical period functional architecture (Antecedent HC @ Bar 4, Consequent PAC @ Bar 8)
     if (posIn8 === 0) {
-      // Bar 1 / Bar 9: Start of period (if Bar 8 ended on Tonic, depart cleanly into PD/vi instead of repeating I->I!)
+      // Bar 1 / Bar 9: Start of period (if Bar 8 ended on Tonic, open on vi/VI so Bars 9–12 flow vi -> IV -> ii -> V7!)
       if (fromDegree === 0 || fromDegree === 7) {
-        if (isPredomTarget || isMedSubTarget) score += 0.95;
+        if (toDeg === 5) score += 1.15;
+        else if (toDeg === 2) score += 0.95;
+        else if (isPredomTarget) score += 0.70;
         if (isTonicTarget) score -= 1.6;
       } else if (isTonicTarget) {
         score += 1.1;
       }
     } else if (posIn8 === 1) {
-      // Bar 2 / Bar 10: Departure from tonic into Predominant or Mediant/Submediant
-      if (isPredomTarget) score += 0.95;
-      else if (isMedSubTarget) score += 0.85;
+      // Bar 2 / Bar 10: Departure from tonic — prefer IV/vi/iii first so Bar 3/11 can intensify into ii/ii7 -> V7!
+      if (toDeg === 3) score += 1.05;
+      else if (isMedSubTarget) score += 0.90;
+      else if (toDeg === 1) score += 0.70;
       if (isTonicTarget) score -= 1.4;
     } else if (posIn8 === 2) {
-      // Bar 3 / Bar 11: Pre-Half-Cadence Predominant preparing Bar 4's Dominant HC
+      // Bar 3 / Bar 11: Pre-Half-Cadence Predominant preparing Bar 4/12's Dominant HC
       if (isPredomTarget) score += 1.25;
       else if (isMedSubTarget) score += 0.65;
       if (isTonicTarget) score -= 1.4;
-      if (toDeg === 4) score -= 0.4; // Save V7 arrival for Bar 4 HC!
+      if (toDeg === 4 || toDeg === 6) score -= 0.45; // Save Dominant arrival (V7/vii°7) for Bar 4/12 HC!
     } else if (posIn8 === 3) {
       // Bar 4 / Bar 12: Open Half Cadence (HC) on V7!
       if (toDeg === 4) score += cadenceWeight * 1.65;
@@ -257,7 +260,10 @@ export function selectNextDegreeNumericO1(
     }
 
     if (toDeg === 7 && regTarget > 0.72) score += 0.25;
-    if (isDomTarget && (fromDegree === 4 || fromDegree === 6)) score -= 0.35; // Reduce redundant V->vii° loops
+    // R7/R8 policy: root-position ii7 -> vii°7/viiø7 is mathematically contradictory (^1->^7 vs single ^7 in bass),
+    // and dominant-to-dominant stalls (V7->vii°7, vii°7->V7) delay 7th resolution. Route ii -> V7 instead!
+    if (fromDegree === 1 && toDeg === 6) score -= 1.2;
+    if (isDomTarget && (fromDegree === 4 || fromDegree === 6)) score -= 0.75;
 
     if (score > bestScore) {
       bestScore = score;
@@ -267,10 +273,12 @@ export function selectNextDegreeNumericO1(
   }
 
   const isTonicDeg = bestDeg === 0 || bestDeg === 7;
+  // Deceptive V/vii° -> vi/VI must double the 3rd (^1) in 4-voice SATB, so keep it a clean triad (no dropped-7th add9).
+  const isDeceptiveSubmediant = bestDeg === 5 && (fromDegree === 4 || fromDegree === 6);
   let extMask = 0;
-  if (bestDeg === 4 || bestDeg === 6 || (!isTonicDeg && disTarget > 0.45)) extMask |= EXT_7TH;
-  if (!isTonicDeg && bestDeg !== 6 && disTarget > 0.62) extMask |= EXT_9TH;
-  if (!isTonicDeg && bestDeg !== 6 && disTarget > 0.78) extMask |= EXT_11TH;
+  if (bestDeg === 4 || bestDeg === 6 || (!isTonicDeg && !isDeceptiveSubmediant && disTarget > 0.45)) extMask |= EXT_7TH;
+  if (!isTonicDeg && !isDeceptiveSubmediant && bestDeg !== 6 && disTarget > 0.62) extMask |= EXT_9TH;
+  if (!isTonicDeg && !isDeceptiveSubmediant && bestDeg !== 6 && disTarget > 0.78) extMask |= EXT_11TH;
   if (disTarget > 0.90 && (override || isFree)) extMask |= EXT_ALT;
 
   out.degreeIdx = bestDeg;
@@ -326,6 +334,8 @@ export function solveVoicingNumericO1(
   const hasPrev = prevVoicing !== null && prevCount >= 4;
   const prevBass = hasPrev ? prevVoicing[0] : regBase - 12;
   const prevSop = hasPrev ? prevVoicing[3] : regBase + 15;
+  const prevTop = hasPrev ? prevVoicing[prevCount - 1] : prevSop;
+  const nextIsFourVoice = pcCount <= 4;
 
   const bassCenter = registerRow === 'C2' ? 40 : registerRow === 'C4' ? 52 : 46;
   let bassTarget = bassCenter + (prevBass - bassCenter) * 0.25;
@@ -368,8 +378,8 @@ export function solveVoicingNumericO1(
   const bassCandCount = hasPrev && !resolvesLtBass && altBass >= 36 && altBass <= bassMax ? 2 : 1;
 
   // Bounded O(1) All-6-Pair SATB Counterpoint Solver (ZERO heap allocations, max ~128 scalar evals):
-  // Evaluates candidate bass octaves alongside T/A/S so R4 (bass > prevTenor) and R10 (>12st bass leap)
-  // are weighted solver costs instead of an unconditional octave-drop post-pass!
+  // Evaluates candidate bass octaves alongside T/A/S so R4 (bass > prevTenor), R7 (7th squeeze),
+  // R3 (hidden outer 5th/8ve), and R10 (>12st bass leap) are unified solver costs.
   const b6Pc = (normTonicPc + 8) % 12;
   const isHarmonicMinor = !isMajor && !isNaturalMinor;
   const prevWasDom = hasPrev && (prevDegree === 4 || prevDegree === 6) && (isMajor || !isNaturalMinor);
@@ -419,6 +429,7 @@ export function solveVoicingNumericO1(
   let bestAlto = Math.max(primaryBass + 4, bestSop - 5);
   let bestTenor = Math.max(primaryBass + 2, bestAlto - 5);
   let bestCost = 1e9;
+  let primaryBestHardViol = 1; // Tracks whether primaryBass (bi===0) produced a V-clean voicing
   const enforceStrictParallels = motionCode !== 2; // Explicit PARALLEL mode permits parallel motion
 
   for (let bi = 0; bi < bassCandCount; bi++) {
@@ -440,18 +451,28 @@ export function solveVoicingNumericO1(
       }
     }
 
+    // Keep +210 alt-octave surcharge when primaryBass already found a V-clean voicing (calibrated above
+    // deceptive/voice-leading deltas so Suite 16 V7->VI retains textbook step-up bass & doubled 3rd);
+    // relax to +20 when primaryBass hits a hard V-level rule (R3/R4/R6/R7/R10) so altBass can resolve it.
     const primaryBassClean =
-      !hasPrev || (primaryBass <= prevVoicing[1] && Math.abs(primaryBass - prevBass) <= 12);
+      !hasPrev || (primaryBestHardViol === 0 && primaryBass <= prevVoicing[1] && Math.abs(primaryBass - prevBass) <= 12);
     let bCost = resolvesLtBass
       ? 0
       : bi === 0
         ? 0
         : (primaryBassClean ? 210 : 20) + Math.abs(bass - bassTarget) * 0.4;
+    let bHardViol = 0;
     if (hasPrev && enforceStrictParallels) {
       // T5: R4 bass-above-previous-tenor overlap as a solver cost (replaces unconditional -= 12 post-pass)
-      if (bass > prevVoicing[1]) bCost += 95;
+      if (bass > prevVoicing[1]) {
+        bCost += 95;
+        bHardViol = 1;
+      }
       // R10:V: Penalize >12-semitone bass leaps so octave shifts don't whip-saw across bars
-      if (absBassDelta > 12) bCost += 140;
+      if (absBassDelta > 12) {
+        bCost += 140;
+        bHardViol = 1;
+      }
     }
 
     let sopTarget = bass + spreadSpan;
@@ -483,209 +504,298 @@ export function solveVoicingNumericO1(
 
     const prevTenor = hasPrev ? prevVoicing[1] : Math.round(bass + (sopTarget - bass) * 0.42);
     const prevAlto = hasPrev ? prevVoicing[2] : Math.round(bass + (sopTarget - bass) * 0.72);
+    const sopMin =
+      hasPrev && prevChordSeventhPc >= 0 && prevSopPc === prevChordSeventhPc
+        ? Math.max(54, bass + 8)
+        : Math.max(56, bass + 8);
 
     for (let si = 0; si < searchPcs; si++) {
       const sPc = PCS_SCRATCH[si];
-      const candSop = findPitchInRange(sPc, sopTarget, Math.max(56, bass + 8), 86);
-      if (candSop < 0 || candSop <= bass + 6) continue;
+      const candSop0 = findPitchInRange(sPc, sopTarget, sopMin, 86);
+      if (candSop0 < 0 || candSop0 <= bass + 6) continue;
+      // When candSop0 sits within 2 semitones of prevAlto, also test candSop0 + 12 so Alto can resolve upward cleanly
+      const sopCandCount =
+        hasPrev && candSop0 <= prevAlto + 2 && candSop0 + 12 <= 86 && candSop0 + 12 - prevSop <= 12 ? 2 : 1;
 
-      // Outer-voice motion & target cost
-      let sCost = Math.abs(candSop - sopTarget) * 1.1;
-      const sopDelta = candSop - prevSop;
-      if (effMotion === 0 && bassDelta !== 0 && sopDelta * bassDelta > 0) sCost += 10;
-      if (effMotion === 1 && motionDir === 1 && sopDelta !== 0) sCost += 8;
-      if (effMotion === 1 && motionDir === -1 && sopDelta === 0) sCost += 6;
-      if ((effMotion === 2 || effMotion === 3) && sopDelta * motionDir < 0) sCost += 10;
-      if (si === 1 || si === 3) sCost -= 1.0;
+      for (let so = 0; so < sopCandCount; so++) {
+        const candSop = so === 0 ? candSop0 : candSop0 + 12;
 
-      // Soprano tendency-tone, all-7th resolution (R7), melodic aug-2nd (R9), & overlap (R4)
-      if (hasPrev && enforceStrictParallels) {
-        if (
-          isHarmonicMinor &&
-          Math.abs(sopDelta) === 3 &&
-          ((prevSopPc === leadingTonePc && sPc === b6Pc) || (prevSopPc === b6Pc && sPc === leadingTonePc))
-        ) {
-          sCost += 150;
-        }
-        if ((resolvesDomToTonic || resolvesDomToDecep || resolvesLtAnyExit) && prevSopPc === leadingTonePc && candSop !== prevSop + 1) {
-          sCost += 72;
-        }
-        if (
-          prevChordSeventhPc >= 0 &&
-          prevSopPc === prevChordSeventhPc &&
-          candSop !== prevSop - 1 &&
-          candSop !== prevSop - 2 &&
-          !(candSop === prevSop && prevSeventhHoldAllowed)
-        ) {
-          sCost += 68;
-        }
-        // R4: Soprano must not dip below previous Alto
-        if (candSop < prevAlto) sCost += 85;
-        // R3: Hidden (direct) outer-voice 5th/8ve (similar motion + soprano leap > 2st into P5/P8)
-        if (bassDelta * sopDelta > 0 && Math.abs(sopDelta) > 2) {
-          const bsInt = (candSop - bass) % 12;
-          if (bsInt === 7 || bsInt === 0) sCost += 95;
-        }
-      }
+        // Outer-voice motion & target cost
+        let sCost = Math.abs(candSop - sopTarget) * 1.1;
+        let sHardViol = bHardViol;
+        const sopDelta = candSop - prevSop;
+        if (effMotion === 0 && bassDelta !== 0 && sopDelta * bassDelta > 0) sCost += 10;
+        if (effMotion === 1 && motionDir === 1 && sopDelta !== 0) sCost += 8;
+        if (effMotion === 1 && motionDir === -1 && sopDelta === 0) sCost += 6;
+        if ((effMotion === 2 || effMotion === 3) && sopDelta * motionDir < 0) sCost += 10;
+        if (si === 1 || si === 3) sCost -= 1.0;
 
-      const bsPar =
-        hasPrev && enforceStrictParallels
-          ? (hasParallelPerfect(prevBass, prevSop, bass, candSop) ? 400 : 0) +
-            (hasContraryPerfect(prevBass, prevSop, bass, candSop) ? 180 : 0)
-          : 0;
-
-      // T5 (Q2): Route SPREAD width into the Bass-Tenor gap; keep Alto close beneath Soprano (A-S <= 12st)
-      const aAnchor = Math.max(bass + 5, candSop - 5);
-      const aIdeal = Math.min(candSop - 2, Math.max(Math.max(bass + 5, candSop - 11), (prevAlto + aAnchor) * 0.5));
-      for (let ai = 0; ai < searchPcs; ai++) {
-        const aPc = PCS_SCRATCH[ai];
-        const candAlto = findPitchInRange(aPc, aIdeal, bass + 4, candSop - 1);
-        if (candAlto < 0 || candAlto >= candSop || candAlto <= bass + 3) continue;
-
-        let aTendCost = 0;
+        // Soprano tendency-tone, all-7th resolution (R7), melodic aug-2nd (R9), overlap (R4), & hidden outer 5th/8ve (R3)
         if (hasPrev && enforceStrictParallels) {
-          const altoDelta = candAlto - prevAlto;
+          if (Math.abs(sopDelta) > 12) {
+            sCost += 120;
+            sHardViol = 1;
+          }
           if (
             isHarmonicMinor &&
-            Math.abs(altoDelta) === 3 &&
-            ((prevAltoPc === leadingTonePc && aPc === b6Pc) || (prevAltoPc === b6Pc && aPc === leadingTonePc))
+            Math.abs(sopDelta) === 3 &&
+            ((prevSopPc === leadingTonePc && sPc === b6Pc) || (prevSopPc === b6Pc && sPc === leadingTonePc))
           ) {
-            aTendCost += 150;
+            sCost += 150;
+            sHardViol = 1;
           }
-          if (resolvesDomToDecep) {
-            if (prevAltoPc === leadingTonePc && candAlto !== prevAlto + 1) aTendCost += 54;
-          } else if (resolvesDomToTonic || resolvesLtAnyExit) {
-            if (prevAltoPc === leadingTonePc && candAlto !== prevAlto + 1 && candAlto !== prevAlto - 4) {
-              aTendCost += 46;
-            }
+          if ((resolvesDomToTonic || resolvesDomToDecep || resolvesLtAnyExit) && prevSopPc === leadingTonePc && candSop !== prevSop + 1) {
+            sCost += 72;
+            sHardViol = 1;
           }
           if (
             prevChordSeventhPc >= 0 &&
-            prevAltoPc === prevChordSeventhPc &&
-            candAlto !== prevAlto - 1 &&
-            candAlto !== prevAlto - 2 &&
-            !(candAlto === prevAlto && prevSeventhHoldAllowed)
+            prevSopPc === prevChordSeventhPc &&
+            candSop !== prevSop - 1 &&
+            candSop !== prevSop - 2 &&
+            !(candSop === prevSop && prevSeventhHoldAllowed)
           ) {
-            aTendCost += 56;
+            sCost += 85;
+            sHardViol = 1;
           }
-          // R4: Alto must not cross previous Soprano or previous Tenor
-          if (candAlto > prevSop || candAlto < prevTenor) aTendCost += 85;
+          // R4: Soprano must not dip below previous Alto
+          if (candSop < prevAlto) {
+            sCost += 85;
+            sHardViol = 1;
+          }
+          // R3: Hidden (direct) outer-voice 5th/8ve against SATB prevSop
+          if (bassDelta * sopDelta > 0 && Math.abs(sopDelta) > 2) {
+            const bsInt = (candSop - bass) % 12;
+            if (bsInt === 7 || bsInt === 0) {
+              sCost += 95;
+              sHardViol = 1;
+            }
+          }
+          // R3/R1/R2 across 5/6-voice -> 4-voice texture changes: audit the true highest outer voice (prevTop = V5/V6)!
+          if (nextIsFourVoice && prevCount > 4) {
+            const topIsR1 = hasParallelPerfect(prevBass, prevTop, bass, candSop);
+            if (topIsR1) {
+              sCost += 400;
+              sHardViol = 1;
+            }
+            if (hasContraryPerfect(prevBass, prevTop, bass, candSop)) {
+              sCost += 180;
+              sHardViol = 1;
+            }
+            const topDelta = candSop - prevTop;
+            if (!topIsR1 && bassDelta * topDelta > 0 && Math.abs(topDelta) > 2) {
+              const bsInt = (candSop - bass) % 12;
+              if (bsInt === 7 || bsInt === 0) {
+                sCost += 110;
+                sHardViol = 1;
+              }
+            }
+          }
         }
 
-        const baPar =
+        const bsPar =
           hasPrev && enforceStrictParallels
-            ? (hasParallelPerfect(prevBass, prevAlto, bass, candAlto) ? 400 : 0) +
-              (hasContraryPerfect(prevBass, prevAlto, bass, candAlto) ? 180 : 0)
+            ? (hasParallelPerfect(prevBass, prevSop, bass, candSop) ? 400 : 0) +
+              (hasContraryPerfect(prevBass, prevSop, bass, candSop) ? 180 : 0)
             : 0;
-        const asPar =
-          hasPrev && enforceStrictParallels
-            ? (hasParallelPerfect(prevAlto, prevSop, candAlto, candSop) ? 400 : 0) +
-              (hasContraryPerfect(prevAlto, prevSop, candAlto, candSop) ? 180 : 0)
-            : 0;
+        if (bsPar > 0) sHardViol = 1;
 
-        // T5 (Q2): Keep Tenor within an octave of Alto (T-A <= 12st), leaving extra SPREAD in Bass-Tenor!
-        const tAnchor = Math.max(bass + 3, candAlto - 5);
-        const tIdeal = Math.min(candAlto - 2, Math.max(Math.max(bass + 3, candAlto - 11), (prevTenor + tAnchor) * 0.5));
-        for (let ti = 0; ti < searchPcs; ti++) {
-          const tPc = PCS_SCRATCH[ti];
-          const candTenor = findPitchInRange(tPc, tIdeal, bass + 2, candAlto - 1);
-          if (candTenor < 0 || candTenor >= candAlto || candTenor <= bass) continue;
+        // T5 (Q2): Route SPREAD width into the Bass-Tenor gap; keep Alto close beneath Soprano (A-S <= 12st)
+        const aAnchor = Math.max(bass + 5, candSop - 5);
+        const aIdeal = Math.min(candSop - 2, Math.max(Math.max(bass + 5, candSop - 11), (prevAlto + aAnchor) * 0.5));
+        for (let ai = 0; ai < searchPcs; ai++) {
+          const aPc = PCS_SCRATCH[ai];
+          const candAlto = findPitchInRange(aPc, aIdeal, bass + 4, candSop - 1);
+          if (candAlto < 0 || candAlto >= candSop || candAlto <= bass + 3) continue;
 
-          let cost = bCost + sCost + aTendCost + bsPar + baPar + asPar;
-
-          // Remaining 3 SATB voice-pair parallel (R1) + contrary (R2) + overlap (R4) + tendency-tone checks!
+          let aTendCost = 0;
+          let aHardViol = sHardViol;
           if (hasPrev && enforceStrictParallels) {
-            if (hasParallelPerfect(prevBass, prevTenor, bass, candTenor)) cost += 400;
-            if (hasParallelPerfect(prevTenor, prevAlto, candTenor, candAlto)) cost += 400;
-            if (hasParallelPerfect(prevTenor, prevSop, candTenor, candSop)) cost += 400;
-            if (hasContraryPerfect(prevBass, prevTenor, bass, candTenor)) cost += 180;
-            if (hasContraryPerfect(prevTenor, prevAlto, candTenor, candAlto)) cost += 180;
-            if (hasContraryPerfect(prevTenor, prevSop, candTenor, candSop)) cost += 180;
-            if (candTenor > prevAlto || candTenor < prevBass) cost += 85;
-
-            const tenorDelta = candTenor - prevTenor;
+            const altoDelta = candAlto - prevAlto;
+            if (Math.abs(altoDelta) > 12) {
+              aTendCost += 120;
+              aHardViol = 1;
+            }
             if (
               isHarmonicMinor &&
-              Math.abs(tenorDelta) === 3 &&
-              ((prevTenorPc === leadingTonePc && tPc === b6Pc) || (prevTenorPc === b6Pc && tPc === leadingTonePc))
+              Math.abs(altoDelta) === 3 &&
+              ((prevAltoPc === leadingTonePc && aPc === b6Pc) || (prevAltoPc === b6Pc && aPc === leadingTonePc))
             ) {
-              cost += 150;
+              aTendCost += 150;
+              aHardViol = 1;
             }
             if (resolvesDomToDecep) {
-              if (prevTenorPc === leadingTonePc && candTenor !== prevTenor + 1) cost += 54;
+              if (prevAltoPc === leadingTonePc && candAlto !== prevAlto + 1) {
+                aTendCost += 54;
+                aHardViol = 1;
+              }
             } else if (resolvesDomToTonic || resolvesLtAnyExit) {
-              if (prevTenorPc === leadingTonePc && candTenor !== prevTenor + 1 && candTenor !== prevTenor - 4) {
-                cost += 46;
+              if (prevAltoPc === leadingTonePc && candAlto !== prevAlto + 1 && candAlto !== prevAlto - 4) {
+                aTendCost += 46;
+                aHardViol = 1;
               }
             }
             if (
               prevChordSeventhPc >= 0 &&
-              prevTenorPc === prevChordSeventhPc &&
-              candTenor !== prevTenor - 1 &&
-              candTenor !== prevTenor - 2 &&
-              !(candTenor === prevTenor && prevSeventhHoldAllowed)
+              prevAltoPc === prevChordSeventhPc &&
+              candAlto !== prevAlto - 1 &&
+              candAlto !== prevAlto - 2 &&
+              !(candAlto === prevAlto && prevSeventhHoldAllowed)
             ) {
-              cost += 56;
+              aTendCost += 80;
+              aHardViol = 1;
+            }
+            // R4: Alto must not cross previous Soprano or previous Tenor
+            if (candAlto > prevSop || candAlto < prevTenor) {
+              aTendCost += 85;
+              aHardViol = 1;
             }
           }
 
-          // Core chord-tone coverage (must contain root, 3rd, 5th, and 7th if 4-note chord!)
-          const mask = (1 << solvedBassPc) | (1 << tPc) | (1 << aPc) | (1 << sPc);
-          for (let c = 0; c < coreCheckCount; c++) {
-            if ((mask & (1 << PCS_SCRATCH[c])) === 0) {
-              // Missing 5th is tolerable in complete 7th chords; missing 3rd is strictly penalized (R11:V)
-              cost += c === 2 && coreCheckCount >= 4 ? 12 : c === 1 ? 120 : 54;
+          const baPar =
+            hasPrev && enforceStrictParallels
+              ? (hasParallelPerfect(prevBass, prevAlto, bass, candAlto) ? 400 : 0) +
+                (hasContraryPerfect(prevBass, prevAlto, bass, candAlto) ? 180 : 0)
+              : 0;
+          const asPar =
+            hasPrev && enforceStrictParallels
+              ? (hasParallelPerfect(prevAlto, prevSop, candAlto, candSop) ? 400 : 0) +
+                (hasContraryPerfect(prevAlto, prevSop, candAlto, candSop) ? 180 : 0)
+              : 0;
+          if (baPar > 0 || asPar > 0) aHardViol = 1;
+
+          // T5 (Q2): Keep Tenor within an octave of Alto (T-A <= 12st), leaving extra SPREAD in Bass-Tenor!
+          const tAnchor = Math.max(bass + 3, candAlto - 5);
+          const tIdeal = Math.min(candAlto - 2, Math.max(Math.max(bass + 3, candAlto - 11), (prevTenor + tAnchor) * 0.5));
+          for (let ti = 0; ti < searchPcs; ti++) {
+            const tPc = PCS_SCRATCH[ti];
+            const candTenor = findPitchInRange(tPc, tIdeal, bass + 2, candAlto - 1);
+            if (candTenor < 0 || candTenor >= candAlto || candTenor <= bass) continue;
+
+            let cost = bCost + sCost + aTendCost + bsPar + baPar + asPar;
+            let hardViol = aHardViol;
+
+            // Remaining 3 SATB voice-pair parallel (R1) + contrary (R2) + overlap (R4) + tendency-tone checks!
+            if (hasPrev && enforceStrictParallels) {
+              if (hasParallelPerfect(prevBass, prevTenor, bass, candTenor)) { cost += 400; hardViol = 1; }
+              if (hasParallelPerfect(prevTenor, prevAlto, candTenor, candAlto)) { cost += 400; hardViol = 1; }
+              if (hasParallelPerfect(prevTenor, prevSop, candTenor, candSop)) { cost += 400; hardViol = 1; }
+              if (hasContraryPerfect(prevBass, prevTenor, bass, candTenor)) { cost += 180; hardViol = 1; }
+              if (hasContraryPerfect(prevTenor, prevAlto, candTenor, candAlto)) { cost += 180; hardViol = 1; }
+              if (hasContraryPerfect(prevTenor, prevSop, candTenor, candSop)) { cost += 180; hardViol = 1; }
+              if (candTenor > prevAlto || candTenor < prevBass) { cost += 85; hardViol = 1; }
+
+              const tenorDelta = candTenor - prevTenor;
+              if (Math.abs(tenorDelta) > 12) {
+                cost += 120;
+                hardViol = 1;
+              }
+              if (
+                isHarmonicMinor &&
+                Math.abs(tenorDelta) === 3 &&
+                ((prevTenorPc === leadingTonePc && tPc === b6Pc) || (prevTenorPc === b6Pc && tPc === leadingTonePc))
+              ) {
+                cost += 150;
+                hardViol = 1;
+              }
+              if (resolvesDomToDecep) {
+                if (prevTenorPc === leadingTonePc && candTenor !== prevTenor + 1) {
+                  cost += 54;
+                  hardViol = 1;
+                }
+              } else if (resolvesDomToTonic || resolvesLtAnyExit) {
+                if (prevTenorPc === leadingTonePc && candTenor !== prevTenor + 1 && candTenor !== prevTenor - 4) {
+                  cost += 46;
+                  hardViol = 1;
+                }
+              }
+              if (
+                prevChordSeventhPc >= 0 &&
+                prevTenorPc === prevChordSeventhPc &&
+                candTenor !== prevTenor - 1 &&
+                candTenor !== prevTenor - 2 &&
+                !(candTenor === prevTenor && prevSeventhHoldAllowed)
+              ) {
+                cost += 80;
+                hardViol = 1;
+              }
             }
-          }
 
-          // T4: Never double a chordal 7th (R11:V)!
-          if (coreCheckCount >= 4) {
-            const curSeventhPc = PCS_SCRATCH[3];
-            let sevCount = 0;
-            if (solvedBassPc === curSeventhPc) sevCount++;
-            if (tPc === curSeventhPc) sevCount++;
-            if (aPc === curSeventhPc) sevCount++;
-            if (sPc === curSeventhPc) sevCount++;
-            if (sevCount > 1) cost += 140 * (sevCount - 1);
-          }
+            // Core chord-tone coverage (must contain root, 3rd, 5th, and 7th if 4-note chord!)
+            const mask = (1 << solvedBassPc) | (1 << tPc) | (1 << aPc) | (1 << sPc);
+            for (let c = 0; c < coreCheckCount; c++) {
+              if ((mask & (1 << PCS_SCRATCH[c])) === 0) {
+                // Missing 5th is tolerable in complete 7th chords; missing 3rd is strictly penalized (R11:V)
+                if (c === 1) hardViol = 1;
+                cost += c === 2 && coreCheckCount >= 4 ? 12 : c === 1 ? 120 : 54;
+              }
+            }
 
-          // Deceptive cadence (V7 -> VI/vi): reward textbook doubled 3rd (^1 = normTonicPc)
-          if (resolvesDomToDecep && enforceStrictParallels) {
-            let thirdCount = 0;
-            if (solvedBassPc === normTonicPc) thirdCount++;
-            if (tPc === normTonicPc) thirdCount++;
-            if (aPc === normTonicPc) thirdCount++;
-            if (sPc === normTonicPc) thirdCount++;
-            if (thirdCount < 2) cost += 24;
-          }
+            // T4: Never double a chordal 7th (R11:V)!
+            if (coreCheckCount >= 4) {
+              const curSeventhPc = PCS_SCRATCH[3];
+              let sevCount = 0;
+              if (solvedBassPc === curSeventhPc) sevCount++;
+              if (tPc === curSeventhPc) sevCount++;
+              if (aPc === curSeventhPc) sevCount++;
+              if (sPc === curSeventhPc) sevCount++;
+              if (sevCount > 1) {
+                cost += 140 * (sevCount - 1);
+                hardViol = 1;
+              }
+            }
 
-          // Second-inversion triads (6/4): gently prefer textbook doubled bass (5th of chord)
-          if (inversionCode === 2 && coreCheckCount === 3) {
-            if (tPc === solvedBassPc || aPc === solvedBassPc || sPc === solvedBassPc) cost -= 4;
-          }
+            // Deceptive cadence (V7 -> VI/vi): reward textbook doubled 3rd (^1 = normTonicPc)
+            if (resolvesDomToDecep && enforceStrictParallels) {
+              let thirdCount = 0;
+              if (solvedBassPc === normTonicPc) thirdCount++;
+              if (tPc === normTonicPc) thirdCount++;
+              if (aPc === normTonicPc) thirdCount++;
+              if (sPc === normTonicPc) thirdCount++;
+              if (thirdCount < 2) cost += 24;
+            }
 
-          // Never double the leading tone (^7) on Dominant / Leading-tone chords!
-          if (isDominantClass) {
-            let ltCount = 0;
-            if (solvedBassPc === leadingTonePc) ltCount++;
-            if (tPc === leadingTonePc) ltCount++;
-            if (aPc === leadingTonePc) ltCount++;
-            if (sPc === leadingTonePc) ltCount++;
-            if (ltCount > 1) cost += 75 * (ltCount - 1);
-            if (ltCount === 0 && (isMajor || !isNaturalMinor)) cost += 55;
-          }
+            // Second-inversion triads (6/4): gently prefer textbook doubled bass (5th of chord)
+            if (inversionCode === 2 && coreCheckCount === 3) {
+              if (tPc === solvedBassPc || aPc === solvedBassPc || sPc === solvedBassPc) cost -= 4;
+            }
 
-          // Smooth inner-voice voice leading & strict upper-voice choral spacing (T-A <= 12st, A-S <= 12st; R5)
-          cost += Math.abs(candAlto - prevAlto) * 0.55 + Math.abs(candTenor - prevTenor) * 0.55;
-          if (candSop - candAlto > 12) cost += 95;
-          if (candAlto - candTenor > 12) cost += 95;
+            // Never double the leading tone (^7) on Dominant / Leading-tone chords!
+            if (isDominantClass) {
+              let ltCount = 0;
+              if (solvedBassPc === leadingTonePc) ltCount++;
+              if (tPc === leadingTonePc) ltCount++;
+              if (aPc === leadingTonePc) ltCount++;
+              if (sPc === leadingTonePc) ltCount++;
+              if (ltCount > 1) {
+                cost += 75 * (ltCount - 1);
+                hardViol = 1;
+              }
+              if (ltCount === 0 && (isMajor || !isNaturalMinor)) cost += 55;
+              // Textbook V7 voicing craft:
+              // (1) Avoid placing ^7 in Tenor at MIDI <= 46 (its +1 tonic target 45..47 collides with the
+              //     lowest reachable Tonic bass in A/Bb/B keys since tonic-12 < 36).
+              // (2) Avoid a 6-semitone T=^7 .. S=^4 tritone pincer on V7, which leaves zero chord-tone space
+              //     for Alto when ^7↑^1 and ^4↓^3 resolve inward on a deceptive V7 -> vi/VI cadence.
+              if (degreeIdx === 4 && (isMajor || !isNaturalMinor) && tPc === leadingTonePc) {
+                if (candTenor <= 46) cost += 32;
+                if (coreCheckCount >= 4 && sPc === PCS_SCRATCH[3] && candSop - candTenor <= 6) cost += 32;
+              }
+            }
 
-          if (cost < bestCost) {
-            bestCost = cost;
-            bestBass = bass;
-            bestSop = candSop;
-            bestAlto = candAlto;
-            bestTenor = candTenor;
+            // Smooth inner-voice voice leading & strict upper-voice choral spacing (T-A <= 12st, A-S <= 12st; R5)
+            cost += Math.abs(candAlto - prevAlto) * 0.55 + Math.abs(candTenor - prevTenor) * 0.55;
+            if (candSop - candAlto > 12) { cost += 95; hardViol = 1; }
+            if (candAlto - candTenor > 12) { cost += 95; hardViol = 1; }
+
+            if (cost < bestCost) {
+              bestCost = cost;
+              bestBass = bass;
+              bestSop = candSop;
+              bestAlto = candAlto;
+              bestTenor = candTenor;
+              if (bi === 0) primaryBestHardViol = hardViol;
+            }
           }
         }
       }
@@ -710,9 +820,10 @@ export function solveVoicingNumericO1(
   let usedPcMask = (1 << solvedBassPc) | (1 << (bestTenor % 12)) | (1 << (bestAlto % 12)) | (1 << (bestSop % 12));
 
   // Add 5th & 6th color extension voices strictly ABOVE bestSop (never inside SATB!)
-  // Audit each extension against all lower voices for parallel/contrary 5ths/8ves; drop if no safe pitch exists.
+  // Audit each extension against all lower voices for R1/R2 and outer-voice R3; drop if no safe pitch exists.
   if (pcCount >= 5 && vCount < 6) {
     let ceilingBase = bestSop;
+    const bassDeltaFinal = bestBass - prevBass;
     for (let i = 4; i < pcCount && vCount < 6; i++) {
       const extPc = PCS_SCRATCH[i];
       if ((usedPcMask & (1 << extPc)) !== 0) continue;
@@ -722,6 +833,7 @@ export function solveVoicingNumericO1(
       const rem = (extPc - ((ceilingBase + 1) % 12) + 12) % 12;
       const cand1 = ceilingBase + 1 + rem;
       const cand2 = cand1 + 12;
+      const isOuterTop = i === pcCount - 1 || vCount === 5;
 
       let chosenExt = -1;
       for (let attempt = 0; attempt < 2; attempt++) {
@@ -729,15 +841,29 @@ export function solveVoicingNumericO1(
         if (cand > 96 || cand <= ceilingBase) continue;
 
         let extUnsafe = 0;
-        if (hasPrev && enforceStrictParallels && vCount < prevCount) {
-          const prevExt = prevVoicing[vCount];
-          for (let k = 0; k < vCount; k++) {
+        if (hasPrev && enforceStrictParallels) {
+          if (vCount < prevCount) {
+            const prevExt = prevVoicing[vCount];
+            for (let k = 0; k < vCount; k++) {
+              if (
+                hasParallelPerfect(prevVoicing[k], prevExt, notes[k], cand) ||
+                hasContraryPerfect(prevVoicing[k], prevExt, notes[k], cand)
+              ) {
+                extUnsafe = 1;
+                break;
+              }
+            }
+          }
+          if (extUnsafe === 0 && isOuterTop) {
+            const topDelta = cand - prevTop;
             if (
-              hasParallelPerfect(prevVoicing[k], prevExt, notes[k], cand) ||
-              hasContraryPerfect(prevVoicing[k], prevExt, notes[k], cand)
+              hasParallelPerfect(prevBass, prevTop, bestBass, cand) ||
+              hasContraryPerfect(prevBass, prevTop, bestBass, cand) ||
+              (bassDeltaFinal * topDelta > 0 &&
+                Math.abs(topDelta) > 2 &&
+                ((cand - bestBass) % 12 === 7 || (cand - bestBass) % 12 === 0))
             ) {
               extUnsafe = 1;
-              break;
             }
           }
         }

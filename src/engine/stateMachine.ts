@@ -3307,6 +3307,8 @@ export function reduceSnapshot(state: InessaSnapshot, cmd: InessaCommand): Iness
                 stepIdx: Math.floor(i * nextModMatrix.dissonance.rateDiv) % 16,
               });
               const leadRow: RegisterRow = regT > 0.66 ? 'C4' : regT < 0.33 ? 'C2' : 'C3';
+              const leadRegOrder: readonly RegisterRow[] =
+                leadRow === 'C4' ? ['C4', 'C3', 'C2'] : leadRow === 'C2' ? ['C2', 'C3', 'C4'] : ['C3', 'C2', 'C4'];
               let bestLead: BarSlot | null = null;
               let bestLeadScore = -999;
               for (let candDeg = 0; candDeg < 7; candDeg++) {
@@ -3314,32 +3316,63 @@ export function reduceSnapshot(state: InessaSnapshot, cmd: InessaCommand): Iness
                 const inEdge = prevW ? lookupTransitionEdge(prevW.degreeIdx, candDeg) : null;
                 const outEdge = lookupTransitionEdge(candDeg, preserved.degreeIdx);
                 if (prevW && !state.voiceLeading.override && inEdge && !inEdge.strict) continue;
-                const cand = buildBarSlot({
-                  barIdx: i,
-                  prevBar: prevW,
-                  tonicPc: state.key.tonicPc,
-                  mode: state.key.mode,
-                  minorVariant: state.key.minorVariant,
-                  degreeIdx: candDeg,
-                  registerRow: leadRow,
-                  inversion: 'R',
-                  extensions: candDeg === 4 ? ['7th'] : [],
-                  regTarget: regT,
-                  disTarget: disT,
-                  spread: spreadEff,
-                  motion: state.voiceLeading.motion,
-                  wedgeExch: state.voiceLeading.wedgeExch,
-                  overrideUsed: Boolean(inEdge && !inEdge.strict),
-                });
-                if (!cand.parallelClean) continue;
-                if (preserved.voicingMidi.length >= 4 && hasSatbParallelPair(cand.voicingMidi, preserved.voicingMidi)) continue;
-                const inSc = inEdge ? inEdge.weight * (inEdge.strict ? 1.15 : 0.6) : prevW ? 0.15 : 1.0;
-                const outSc = outEdge ? outEdge.weight * (outEdge.strict ? 1.45 : 0.7) : 0.15;
-                const sopDist = Math.abs((cand.voicingMidi[3] ?? 60) - (preserved.voicingMidi[3] ?? 60));
-                const sc = inSc + outSc - sopDist * 0.03;
-                if (sc > bestLeadScore) {
-                  bestLeadScore = sc;
-                  bestLead = cand;
+                for (let ri = 0; ri < leadRegOrder.length; ri++) {
+                  const cand = buildBarSlot({
+                    barIdx: i,
+                    prevBar: prevW,
+                    tonicPc: state.key.tonicPc,
+                    mode: state.key.mode,
+                    minorVariant: state.key.minorVariant,
+                    degreeIdx: candDeg,
+                    registerRow: leadRegOrder[ri],
+                    inversion: 'R',
+                    extensions: candDeg === 4 ? ['7th'] : [],
+                    regTarget: regT,
+                    disTarget: disT,
+                    spread: spreadEff,
+                    motion: state.voiceLeading.motion,
+                    wedgeExch: state.voiceLeading.wedgeExch,
+                    overrideUsed: Boolean(inEdge && !inEdge.strict),
+                  });
+                  if (!cand.parallelClean) continue;
+                  const pMidi = preserved.voicingMidi;
+                  const cMidi = cand.voicingMidi;
+                  if (pMidi.length >= 4 && hasSatbParallelPair(cMidi, pMidi)) continue;
+                  let seamPenalty = ri * 0.08;
+                  if (pMidi.length >= 4 && cMidi.length >= 4) {
+                    const cTop = cMidi[cMidi.length - 1];
+                    const pTop = pMidi[pMidi.length - 1];
+                    const dB = pMidi[0] - cMidi[0];
+                    const dS = pTop - cTop;
+                    const outInt = Math.abs(pTop - pMidi[0]) % 12;
+                    // R3: Hidden (direct) outer-voice 5th/8ve on forward seam into preserved chord
+                    if (dB * dS > 0 && Math.abs(dS) > 2 && (outInt === 7 || outInt === 0)) {
+                      seamPenalty += 1.5;
+                    }
+                    // R2 & R4 on forward seam when voice counts match
+                    if (cMidi.length === pMidi.length) {
+                      for (let a = 0; a < cMidi.length; a++) {
+                        for (let b = a + 1; b < cMidi.length; b++) {
+                          if ((pMidi[a] - cMidi[a]) * (pMidi[b] - cMidi[b]) < 0) {
+                            const pi = Math.abs(cMidi[b] - cMidi[a]) % 12;
+                            const ni = Math.abs(pMidi[b] - pMidi[a]) % 12;
+                            if ((pi === 7 && ni === 7) || (pi === 0 && ni === 0)) seamPenalty += 2.0;
+                          }
+                        }
+                        if (a + 1 < cMidi.length && (pMidi[a] > cMidi[a + 1] || pMidi[a + 1] < cMidi[a])) {
+                          seamPenalty += 1.2;
+                        }
+                      }
+                    }
+                  }
+                  const inSc = inEdge ? inEdge.weight * (inEdge.strict ? 1.15 : 0.6) : prevW ? 0.15 : 1.0;
+                  const outSc = outEdge ? outEdge.weight * (outEdge.strict ? 1.45 : 0.7) : 0.15;
+                  const sopDist = Math.abs((cMidi[3] ?? 60) - (pMidi[3] ?? 60));
+                  const sc = inSc + outSc - sopDist * 0.03 - seamPenalty;
+                  if (sc > bestLeadScore) {
+                    bestLeadScore = sc;
+                    bestLead = cand;
+                  }
                 }
               }
               if (bestLead && bestLead.voicingMidi.length > 0) {
