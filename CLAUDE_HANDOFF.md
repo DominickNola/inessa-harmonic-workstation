@@ -293,3 +293,14 @@ Severity: **V** = violation, **W** = warning, **I** = info. Intervals are in sem
     - `R14m`: `66 → 65` (Bar 3 downbeat of `scenario_crossbar` now matches its lead-in chord).
   - **Files touched:** `src/engine/stateMachine.ts`, `tests/harmonySuite.ts`, `CLAUDE_HANDOFF.md` (+ regenerated `checker/corpus/scenario_crossbar.mid` and `checker/reports/theory_report.{md,json}`). Zero edits to checker code or fixtures.
   - **Checks:** `npm run build` OK • `npm run test:harmony` **21/21 PASS** • `npm run check:theory:fixtures` **12/12 PASS** • `npm run check:theory` OK.
+- **T7 — Phrase planning in AUTO (DONE):**
+  - **Changes made:**
+    1. `selectNextDegreeNumericO1` (`src/engine/voiceLeading.ts`): upgraded to an 8-bar classical period planner (`posIn8 = barIdx & 7`): Bar 1 Tonic → Bars 2–3 Predominant departure → Bar 4 Half Cadence (`V7`) → Bar 5 Tonic / Bar 13 expressive Deceptive (`vi`/`VI`) → Bar 6 Predominant → Bar 7 Cadential Dominant → Bar 8/16 Authentic Cadence (`I`/`i`), plus strong anti-repeat (`−2.5`) and `V → vii°` loop damping (`−0.35`).
+    2. Added Suite #22 (`t7-phrase-planning`): verifies R12 targets across all 144 8-bar phrases (24 keys × 3 AUTO takes).
+  - **Before (baseline) → After (`npm run check:theory`, 80 pieces, 1,201 transitions):**
+    - `R12` AUTO avg tonic downbeat share: `39.8% → 25.0%` (target ≤ 30%)
+    - `R12` AUTO max tonic downbeat share: `62.5% → 37.5%` (target ≤ 50%)
+    - `R12` AUTO consecutive identical downbeats: `35 → 0` (target ≤ 5)
+    - Bonus: `R7` dropped `141 → 97`; total non-gap `V` dropped `234 → 212` (down from `665` baseline, `−68%`).
+  - **Files touched:** `src/engine/voiceLeading.ts`, `tests/harmonySuite.ts`, `CLAUDE_HANDOFF.md` (+ regenerated `checker/corpus/*.mid` and `checker/reports/theory_report.{md,json}`). Zero edits to checker code or fixtures.
+  - **Checks:** `npm run build` OK • `npm run test:harmony` **22/22 PASS** • `npm run check:theory:fixtures` **12/12 PASS** • `npm run check:theory` OK.

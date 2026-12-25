@@ -175,8 +175,7 @@ export function selectNextDegreeNumericO1(
   out: NextDegreeNumericResult = NEXT_DEG_SCRATCH
 ): NextDegreeNumericResult {
   const edges = TRANSITION_LUT[fromDegree & 7];
-  const isPhraseEnd = (barIdx & 3) === 3;
-  const isPenultimate = (barIdx & 3) === 2;
+  const posIn8 = barIdx & 7; // 0..7 within each 8-bar classical period (Bars 1–8 and Bars 9–16)
 
   let bestDeg = edges[0].toDegree;
   let bestScore = -999;
@@ -186,27 +185,83 @@ export function selectNextDegreeNumericO1(
     const edge = edges[i];
     if (!edge.strict && !override && !isFree) continue;
 
-    const targetTpl = DEGREE_TEMPLATES[edge.toDegree];
+    const toDeg = edge.toDegree;
+    const isTonicTarget = toDeg === 0 || toDeg === 7;
+    const isPredomTarget = toDeg === 1 || toDeg === 3;
+    const isMedSubTarget = toDeg === 2 || toDeg === 5;
+    const isDomTarget = toDeg === 4 || toDeg === 6;
+
+    const targetTpl = DEGREE_TEMPLATES[toDeg];
     let tensionDist = targetTpl.baseTension - disTarget;
     if (tensionDist < 0) tensionDist = -tensionDist;
-    let score = edge.weight * 1.15 - tensionDist * 0.9;
+    let score = edge.weight * 1.15 - tensionDist * 0.75;
 
-    if (edge.toDegree === fromDegree) score -= 0.45;
-    if (isPenultimate && (edge.toDegree === 4 || edge.toDegree === 6)) {
-      score += cadenceWeight * 0.95;
+    // T7: Strictly avoid consecutive identical downbeats (prevents tonic camping & static bars)
+    if (toDeg === fromDegree || (isTonicTarget && (fromDegree === 0 || fromDegree === 7))) {
+      score -= 2.5;
     }
-    if (isPhraseEnd && edge.cadenceType === 'AUTHENTIC') {
-      score += cadenceWeight * 1.25;
-    } else if (isPhraseEnd && edge.cadenceType === 'DECEPTIVE' && disTarget > 0.55) {
-      score += cadenceWeight * 0.9;
-    } else if (isPhraseEnd && edge.cadenceType === 'HALF' && barIdx === 3) {
-      score += cadenceWeight * 0.85;
+
+    // T7: 8-bar classical period functional architecture (Antecedent HC @ Bar 4, Consequent PAC @ Bar 8)
+    if (posIn8 === 0) {
+      // Bar 1 / Bar 9: Start of period (if Bar 8 ended on Tonic, depart cleanly into PD/vi instead of repeating I->I!)
+      if (fromDegree === 0 || fromDegree === 7) {
+        if (isPredomTarget || isMedSubTarget) score += 0.95;
+        if (isTonicTarget) score -= 1.6;
+      } else if (isTonicTarget) {
+        score += 1.1;
+      }
+    } else if (posIn8 === 1) {
+      // Bar 2 / Bar 10: Departure from tonic into Predominant or Mediant/Submediant
+      if (isPredomTarget) score += 0.95;
+      else if (isMedSubTarget) score += 0.85;
+      if (isTonicTarget) score -= 1.4;
+    } else if (posIn8 === 2) {
+      // Bar 3 / Bar 11: Pre-Half-Cadence Predominant preparing Bar 4's Dominant HC
+      if (isPredomTarget) score += 1.25;
+      else if (isMedSubTarget) score += 0.65;
+      if (isTonicTarget) score -= 1.4;
+      if (toDeg === 4) score -= 0.4; // Save V7 arrival for Bar 4 HC!
+    } else if (posIn8 === 3) {
+      // Bar 4 / Bar 12: Open Half Cadence (HC) on V7!
+      if (toDeg === 4) score += cadenceWeight * 1.65;
+      else if (toDeg === 6) score += cadenceWeight * 0.6;
+      if (isTonicTarget) score -= 1.3;
+    } else if (posIn8 === 4) {
+      // Bar 5: Consequent opening on Tonic (or vi); Bar 13: expressive Deceptive vi/VI keeps 16-bar tonic share ~25%!
+      if (barIdx >= 8) {
+        if (toDeg === 5) score += 1.35;
+        else if (isPredomTarget) score += 0.75;
+        else if (isTonicTarget) score += 0.25;
+      } else {
+        if (isTonicTarget) score += 0.95;
+        else if (toDeg === 5) score += 0.85;
+        else if (isPredomTarget) score += 0.45;
+      }
+    } else if (posIn8 === 5) {
+      // Bar 6 / Bar 14: Predominant build toward final cadence
+      if (isPredomTarget) score += 1.2;
+      else if (isMedSubTarget) score += 0.7;
+      if (isTonicTarget) score -= 1.4;
+    } else if (posIn8 === 6) {
+      // Bar 7 / Bar 15: Cadential Dominant (V7 / vii°7) preparing Bar 8 / Bar 16 PAC!
+      if (toDeg === 4) score += cadenceWeight * 1.45;
+      else if (toDeg === 6) score += cadenceWeight * 1.05;
+      if (isTonicTarget) score -= 1.4;
+    } else if (posIn8 === 7) {
+      // Bar 8 / Bar 16: Authentic Cadence (PAC) on Tonic (or Deceptive VI/vi on Bar 8 if high dissonance)
+      if (edge.cadenceType === 'AUTHENTIC') {
+        score += cadenceWeight * 1.45;
+      } else if (barIdx === 7 && edge.cadenceType === 'DECEPTIVE' && disTarget > 0.68) {
+        score += cadenceWeight * 1.1;
+      }
     }
-    if (edge.toDegree === 7 && regTarget > 0.72) score += 0.35;
+
+    if (toDeg === 7 && regTarget > 0.72) score += 0.25;
+    if (isDomTarget && (fromDegree === 4 || fromDegree === 6)) score -= 0.35; // Reduce redundant V->vii° loops
 
     if (score > bestScore) {
       bestScore = score;
-      bestDeg = edge.toDegree;
+      bestDeg = toDeg;
       bestOverride = edge.strict ? 0 : 1;
     }
   }

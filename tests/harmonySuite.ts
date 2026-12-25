@@ -2078,6 +2078,50 @@ const CASES: SuiteCase[] = [
       return `${barsChecked} AUTO bars: R5=${spacingViols}, R4=${overlaps}, R2=${contraryPerf}, R3=${hiddenOuter}`;
     },
   },
+  {
+    id: 't7-phrase-planning',
+    title: 'T7: AUTO 8-Bar Phrase Planning (R12 Avg Tonic ≤ 30%, Max ≤ 50%, ≤ 5 Consecutive Repeats)',
+    tags: ['voice-leading', 'all', '16-bar', 'cadences'],
+    run: () => {
+      const modes: Array<'major' | 'minor'> = ['major', 'minor'];
+      let phrases = 0;
+      let sumTonicShare = 0;
+      let maxTonicShare = 0;
+      let totalConsec = 0;
+
+      for (let tonicPc = 0; tonicPc < 12; tonicPc++) {
+        for (const mode of modes) {
+          let snap = runSeq([
+            { type: 'TOGGLE_STEP_ARM', armed: true },
+            { type: 'SET_KEY', tonicPc, mode },
+            { type: 'SET_AUTO_FREE', mode: 'AUTO' },
+            { type: 'COMPOSE_FRESH' },
+          ]);
+          for (let take = 0; take < 3; take++) {
+            snap = runSeq([{ type: 'COMPOSE_AUTO' }], snap);
+            const bars = snap.chords.bars;
+            for (let pStart = 0; pStart < 16; pStart += 8) {
+              let tonicBars = 0;
+              for (let b = pStart; b < pStart + 8; b++) {
+                if (bars[b].degreeIdx === 0 || bars[b].degreeIdx === 7) tonicBars++;
+                if (b > pStart && bars[b].degreeIdx === bars[b - 1].degreeIdx) totalConsec++;
+              }
+              const share = tonicBars / 8;
+              sumTonicShare += share;
+              if (share > maxTonicShare) maxTonicShare = share;
+              phrases++;
+            }
+          }
+        }
+      }
+
+      const avgTonic = sumTonicShare / phrases;
+      assert(avgTonic <= 0.30, `R12 avg tonic downbeat share too high: ${(avgTonic * 100).toFixed(1)}% (target <= 30%)`);
+      assert(maxTonicShare <= 0.50, `R12 max tonic downbeat share too high: ${(maxTonicShare * 100).toFixed(1)}% (target <= 50%)`);
+      assert(totalConsec <= 5, `R12 consecutive identical downbeats too high: ${totalConsec} (target <= 5)`);
+      return `${phrases} 8-bar phrases: avg tonic ${(avgTonic * 100).toFixed(1)}%, max ${(maxTonicShare * 100).toFixed(1)}%, ${totalConsec} consecutive repeats`;
+    },
+  },
 ];
 
 // ============================================================================
