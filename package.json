@@ -7,7 +7,9 @@
     "dev": "vite --host 0.0.0.0 --port 5173",
     "build": "tsc && vite build",
     "preview": "vite preview --host 0.0.0.0 --port 5173",
-    "test:harmony": "node scripts/runHarmonyTests.mjs"
+    "test:harmony": "node scripts/runHarmonyTests.mjs",
+    "check:theory:fixtures": "node scripts/runTheoryChecker.mjs fixtures",
+    "check:theory": "node scripts/runTheoryChecker.mjs report"
   },
   "dependencies": {
     "react": "^18.3.1",
