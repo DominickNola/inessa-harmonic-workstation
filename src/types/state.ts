@@ -110,6 +110,7 @@ export interface CapturedChordTake {
   readonly startSubdiv: number;   // 0..15
   readonly durSixteenths: number; // 1..16
   readonly degreeIdx: number;
+  readonly chromaticKind?: ChromaticChordKind;
   readonly registerRow: RegisterRow;
   readonly inversion: InversionModifier;
   readonly extensions: readonly ExtensionModifier[];
@@ -352,6 +353,7 @@ export type InessaCommand =
   | {
       type: 'TRIGGER_PAD';
       degreeIdx: number;
+      chromaticKind?: ChromaticChordKind;
       registerRow: RegisterRow;
       inversion?: InversionModifier;
       toggleExtension?: ExtensionModifier;

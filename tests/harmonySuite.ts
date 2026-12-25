@@ -2501,7 +2501,58 @@ const CASES: SuiteCase[] = [
       assert(roundTripped.project.chords.bars[2].chromaticKind === 'V_OF_V', 'chromaticKind lost in .inessa round-trip');
       assert(roundTripped.project.chords.bars[10].inversion === '2nd', 'I6/4 inversion lost in .inessa round-trip');
 
-      return `${seenRomans.size} distinct chord labels across 72 AUTO takes (${invBars} inverted, ${secDomBars} sec-dom, ${borrowedBars} borrowed/N6, ${viiBars} vii°; transpose & .inessa lossless)`;
+      // Regression: TRIGGER_PAD downstream re-voicing (Bar N -> Bar N+1) MUST preserve followBar.chromaticKind!
+      const afterBar2Edit = runSeq(
+        [
+          { type: 'SET_WRITE_CURSOR', barIdx: 1, subdiv: 0 },
+          { type: 'TRIGGER_PAD', degreeIdx: 3, registerRow: 'C3' },
+        ],
+        cMaj
+      );
+      const revoicedBar3 = afterBar2Edit.chords.bars[2];
+      assert(
+        revoicedBar3.roman === 'V6/5/V' && revoicedBar3.chromaticKind === 'V_OF_V',
+        `TRIGGER_PAD downstream re-voice dropped Bar 3 chromaticKind: got ${revoicedBar3.roman} (${revoicedBar3.chromaticKind})`
+      );
+      assert(
+        revoicedBar3.voicingMidi.some((m) => ((m % 12) + 12) % 12 === 6) && revoicedBar3.parallelClean,
+        `Bar 3 V6/5/V must retain F# (pc 6) and 0 parallels after Bar 2 edit: [${revoicedBar3.voicingMidi.join(',')}]`
+      );
+
+      const afterBar9Edit = runSeq(
+        [
+          { type: 'SET_WRITE_CURSOR', barIdx: 8, subdiv: 0 },
+          { type: 'TRIGGER_PAD', degreeIdx: 5, registerRow: 'C3' },
+        ],
+        afterBar2Edit
+      );
+      const revoicedBar10 = afterBar9Edit.chords.bars[9];
+      assert(
+        revoicedBar10.roman === 'iv' &&
+          revoicedBar10.chromaticKind === 'BORROW_IV' &&
+          revoicedBar10.voicingMidi.some((m) => ((m % 12) + 12) % 12 === 8),
+        `TRIGGER_PAD downstream re-voice dropped Bar 10 borrowed iv: got ${revoicedBar10.roman}`
+      );
+
+      // Toggling inversion modifier on a chromatic bar preserves chromaticKind (V6/5/V -> V7/V)
+      const afterModToggle = runSeq(
+        [
+          { type: 'SET_WRITE_CURSOR', barIdx: 2, subdiv: 0 },
+          {
+            type: 'TOGGLE_CELL_MODIFIER',
+            degreeIdx: revoicedBar3.degreeIdx,
+            registerRow: revoicedBar3.registerRow,
+            modifier: 'R',
+          },
+        ],
+        afterBar9Edit
+      );
+      assert(
+        afterModToggle.chords.bars[2].roman === 'V7/V' && afterModToggle.chords.bars[2].chromaticKind === 'V_OF_V',
+        `TOGGLE_CELL_MODIFIER on Bar 3 should preserve V_OF_V (V7/V), got ${afterModToggle.chords.bars[2].roman}`
+      );
+
+      return `${seenRomans.size} distinct chord labels across 72 AUTO takes (${invBars} inverted, ${secDomBars} sec-dom, ${borrowedBars} borrowed/N6, ${viiBars} vii°; transpose, downstream re-voice & .inessa lossless)`;
     },
   },
   {

@@ -1219,6 +1219,7 @@ export function reduceSnapshot(state: InessaSnapshot, cmd: InessaCommand): Iness
         const builtSlot: BarSlot = Object.freeze({
           barIdx: bIdx,
           degreeIdx: take.degreeIdx,
+          ...(take.chromaticKind !== undefined ? { chromaticKind: take.chromaticKind } : {}),
           roman: take.roman,
           functionTag: take.functionTag,
           registerRow: take.registerRow,
@@ -2435,6 +2436,11 @@ export function reduceSnapshot(state: InessaSnapshot, cmd: InessaCommand): Iness
         stepIdx: targetBarIdx,
       });
 
+      const isModifierEditOnSamePad =
+        isSamePad && (cmd.inversion !== undefined || cmd.toggleExtension !== undefined);
+      const targetChromaticKind: ChromaticChordKind | undefined =
+        cmd.chromaticKind ?? (isModifierEditOnSamePad ? curBar.chromaticKind : undefined);
+
       const builtSlot = buildBarSlot({
         barIdx: targetBarIdx,
         prevBar,
@@ -2442,6 +2448,7 @@ export function reduceSnapshot(state: InessaSnapshot, cmd: InessaCommand): Iness
         mode: state.key.mode,
         minorVariant: state.key.minorVariant,
         degreeIdx: cmd.degreeIdx,
+        chromaticKind: targetChromaticKind,
         registerRow: cmd.registerRow,
         inversion,
         extensions,
@@ -2516,6 +2523,7 @@ export function reduceSnapshot(state: InessaSnapshot, cmd: InessaCommand): Iness
             mode: state.key.mode,
             minorVariant: state.key.minorVariant,
             degreeIdx: followBar.degreeIdx,
+            chromaticKind: followBar.chromaticKind,
             registerRow: followBar.registerRow,
             inversion: followBar.inversion,
             extensions: followBar.extensions,
@@ -2580,6 +2588,7 @@ export function reduceSnapshot(state: InessaSnapshot, cmd: InessaCommand): Iness
         startSubdiv: targetSubdiv,
         durSixteenths,
         degreeIdx: newSlot.degreeIdx,
+        ...(newSlot.chromaticKind !== undefined ? { chromaticKind: newSlot.chromaticKind } : {}),
         registerRow: newSlot.registerRow,
         inversion: newSlot.inversion,
         extensions: newSlot.extensions,
