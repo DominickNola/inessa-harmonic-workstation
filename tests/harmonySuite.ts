@@ -7,8 +7,10 @@ import {
 import {
   DEGREE_TEMPLATES,
   computeICV,
+  encodeChromaticCode,
   fillChordPitchClassesO1,
   getChordTeachingBrief,
+  getChromaticSeventhPc,
   getDegreeColorFamily,
   getEdgeFlightWhy,
   getPrimaryNextEdges,
@@ -1951,7 +1953,8 @@ const CASES: SuiteCase[] = [
                 else if (e === 'alt') extMask |= 1 << 4;
                 else if (e === 'diss') extMask |= 1 << 5;
               }
-              const scratch = fillChordPitchClassesO1(tonicPc, isMajor, isNat, cur.degreeIdx, extMask);
+              const chromCode = encodeChromaticCode(cur.chromaticKind);
+              const scratch = fillChordPitchClassesO1(tonicPc, isMajor, isNat, cur.degreeIdx, extMask, undefined, chromCode);
               let soundingMask = 0;
               for (const midi of cur.voicingMidi) {
                 const pc = ((midi % 12) + 12) % 12;
@@ -1968,7 +1971,7 @@ const CASES: SuiteCase[] = [
                 `Key ${tonicPc}/${mode} take ${take + 1} bar ${b + 1} (${cur.roman}): split-3rd cluster in [${cur.voicingMidi.join(',')}]`
               );
               // Every labeled 7th chord must sound its 7th
-              if (cur.extensions.includes('7th') || cur.degreeIdx === 4) {
+              if (cur.extensions.includes('7th') || (chromCode === 0 && cur.degreeIdx === 4)) {
                 const seventhPc = scratch.pcs[3];
                 assert(
                   (soundingMask & (1 << seventhPc)) !== 0,
@@ -2014,9 +2017,12 @@ const CASES: SuiteCase[] = [
                 cur.voicingMidi[0] >= 36 && cur.voicingMidi[0] <= 58,
                 `Key ${tonicPc}/${mode} take ${take + 1} bar ${b + 1}: bass ${cur.voicingMidi[0]} outside 36..58`
               );
-              const is7th = cur.extensions.includes('7th') || cur.degreeIdx === 4 || (cur.degreeIdx === 6 && (isMajor || !isNat));
+              const chromCode = encodeChromaticCode(cur.chromaticKind);
+              const is7th =
+                cur.extensions.includes('7th') ||
+                (chromCode === 0 && (cur.degreeIdx === 4 || (cur.degreeIdx === 6 && (isMajor || !isNat))));
               if (is7th) {
-                const scratch = fillChordPitchClassesO1(tonicPc, isMajor, isNat, cur.degreeIdx, 1);
+                const scratch = fillChordPitchClassesO1(tonicPc, isMajor, isNat, cur.degreeIdx, 1, undefined, chromCode);
                 const sevPc = scratch.pcs[3];
                 let sevCount = 0;
                 for (let k = 0; k < Math.min(4, cur.voicingMidi.length); k++) {
@@ -2031,7 +2037,9 @@ const CASES: SuiteCase[] = [
               if (b > 0) {
                 const prev = snap.chords.bars[b - 1];
                 if (
+                  !prev.chromaticKind &&
                   prev.degreeIdx === 6 &&
+                  !cur.chromaticKind &&
                   (cur.degreeIdx === 0 || cur.degreeIdx === 7) &&
                   ((prev.voicingMidi[0] % 12) + 12) % 12 === ltPc
                 ) {
@@ -2355,10 +2363,12 @@ const CASES: SuiteCase[] = [
                 ii7ToViiCount++;
               }
 
-              // R6 leading-tone audit on dominant -> tonic/submediant
-              const prevDom = prevBar.degreeIdx === 4 || prevBar.degreeIdx === 6;
-              const curTonic = curBar.degreeIdx === 0 || curBar.degreeIdx === 7;
-              const curSubmed = curBar.degreeIdx === 5;
+              // R6 leading-tone audit on diatonic dominant -> tonic/submediant
+              const prevChrom = encodeChromaticCode(prevBar.chromaticKind);
+              const curChrom = encodeChromaticCode(curBar.chromaticKind);
+              const prevDom = prevChrom === 0 && (prevBar.degreeIdx === 4 || prevBar.degreeIdx === 6);
+              const curTonic = curChrom === 0 && (curBar.degreeIdx === 0 || curBar.degreeIdx === 7);
+              const curSubmed = (curChrom === 0 && curBar.degreeIdx === 5) || curBar.chromaticKind === 'BORROW_BVI';
               if (prevDom && (curTonic || curSubmed)) {
                 const common = Math.min(p.length, n.length);
                 for (let v = 0; v < common; v++) {
@@ -2370,15 +2380,20 @@ const CASES: SuiteCase[] = [
                 }
               }
 
-              // R7 chordal-7th resolution audit across all 7th/9th/11th chords
-              const pTpl = DEGREE_TEMPLATES[prevBar.degreeIdx & 7];
-              const pRootOff = isMajor ? pTpl.rootOffsetMajor : pTpl.rootOffsetMinor;
-              const pSevInt = isMajor ? pTpl.seventhMajor : pTpl.seventhMinorHarm;
-              const sevPc = (tonicPc + pRootOff + pSevInt) % 12;
-              const hasSev = p.some((m) => ((m % 12) + 12) % 12 === sevPc);
-              if (hasSev && (prevBar.extensions.includes('7th') || prevBar.degreeIdx === 4 || prevBar.degreeIdx === 6)) {
+              // R7 chordal-7th resolution audit across all diatonic AND secondary 7th/9th chords
+              let sevPc = -1;
+              if (prevChrom !== 0) {
+                sevPc = getChromaticSeventhPc(tonicPc, isMajor, prevChrom);
+              } else if (prevBar.extensions.includes('7th') || prevBar.degreeIdx === 4 || prevBar.degreeIdx === 6) {
+                const pTpl = DEGREE_TEMPLATES[prevBar.degreeIdx & 7];
+                const pRootOff = isMajor ? pTpl.rootOffsetMajor : pTpl.rootOffsetMinor;
+                const pSevInt = isMajor ? pTpl.seventhMajor : pTpl.seventhMinorHarm;
+                sevPc = (tonicPc + pRootOff + pSevInt) % 12;
+              }
+              const hasSev = sevPc >= 0 && p.some((m) => ((m % 12) + 12) % 12 === sevPc);
+              if (hasSev) {
                 seventhChecked++;
-                const sameRoot = (prevBar.degreeIdx & 7) === (curBar.degreeIdx & 7);
+                const sameRoot = prevChrom === curChrom && (prevBar.degreeIdx & 7) === (curBar.degreeIdx & 7);
                 const common = Math.min(p.length, n.length);
                 for (let v = 0; v < common; v++) {
                   if (((p[v] % 12) + 12) % 12 !== sevPc) continue;
@@ -2417,6 +2432,76 @@ const CASES: SuiteCase[] = [
       assert(ii7ToViiCount === 0, `Expected 0 AUTO ii7 -> vii°7/viiø7 R7/R8 traps, got ${ii7ToViiCount}`);
       assert(r7Count <= 25, `AUTO R7 unresolved 7ths too high: ${r7Count} (expected <= 25 across 72 pieces)`);
       return `72 AUTO pieces + crossbar: R3=${r3Count}, R6=${r6Count}, ii7→vii°=${ii7ToViiCount}, R7=${r7Count}/${seventhChecked} 7th chords`;
+    },
+  },
+  {
+    id: 'auto-chromatic-inversions-variety',
+    title: 'AUTO Harmonic Variety: Inversions (I6/ii6/V6/5/I6/4), Secondary Dominants, Borrowed Chords & vii° Across 24 Keys',
+    tags: ['voice-leading', 'all', '16-bar', 'cadences', 'serialization'],
+    run: () => {
+      const seenRomans = new Set<string>();
+      let invBars = 0;
+      let secDomBars = 0;
+      let borrowedBars = 0;
+      let viiBars = 0;
+
+      for (let tonicPc = 0; tonicPc < 12; tonicPc++) {
+        for (const mode of ['major', 'minor'] as const) {
+          let snap = runSeq([
+            { type: 'TOGGLE_STEP_ARM', armed: true },
+            { type: 'SET_KEY', tonicPc, mode, minorVariant: 'harmonic' },
+            { type: 'SET_AUTO_FREE', mode: 'AUTO' },
+            { type: 'COMPOSE_FRESH' },
+          ]);
+          for (let take = 0; take < 3; take++) {
+            snap = runSeq([{ type: 'COMPOSE_AUTO' }], snap);
+            for (const b of snap.chords.bars) {
+              seenRomans.add(b.roman);
+              if (b.inversion !== 'R') invBars++;
+              if (b.chromaticKind && (b.chromaticKind.startsWith('V_OF_') || b.chromaticKind === 'VII_OF_V')) {
+                secDomBars++;
+              }
+              if (
+                b.chromaticKind === 'BORROW_IV' ||
+                b.chromaticKind === 'BORROW_BVI' ||
+                b.chromaticKind === 'NEAPOLITAN'
+              ) {
+                borrowedBars++;
+              }
+              if (!b.chromaticKind && b.degreeIdx === 6) viiBars++;
+            }
+          }
+        }
+      }
+
+      // Verify every required harmony category actually appears across 3 AUTO takes
+      for (const req of ['I6', 'i6', 'ii6', 'ii°6', 'V6/5', 'I6/4', 'i6/4', 'V7/V', 'V6/5/V', 'V7/vi', 'V7/VI', 'V7/IV', 'V7/iv', 'V7/ii', 'vii°7/V', 'iv', 'bVI', 'bII6', 'vii°7', 'viiø7', 'vii°6/5', 'viiø6/5']) {
+        assert(seenRomans.has(req), `Missing expected AUTO chord vocabulary: ${req}`);
+      }
+
+      // Verify SET_KEY transpose & .inessa JSON serialization preserve chromaticKind + inversions losslessly!
+      const cMaj = runSeq([
+        { type: 'TOGGLE_STEP_ARM', armed: true },
+        { type: 'SET_KEY', tonicPc: 0, mode: 'major' },
+        { type: 'COMPOSE_FRESH' },
+        { type: 'COMPOSE_AUTO' },
+      ]);
+      assert(cMaj.chords.bars[2].roman === 'V6/5/V' && cMaj.chords.bars[2].chromaticKind === 'V_OF_V', 'Expected V6/5/V on Bar 3');
+      assert(cMaj.chords.bars[10].roman === 'I6/4' && cMaj.chords.bars[10].inversion === '2nd', 'Expected Cadential I6/4 on Bar 11');
+      assert(cMaj.chords.bars[9].roman === 'iv' && cMaj.chords.bars[9].chromaticKind === 'BORROW_IV', 'Expected borrowed iv on Bar 10');
+      assert(cMaj.chords.bars[14].roman === 'viiø7', 'Expected viiø7 on Bar 15');
+
+      const transposed = runSeq([{ type: 'SET_KEY', tonicPc: 7, mode: 'major' }], cMaj);
+      assert(transposed.chords.bars[2].roman === 'V6/5/V' && transposed.chords.bars[2].chromaticKind === 'V_OF_V', 'V6/5/V lost on transpose');
+      assert(transposed.chords.bars[10].roman === 'I6/4', 'I6/4 lost on transpose');
+      assert(transposed.chords.bars[9].roman === 'iv' && transposed.chords.bars[9].chromaticKind === 'BORROW_IV', 'Borrowed iv lost on transpose');
+
+      const roundTripped = deserializeProject(serializeProjectToJson(transposed));
+      assert(roundTripped.ok, 'Expected lossless .inessa round-trip');
+      assert(roundTripped.project.chords.bars[2].chromaticKind === 'V_OF_V', 'chromaticKind lost in .inessa round-trip');
+      assert(roundTripped.project.chords.bars[10].inversion === '2nd', 'I6/4 inversion lost in .inessa round-trip');
+
+      return `${seenRomans.size} distinct chord labels across 72 AUTO takes (${invBars} inverted, ${secDomBars} sec-dom, ${borrowedBars} borrowed/N6, ${viiBars} vii°; transpose & .inessa lossless)`;
     },
   },
 ];

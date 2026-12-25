@@ -1,6 +1,7 @@
 import type {
   AutoFreeMode,
   BarSlot,
+  ChromaticChordKind,
   DynamicLevel,
   ExtensionModifier,
   InversionModifier,
@@ -11,6 +12,11 @@ import type {
 } from '../types/state';
 import {
   AuditReasonCode,
+  CHROM_BORROW_BVI,
+  CHROM_BORROW_IV,
+  CHROM_NEAPOLITAN,
+  CHROM_NONE,
+  CHROM_VII_OF_V,
   DEGREE_TEMPLATES,
   EXT_7TH,
   EXT_9TH,
@@ -20,10 +26,13 @@ import {
   REGISTER_BASE_MIDI,
   TRANSITION_LUT,
   computeICVNumericO1,
+  encodeChromaticCode,
   encodeExtensionMask,
   fillChordPitchClassesO1,
   formatICV,
+  getChromaticSeventhPc,
   getRomanLabel,
+  getSecondaryLeadingTonePc,
   lookupTransitionEdge,
   midiToNoteName,
 } from './harmonyLut';
@@ -288,6 +297,151 @@ export function selectNextDegreeNumericO1(
   return out;
 }
 
+export interface AutoArchetypePlanSlot {
+  readonly degreeIdx: number;
+  readonly inversion: InversionModifier;
+  readonly extensions: readonly ExtensionModifier[];
+  readonly chromaticKind?: ChromaticChordKind;
+  readonly allowNinth?: boolean;
+}
+
+/**
+ * Deterministic O(1) 3-Archetype Conservatory 16-Bar Phrase Planner for COMPOSE_AUTO.
+ * Cycles cleanly across 3 distinct classical harmonic plans (all 24 major & minor keys) featuring:
+ *  - Inversions: I6/i6, ii6/ii°6, ii6/5/iiø6/5, V6/5, Cadential I6/4/i6/4, vii°6/5/viiø6/5
+ *  - Secondary Dominants: V7/V, V7/vi (V7/VI), V7/IV (V7/iv), V7/ii, vii°7/V
+ *  - Mode Mixture / Borrowed Chords: iv (Major), bVI (Major), bII6 (Neapolitan 6th in Minor & Major)
+ *  - Leading-Tone Chords: vii°7 / viiø7 & vii°6/5 / viiø6/5
+ * Every archetype holds exactly 25.0% avg tonic downbeat share (max 37.5%, 0 consecutive repeats)
+ * and prepares every chordal 7th & leading tone for textbook resolution.
+ */
+const ARCHETYPE_MAJOR_0: readonly AutoArchetypePlanSlot[] = Object.freeze([
+  { degreeIdx: 0, inversion: 'R',   extensions: [] },
+  { degreeIdx: 3, inversion: 'R',   extensions: [] },
+  { degreeIdx: 1, inversion: '1st', extensions: ['7th'], chromaticKind: 'V_OF_V' }, // V6/5/V (^4 -> #^4 -> ^5!)
+  { degreeIdx: 4, inversion: 'R',   extensions: ['7th'] },
+  { degreeIdx: 5, inversion: 'R',   extensions: [] },
+  { degreeIdx: 1, inversion: '1st', extensions: [] },                               // ii6
+  { degreeIdx: 4, inversion: '1st', extensions: ['7th'] },                          // V6/5
+  { degreeIdx: 0, inversion: 'R',   extensions: [] },
+  { degreeIdx: 5, inversion: 'R',   extensions: [] },                               // vi -> borrowed iv lament!
+  { degreeIdx: 3, inversion: 'R',   extensions: [], chromaticKind: 'BORROW_IV' },   // borrowed iv
+  { degreeIdx: 0, inversion: '2nd', extensions: [] },                               // Cadential I6/4
+  { degreeIdx: 4, inversion: 'R',   extensions: ['7th'] },
+  { degreeIdx: 5, inversion: 'R',   extensions: [] },
+  { degreeIdx: 1, inversion: '1st', extensions: [] },                               // ii6
+  { degreeIdx: 6, inversion: 'R',   extensions: ['7th'] },                          // viiø7
+  { degreeIdx: 0, inversion: 'R',   extensions: [] },
+]);
+
+const ARCHETYPE_MINOR_0: readonly AutoArchetypePlanSlot[] = Object.freeze([
+  { degreeIdx: 0, inversion: 'R',   extensions: [] },
+  { degreeIdx: 3, inversion: 'R',   extensions: [] },
+  { degreeIdx: 1, inversion: '1st', extensions: ['7th'], chromaticKind: 'V_OF_V' }, // V6/5/V (^4 -> #^4 -> ^5!)
+  { degreeIdx: 4, inversion: 'R',   extensions: ['7th'] },
+  { degreeIdx: 5, inversion: 'R',   extensions: [] },
+  { degreeIdx: 1, inversion: '1st', extensions: [] },                               // ii°6
+  { degreeIdx: 4, inversion: '1st', extensions: ['7th'] },                          // V6/5
+  { degreeIdx: 0, inversion: 'R',   extensions: [] },
+  { degreeIdx: 3, inversion: 'R',   extensions: [] },
+  { degreeIdx: 1, inversion: '1st', extensions: [], chromaticKind: 'NEAPOLITAN' },  // bII6
+  { degreeIdx: 0, inversion: '2nd', extensions: [] },                               // Cadential i6/4
+  { degreeIdx: 4, inversion: 'R',   extensions: ['7th'] },
+  { degreeIdx: 5, inversion: 'R',   extensions: [] },
+  { degreeIdx: 1, inversion: '1st', extensions: [] },                               // ii°6
+  { degreeIdx: 6, inversion: 'R',   extensions: ['7th'] },                          // vii°7
+  { degreeIdx: 0, inversion: 'R',   extensions: [] },
+]);
+
+const ARCHETYPE_MAJOR_1: readonly AutoArchetypePlanSlot[] = Object.freeze([
+  { degreeIdx: 0, inversion: 'R',   extensions: [] },
+  { degreeIdx: 6, inversion: '1st', extensions: ['7th'] },                          // viiø6/5
+  { degreeIdx: 0, inversion: '1st', extensions: [] },                               // I6
+  { degreeIdx: 4, inversion: 'R',   extensions: ['7th'] },
+  { degreeIdx: 5, inversion: 'R',   extensions: [], chromaticKind: 'BORROW_BVI' },  // borrowed bVI
+  { degreeIdx: 3, inversion: 'R',   extensions: [], chromaticKind: 'BORROW_IV' },   // borrowed iv
+  { degreeIdx: 4, inversion: 'R',   extensions: ['7th'], allowNinth: true },
+  { degreeIdx: 0, inversion: 'R',   extensions: [] },
+  { degreeIdx: 4, inversion: 'R',   extensions: ['7th'], chromaticKind: 'V_OF_IV' },// V7/IV
+  { degreeIdx: 3, inversion: 'R',   extensions: [] },
+  { degreeIdx: 1, inversion: 'R',   extensions: ['7th'], chromaticKind: 'VII_OF_V' },// vii°7/V
+  { degreeIdx: 4, inversion: 'R',   extensions: ['7th'] },
+  { degreeIdx: 5, inversion: 'R',   extensions: [] },
+  { degreeIdx: 1, inversion: '1st', extensions: ['7th'] },                          // ii6/5
+  { degreeIdx: 4, inversion: 'R',   extensions: ['7th'], allowNinth: true },
+  { degreeIdx: 0, inversion: 'R',   extensions: [] },
+]);
+
+const ARCHETYPE_MINOR_1: readonly AutoArchetypePlanSlot[] = Object.freeze([
+  { degreeIdx: 0, inversion: 'R',   extensions: [] },
+  { degreeIdx: 6, inversion: '1st', extensions: ['7th'] },                          // vii°6/5
+  { degreeIdx: 0, inversion: '1st', extensions: [] },                               // i6
+  { degreeIdx: 4, inversion: 'R',   extensions: ['7th'] },
+  { degreeIdx: 5, inversion: 'R',   extensions: [] },
+  { degreeIdx: 1, inversion: '1st', extensions: ['7th'] },                          // iiø6/5
+  { degreeIdx: 4, inversion: 'R',   extensions: ['7th'], allowNinth: true },
+  { degreeIdx: 0, inversion: 'R',   extensions: [] },
+  { degreeIdx: 4, inversion: 'R',   extensions: ['7th'], chromaticKind: 'V_OF_IV' },// V7/iv
+  { degreeIdx: 3, inversion: 'R',   extensions: [] },
+  { degreeIdx: 1, inversion: 'R',   extensions: ['7th'], chromaticKind: 'VII_OF_V' },// vii°7/V
+  { degreeIdx: 4, inversion: 'R',   extensions: ['7th'] },
+  { degreeIdx: 5, inversion: 'R',   extensions: [] },
+  { degreeIdx: 1, inversion: '1st', extensions: ['7th'] },                          // iiø6/5
+  { degreeIdx: 4, inversion: 'R',   extensions: ['7th'], allowNinth: true },
+  { degreeIdx: 0, inversion: 'R',   extensions: [] },
+]);
+
+const ARCHETYPE_MAJOR_2: readonly AutoArchetypePlanSlot[] = Object.freeze([
+  { degreeIdx: 0, inversion: 'R',   extensions: [] },
+  { degreeIdx: 5, inversion: 'R',   extensions: ['7th'], chromaticKind: 'V_OF_II' },// V7/ii
+  { degreeIdx: 1, inversion: 'R',   extensions: [] },
+  { degreeIdx: 4, inversion: 'R',   extensions: ['7th'] },
+  { degreeIdx: 5, inversion: 'R',   extensions: [] },                               // vi deceptive
+  { degreeIdx: 3, inversion: 'R',   extensions: [] },
+  { degreeIdx: 4, inversion: 'R',   extensions: ['7th'], allowNinth: true },
+  { degreeIdx: 0, inversion: 'R',   extensions: [] },
+  { degreeIdx: 2, inversion: 'R',   extensions: ['7th'], chromaticKind: 'V_OF_VI' },// V7/vi
+  { degreeIdx: 5, inversion: 'R',   extensions: [] },
+  { degreeIdx: 1, inversion: 'R',   extensions: ['7th'], chromaticKind: 'V_OF_V' }, // V7/V
+  { degreeIdx: 4, inversion: 'R',   extensions: ['7th'] },
+  { degreeIdx: 0, inversion: '1st', extensions: [] },                               // I6 (^3 -> ^4 into bII6!)
+  { degreeIdx: 1, inversion: '1st', extensions: [], chromaticKind: 'NEAPOLITAN' },  // bII6
+  { degreeIdx: 4, inversion: 'R',   extensions: ['7th'] },
+  { degreeIdx: 0, inversion: 'R',   extensions: [] },
+]);
+
+const ARCHETYPE_MINOR_2: readonly AutoArchetypePlanSlot[] = Object.freeze([
+  { degreeIdx: 0, inversion: 'R',   extensions: [] },
+  { degreeIdx: 5, inversion: 'R',   extensions: [] },
+  { degreeIdx: 1, inversion: '1st', extensions: [] },                               // ii°6
+  { degreeIdx: 4, inversion: 'R',   extensions: ['7th'] },
+  { degreeIdx: 5, inversion: 'R',   extensions: [] },                               // VI deceptive
+  { degreeIdx: 3, inversion: 'R',   extensions: [] },
+  { degreeIdx: 4, inversion: 'R',   extensions: ['7th'], allowNinth: true },
+  { degreeIdx: 0, inversion: 'R',   extensions: [] },
+  { degreeIdx: 2, inversion: 'R',   extensions: ['7th'], chromaticKind: 'V_OF_VI' },// V7/VI
+  { degreeIdx: 5, inversion: 'R',   extensions: [] },
+  { degreeIdx: 1, inversion: 'R',   extensions: ['7th'], chromaticKind: 'V_OF_V' }, // V7/V
+  { degreeIdx: 4, inversion: 'R',   extensions: ['7th'] },
+  { degreeIdx: 0, inversion: '1st', extensions: [] },                               // i6 (^b3 -> ^4 into bII6!)
+  { degreeIdx: 1, inversion: '1st', extensions: [], chromaticKind: 'NEAPOLITAN' },  // bII6
+  { degreeIdx: 4, inversion: 'R',   extensions: ['7th'] },
+  { degreeIdx: 0, inversion: 'R',   extensions: [] },
+]);
+
+export function selectAutoArchetypeSlotO1(
+  variantIdx: number,
+  barIdx: number,
+  isMajor: boolean,
+  isNaturalMinor: boolean
+): AutoArchetypePlanSlot | null {
+  if (barIdx < 0 || barIdx >= 16 || (!isMajor && isNaturalMinor)) return null;
+  const v = ((variantIdx % 3) + 3) % 3;
+  if (v === 0) return (isMajor ? ARCHETYPE_MAJOR_0 : ARCHETYPE_MINOR_0)[barIdx];
+  if (v === 1) return (isMajor ? ARCHETYPE_MAJOR_1 : ARCHETYPE_MINOR_1)[barIdx];
+  return (isMajor ? ARCHETYPE_MAJOR_2 : ARCHETYPE_MINOR_2)[barIdx];
+}
+
 /**
  * Zero-Allocation O(1) Deterministic SATB + Extension Voicing Solver.
  * Uses 12-bit integer pitch-class bitmasks (`pcMask`) and fixed stack-style `Uint8Array(6)`
@@ -308,7 +462,9 @@ export function solveVoicingNumericO1(
   motionCode: 0 | 1 | 2 | 3 | 4, // 0=CONTRARY, 1=OBLIQUE, 2=PARALLEL, 3=SIMILAR, 4=AUTO (Functional)
   wedgeExchCode: 0 | 1 | 2,  // 0=OFF, 1=WEDGE, 2=EXCH
   out: NumericVoicingBuffer = DEFAULT_SOLVE_OUT,
-  motionDir: 1 | -1 = 1
+  motionDir: 1 | -1 = 1,
+  chromaticCode: number = CHROM_NONE,
+  prevChromaticCode: number = CHROM_NONE
 ): NumericVoicingBuffer {
   const tpl = DEGREE_TEMPLATES[degreeIdx & 7];
   fillChordPitchClassesO1(
@@ -317,7 +473,8 @@ export function solveVoicingNumericO1(
     isNaturalMinor,
     degreeIdx,
     extMask,
-    PC_SCRATCH_OBJ
+    PC_SCRATCH_OBJ,
+    chromaticCode
   );
   const pcMask = PC_SCRATCH_OBJ.pcMask;
   const pcCount = PC_SCRATCH_OBJ.count;
@@ -358,18 +515,33 @@ export function solveVoicingNumericO1(
   const leadingTonePc = (normTonicPc + 11) % 12;
   const solvedBassPc = ((bassPc % 12) + 12) % 12;
   const prevBassPc = hasPrev ? ((prevBass % 12) + 12) % 12 : -1;
-  const isDominantClass = degreeIdx === 4 || degreeIdx === 6;
+  const isDominantClass = chromaticCode === CHROM_NONE && (degreeIdx === 4 || degreeIdx === 6);
+  const curSecLtPc = getSecondaryLeadingTonePc(normTonicPc, isMajor, chromaticCode);
+  const prevSecLtPc = hasPrev ? getSecondaryLeadingTonePc(normTonicPc, isMajor, prevChromaticCode) : -1;
+  const prevSecLtResolves = prevSecLtPc >= 0 && (pcMask & (1 << ((prevSecLtPc + 1) % 12))) !== 0;
+  // Textbook applied-dominant resolution (e.g. V7/V -> V7): #^4 may soften chromatically by -1 to natural ^4 (7th of V7)!
+  const prevSecLtSoftens = prevSecLtPc >= 0 && (pcMask & (1 << ((prevSecLtPc + 11) % 12))) !== 0;
 
-  // T4: Keep leading-tone bass <= 57 so ^7 -> ^1 (+1st) always resolves cleanly within the 36..58 bass range!
-  const bassMax =
-    isDominantClass && (isMajor || !isNaturalMinor) && solvedBassPc === leadingTonePc ? 57 : 58;
-  const resolvesLtBass =
+  // T4: Keep leading-tone bass (primary ^7 or secondary LT) <= 57 so +1st resolution stays cleanly in 36..58!
+  const isLtBass =
+    (isDominantClass && (isMajor || !isNaturalMinor) && solvedBassPc === leadingTonePc) ||
+    (curSecLtPc >= 0 && solvedBassPc === curSecLtPc);
+  const bassMax = isLtBass ? 57 : 58;
+  const resolvesPrimaryLtBass =
     hasPrev &&
+    prevChromaticCode === CHROM_NONE &&
     (prevDegree === 4 || prevDegree === 6) &&
     (isMajor || !isNaturalMinor) &&
     prevBassPc === leadingTonePc &&
     solvedBassPc === normTonicPc &&
     prevBass + 1 <= 58;
+  const resolvesSecLtBass =
+    hasPrev &&
+    prevSecLtPc >= 0 &&
+    prevBassPc === prevSecLtPc &&
+    solvedBassPc === (prevSecLtPc + 1) % 12 &&
+    prevBass + 1 <= 58;
+  const resolvesLtBass = resolvesPrimaryLtBass || resolvesSecLtBass;
 
   const primaryBass = resolvesLtBass
     ? prevBass + 1
@@ -382,34 +554,46 @@ export function solveVoicingNumericO1(
   // R3 (hidden outer 5th/8ve), and R10 (>12st bass leap) are unified solver costs.
   const b6Pc = (normTonicPc + 8) % 12;
   const isHarmonicMinor = !isMajor && !isNaturalMinor;
-  const prevWasDom = hasPrev && (prevDegree === 4 || prevDegree === 6) && (isMajor || !isNaturalMinor);
-  const resolvesDomToTonic = prevWasDom && (degreeIdx === 0 || degreeIdx === 7);
-  const resolvesDomToDecep = prevWasDom && degreeIdx === 5;
+  const prevWasDom =
+    hasPrev && prevChromaticCode === CHROM_NONE && (prevDegree === 4 || prevDegree === 6) && (isMajor || !isNaturalMinor);
+  const resolvesDomToTonic = prevWasDom && chromaticCode === CHROM_NONE && (degreeIdx === 0 || degreeIdx === 7);
+  const resolvesDomToDecep =
+    prevWasDom && (degreeIdx === 5 || chromaticCode === CHROM_BORROW_BVI);
   const resolvesLtAnyExit = prevWasDom && degreeIdx !== prevDegree && (pcMask & (1 << leadingTonePc)) === 0;
+  const isDiminishedChord =
+    chromaticCode === CHROM_VII_OF_V ||
+    (chromaticCode === CHROM_NONE &&
+      ((degreeIdx === 6 && (isMajor || !isNaturalMinor)) || (degreeIdx === 1 && !isMajor)));
 
-  // T4: Track the chordal 7th pitch class of ANY preceding 7th chord (dominant OR non-dominant!)
+  // T4: Track the chordal 7th pitch class of ANY preceding 7th chord (diatonic OR secondary chromatic!)
   const prevSopPc = hasPrev ? ((prevSop % 12) + 12) % 12 : -1;
   const prevAltoPc = hasPrev ? ((prevVoicing[2] % 12) + 12) % 12 : -1;
   const prevTenorPc = hasPrev ? ((prevVoicing[1] % 12) + 12) % 12 : -1;
   let prevChordSeventhPc = -1;
   if (hasPrev && prevDegree >= 0) {
-    const pTpl = DEGREE_TEMPLATES[prevDegree & 7];
-    const pRootOff = isMajor
-      ? pTpl.rootOffsetMajor
-      : prevDegree === 6 && isNaturalMinor
-        ? 10
-        : pTpl.rootOffsetMinor;
-    const pSevInt = isMajor
-      ? pTpl.seventhMajor
-      : isNaturalMinor
-        ? pTpl.seventhMinorNat
-        : pTpl.seventhMinorHarm;
-    const candPrevSevPc = (normTonicPc + pRootOff + pSevInt) % 12;
+    let candPrevSevPc = -1;
+    if (prevChromaticCode !== CHROM_NONE) {
+      candPrevSevPc = getChromaticSeventhPc(normTonicPc, isMajor, prevChromaticCode);
+    } else {
+      const pTpl = DEGREE_TEMPLATES[prevDegree & 7];
+      const pRootOff = isMajor
+        ? pTpl.rootOffsetMajor
+        : prevDegree === 6 && isNaturalMinor
+          ? 10
+          : pTpl.rootOffsetMinor;
+      const pSevInt = isMajor
+        ? pTpl.seventhMajor
+        : isNaturalMinor
+          ? pTpl.seventhMinorNat
+          : pTpl.seventhMinorHarm;
+      candPrevSevPc = (normTonicPc + pRootOff + pSevInt) % 12;
+    }
     if (
-      prevBassPc === candPrevSevPc ||
-      prevTenorPc === candPrevSevPc ||
-      prevAltoPc === candPrevSevPc ||
-      prevSopPc === candPrevSevPc
+      candPrevSevPc >= 0 &&
+      (prevBassPc === candPrevSevPc ||
+        prevTenorPc === candPrevSevPc ||
+        prevAltoPc === candPrevSevPc ||
+        prevSopPc === candPrevSevPc)
     ) {
       prevChordSeventhPc = candPrevSevPc;
     }
@@ -541,12 +725,20 @@ export function solveVoicingNumericO1(
             Math.abs(sopDelta) === 3 &&
             ((prevSopPc === leadingTonePc && sPc === b6Pc) || (prevSopPc === b6Pc && sPc === leadingTonePc))
           ) {
-            sCost += 150;
+            sCost += 260;
             sHardViol = 1;
           }
           if ((resolvesDomToTonic || resolvesDomToDecep || resolvesLtAnyExit) && prevSopPc === leadingTonePc && candSop !== prevSop + 1) {
             sCost += 72;
             sHardViol = 1;
+          }
+          if (
+            prevSecLtResolves &&
+            prevSopPc === prevSecLtPc &&
+            candSop !== prevSop + 1 &&
+            !(prevSecLtSoftens && candSop === prevSop - 1)
+          ) {
+            sCost += 55;
           }
           if (
             prevChordSeventhPc >= 0 &&
@@ -621,7 +813,7 @@ export function solveVoicingNumericO1(
               Math.abs(altoDelta) === 3 &&
               ((prevAltoPc === leadingTonePc && aPc === b6Pc) || (prevAltoPc === b6Pc && aPc === leadingTonePc))
             ) {
-              aTendCost += 150;
+              aTendCost += 260;
               aHardViol = 1;
             }
             if (resolvesDomToDecep) {
@@ -634,6 +826,14 @@ export function solveVoicingNumericO1(
                 aTendCost += 46;
                 aHardViol = 1;
               }
+            }
+            if (
+              prevSecLtResolves &&
+              prevAltoPc === prevSecLtPc &&
+              candAlto !== prevAlto + 1 &&
+              !(prevSecLtSoftens && candAlto === prevAlto - 1)
+            ) {
+              aTendCost += 45;
             }
             if (
               prevChordSeventhPc >= 0 &&
@@ -695,7 +895,7 @@ export function solveVoicingNumericO1(
                 Math.abs(tenorDelta) === 3 &&
                 ((prevTenorPc === leadingTonePc && tPc === b6Pc) || (prevTenorPc === b6Pc && tPc === leadingTonePc))
               ) {
-                cost += 150;
+                cost += 260;
                 hardViol = 1;
               }
               if (resolvesDomToDecep) {
@@ -708,6 +908,14 @@ export function solveVoicingNumericO1(
                   cost += 46;
                   hardViol = 1;
                 }
+              }
+              if (
+                prevSecLtResolves &&
+                prevTenorPc === prevSecLtPc &&
+                candTenor !== prevTenor + 1 &&
+                !(prevSecLtSoftens && candTenor === prevTenor - 1)
+              ) {
+                cost += 45;
               }
               if (
                 prevChordSeventhPc >= 0 &&
@@ -725,9 +933,11 @@ export function solveVoicingNumericO1(
             const mask = (1 << solvedBassPc) | (1 << tPc) | (1 << aPc) | (1 << sPc);
             for (let c = 0; c < coreCheckCount; c++) {
               if ((mask & (1 << PCS_SCRATCH[c])) === 0) {
-                // Missing 5th is tolerable in complete 7th chords; missing 3rd is strictly penalized (R11:V)
-                if (c === 1) hardViol = 1;
-                cost += c === 2 && coreCheckCount >= 4 ? 12 : c === 1 ? 120 : 54;
+                // Missing 3rd (R11:V) and missing labeled 7th (R14m) are strictly penalized;
+                // diminished/half-diminished chords (iiø7, vii°7, viiø7, vii°7/V) also require their b5!
+                if (c === 1 || c === 3) hardViol = 1;
+                const fifthMissCost = isDiminishedChord ? 65 : 12;
+                cost += c === 2 && coreCheckCount >= 4 ? fifthMissCost : c === 1 || c === 3 ? 120 : 54;
               }
             }
 
@@ -745,7 +955,7 @@ export function solveVoicingNumericO1(
               }
             }
 
-            // Deceptive cadence (V7 -> VI/vi): reward textbook doubled 3rd (^1 = normTonicPc)
+            // Deceptive cadence (V7 -> VI/vi/bVI): reward textbook doubled 3rd (^1 = normTonicPc)
             if (resolvesDomToDecep && enforceStrictParallels) {
               let thirdCount = 0;
               if (solvedBassPc === normTonicPc) thirdCount++;
@@ -755,9 +965,38 @@ export function solveVoicingNumericO1(
               if (thirdCount < 2) cost += 24;
             }
 
-            // Second-inversion triads (6/4): gently prefer textbook doubled bass (5th of chord)
+            // Textbook inversion & tendency doubling craft (Cadential 6/4, Neapolitan bII6, ii6/ii°6, I6, minor iv)
+            if (inversionCode === 0 && coreCheckCount === 3 && !resolvesDomToDecep) {
+              // Root-position triad: gently prefer textbook doubled root (cuts R11:I & avoids dual-P5 traps into viiø6/5)
+              if (tPc === solvedBassPc || aPc === solvedBassPc || sPc === solvedBassPc) cost -= 6;
+            }
             if (inversionCode === 2 && coreCheckCount === 3) {
-              if (tPc === solvedBassPc || aPc === solvedBassPc || sPc === solvedBassPc) cost -= 4;
+              // Cadential 6/4: double the bass (^5)
+              if (tPc === solvedBassPc || aPc === solvedBassPc || sPc === solvedBassPc) cost -= 12;
+            } else if (inversionCode === 1 && coreCheckCount === 3) {
+              const bassDoubled = tPc === solvedBassPc || aPc === solvedBassPc || sPc === solvedBassPc;
+              if (chromaticCode === CHROM_NEAPOLITAN) {
+                // Neapolitan bII6: double the bass (^4), avoid doubling altered root ^b2
+                if (bassDoubled) cost -= 12;
+                let b2Count = 0;
+                if (tPc === PCS_SCRATCH[0]) b2Count++;
+                if (aPc === PCS_SCRATCH[0]) b2Count++;
+                if (sPc === PCS_SCRATCH[0]) b2Count++;
+                if (b2Count > 1) cost += 12;
+              } else if (chromaticCode === CHROM_NONE && degreeIdx === 1) {
+                // ii6 / ii°6: double the bass (^4)
+                if (bassDoubled) cost -= 10;
+              } else if (chromaticCode === CHROM_NONE && (degreeIdx === 0 || degreeIdx === 7) && isMajor) {
+                // Major I6: avoid doubling the 3rd in the bass
+                if (bassDoubled) cost += 10;
+              }
+            } else if (chromaticCode === CHROM_NONE && degreeIdx === 3 && isHarmonicMinor) {
+              // Minor iv: avoid doubling ^b6 (3rd of iv), which traps two voices against ^7 (aug-2nd R9) on iv -> V7
+              let b6Count = 0;
+              if (tPc === b6Pc) b6Count++;
+              if (aPc === b6Pc) b6Count++;
+              if (sPc === b6Pc) b6Count++;
+              if (b6Count > 1) cost += 18;
             }
 
             // Never double the leading tone (^7) on Dominant / Leading-tone chords!
@@ -775,16 +1014,34 @@ export function solveVoicingNumericO1(
               // Textbook V7 voicing craft:
               // (1) Avoid placing ^7 in Tenor at MIDI <= 46 (its +1 tonic target 45..47 collides with the
               //     lowest reachable Tonic bass in A/Bb/B keys since tonic-12 < 36).
-              // (2) Avoid a 6-semitone T=^7 .. S=^4 tritone pincer on V7, which leaves zero chord-tone space
-              //     for Alto when ^7↑^1 and ^4↓^3 resolve inward on a deceptive V7 -> vi/VI cadence.
-              if (degreeIdx === 4 && (isMajor || !isNaturalMinor) && tPc === leadingTonePc) {
-                if (candTenor <= 46) cost += 32;
-                if (coreCheckCount >= 4 && sPc === PCS_SCRATCH[3] && candSop - candTenor <= 6) cost += 32;
+              // (2) Avoid a 6-semitone T=^7 .. S=^4 tritone pincer on V7 (crushes Alto on V7 -> vi/VI).
+              // (3) Avoid incomplete V7 doubling root ^5 in Alto directly above 7th ^4 in Tenor (traps V7 -> vi/VI
+              //     into B/A parallel octave vs T/A overlap + unresolved 7th).
+              if (degreeIdx === 4 && (isMajor || !isNaturalMinor)) {
+                if (tPc === leadingTonePc) {
+                  if (candTenor <= 46) cost += 32;
+                  if (coreCheckCount >= 4 && sPc === PCS_SCRATCH[3] && candSop - candTenor <= 6) cost += 58;
+                }
+                if (coreCheckCount >= 4 && tPc === PCS_SCRATCH[3] && aPc === PCS_SCRATCH[0]) {
+                  cost += 28;
+                }
+              }
+            } else if (curSecLtPc >= 0) {
+              // Never double the secondary leading tone on V7/x or vii°7/V!
+              let secLtCount = 0;
+              if (solvedBassPc === curSecLtPc) secLtCount++;
+              if (tPc === curSecLtPc) secLtCount++;
+              if (aPc === curSecLtPc) secLtCount++;
+              if (sPc === curSecLtPc) secLtCount++;
+              if (secLtCount > 1) {
+                cost += 75 * (secLtCount - 1);
+                hardViol = 1;
               }
             }
 
-            // Smooth inner-voice voice leading & strict upper-voice choral spacing (T-A <= 12st, A-S <= 12st; R5)
+            // Smooth inner-voice voice leading, singing Tenor floor (>= C3 / 48), & strict upper spacing (R5 <= 12st)
             cost += Math.abs(candAlto - prevAlto) * 0.55 + Math.abs(candTenor - prevTenor) * 0.55;
+            if (candTenor < 48) cost += (48 - candTenor) * 1.4;
             if (candSop - candAlto > 12) { cost += 95; hardViol = 1; }
             if (candAlto - candTenor > 12) { cost += 95; hardViol = 1; }
 
@@ -995,6 +1252,7 @@ export function buildBarSlot(params: {
   mode: 'minor' | 'major';
   minorVariant: 'harmonic' | 'natural';
   degreeIdx: number;
+  chromaticKind?: ChromaticChordKind;
   registerRow: RegisterRow;
   inversion: InversionModifier;
   extensions: readonly ExtensionModifier[];
@@ -1013,6 +1271,8 @@ export function buildBarSlot(params: {
   const tpl = DEGREE_TEMPLATES[params.degreeIdx & 7];
   const extMask = encodeExtensionMask(params.extensions);
   const motionDir: MotionDirection = params.motionDir ?? 1;
+  const chromaticCode = encodeChromaticCode(params.chromaticKind);
+  const prevChromaticCode = encodeChromaticCode(params.prevBar?.chromaticKind);
   const solved = solveVoicingNumericO1(
     params.prevBar ? params.prevBar.voicingMidi : null,
     params.prevBar ? params.prevBar.voicingMidi.length : 0,
@@ -1028,7 +1288,9 @@ export function buildBarSlot(params: {
     motionToCode(params.motion),
     wedgeToCode(params.wedgeExch),
     DEFAULT_SOLVE_OUT,
-    motionDir
+    motionDir,
+    chromaticCode,
+    prevChromaticCode
   );
 
   const voicingCopy: number[] = new Array(solved.count);
@@ -1041,35 +1303,49 @@ export function buildBarSlot(params: {
   // Sync reported extensions to the pitch classes actually sounding in voicingCopy
   const isMajor = params.mode === 'major';
   const isNaturalMinor = params.minorVariant === 'natural';
-  const rootOffset = isMajor
-    ? tpl.rootOffsetMajor
-    : params.degreeIdx === 6 && isNaturalMinor
-      ? 10
-      : tpl.rootOffsetMinor;
-  const rootPc = (((params.tonicPc + rootOffset) % 12) + 12) % 12;
-  const seventhInt = isMajor
-    ? tpl.seventhMajor
-    : isNaturalMinor
-      ? tpl.seventhMinorNat
-      : tpl.seventhMinorHarm;
-  const ninthInt = !isMajor && params.degreeIdx === 4 ? 13 : 14;
-  const thirteenthInt = !isMajor ? 20 : 21;
-
   const actualExtensions: ExtensionModifier[] = [];
-  for (let i = 0; i < params.extensions.length; i++) {
-    const ext = params.extensions[i];
-    if (ext === '7th') {
-      if ((soundingPcMask & (1 << ((rootPc + seventhInt) % 12))) !== 0) actualExtensions.push(ext);
-    } else if (ext === '9th') {
-      if ((soundingPcMask & (1 << ((rootPc + ninthInt) % 12))) !== 0) actualExtensions.push(ext);
-    } else if (ext === '11th') {
-      if ((soundingPcMask & (1 << ((rootPc + 17) % 12))) !== 0) actualExtensions.push(ext);
-    } else if (ext === '13th') {
-      if ((soundingPcMask & (1 << ((rootPc + thirteenthInt) % 12))) !== 0) actualExtensions.push(ext);
-    } else if (ext === 'alt') {
-      if ((soundingPcMask & (1 << ((rootPc + 13) % 12))) !== 0) actualExtensions.push(ext);
-    } else if (ext === 'diss') {
-      if ((soundingPcMask & (1 << ((rootPc + 6) % 12))) !== 0) actualExtensions.push(ext);
+  if (chromaticCode !== CHROM_NONE) {
+    const chromSevPc = getChromaticSeventhPc(((params.tonicPc % 12) + 12) % 12, isMajor, chromaticCode);
+    if (chromSevPc >= 0 && (soundingPcMask & (1 << chromSevPc)) !== 0) {
+      actualExtensions.push('7th');
+    } else if (
+      (chromaticCode === CHROM_BORROW_IV || chromaticCode === CHROM_BORROW_BVI) &&
+      params.extensions.includes('7th')
+    ) {
+      const bRoot = (((params.tonicPc + (chromaticCode === CHROM_BORROW_IV ? 5 : 8)) % 12) + 12) % 12;
+      const bSev = (bRoot + (chromaticCode === CHROM_BORROW_IV ? 10 : 11)) % 12;
+      if ((soundingPcMask & (1 << bSev)) !== 0) actualExtensions.push('7th');
+    }
+  } else {
+    const rootOffset = isMajor
+      ? tpl.rootOffsetMajor
+      : params.degreeIdx === 6 && isNaturalMinor
+        ? 10
+        : tpl.rootOffsetMinor;
+    const rootPc = (((params.tonicPc + rootOffset) % 12) + 12) % 12;
+    const seventhInt = isMajor
+      ? tpl.seventhMajor
+      : isNaturalMinor
+        ? tpl.seventhMinorNat
+        : tpl.seventhMinorHarm;
+    const ninthInt = !isMajor && params.degreeIdx === 4 ? 13 : 14;
+    const thirteenthInt = !isMajor ? 20 : 21;
+
+    for (let i = 0; i < params.extensions.length; i++) {
+      const ext = params.extensions[i];
+      if (ext === '7th') {
+        if ((soundingPcMask & (1 << ((rootPc + seventhInt) % 12))) !== 0) actualExtensions.push(ext);
+      } else if (ext === '9th') {
+        if ((soundingPcMask & (1 << ((rootPc + ninthInt) % 12))) !== 0) actualExtensions.push(ext);
+      } else if (ext === '11th') {
+        if ((soundingPcMask & (1 << ((rootPc + 17) % 12))) !== 0) actualExtensions.push(ext);
+      } else if (ext === '13th') {
+        if ((soundingPcMask & (1 << ((rootPc + thirteenthInt) % 12))) !== 0) actualExtensions.push(ext);
+      } else if (ext === 'alt') {
+        if ((soundingPcMask & (1 << ((rootPc + 13) % 12))) !== 0) actualExtensions.push(ext);
+      } else if (ext === 'diss') {
+        if ((soundingPcMask & (1 << ((rootPc + 6) % 12))) !== 0) actualExtensions.push(ext);
+      }
     }
   }
 
@@ -1078,14 +1354,30 @@ export function buildBarSlot(params: {
     params.mode,
     params.minorVariant,
     params.inversion,
-    actualExtensions
+    actualExtensions,
+    params.chromaticKind
   );
+
+  const functionTag: BarSlot['functionTag'] =
+    params.chromaticKind === 'V_OF_V' ||
+    params.chromaticKind === 'V_OF_VI' ||
+    params.chromaticKind === 'V_OF_IV' ||
+    params.chromaticKind === 'V_OF_II'
+      ? 'DOMINANT'
+      : params.chromaticKind === 'VII_OF_V'
+        ? 'LEADING'
+        : params.chromaticKind === 'BORROW_IV' || params.chromaticKind === 'NEAPOLITAN'
+          ? 'PREDOMINANT'
+          : params.chromaticKind === 'BORROW_BVI'
+            ? 'SUBMEDIANT'
+            : tpl.functionTag;
 
   return Object.freeze({
     barIdx: params.barIdx,
     degreeIdx: params.degreeIdx,
+    ...(params.chromaticKind !== undefined ? { chromaticKind: params.chromaticKind } : {}),
     roman,
-    functionTag: tpl.functionTag,
+    functionTag,
     registerRow: params.registerRow,
     inversion: params.inversion,
     extensions: Object.freeze(actualExtensions),

@@ -714,8 +714,9 @@ export function evaluateMelodySubdivZeroAlloc(
     if (sameDirParallel) {
       const altOct = bass > prevBass ? pacNote - 12 : pacNote + 12;
       const altMin = Math.max(55, bass + 12);
+      const altMax = Math.max(pacMax, 86);
       chosenMidi =
-        altOct >= altMin && altOct <= pacMax && !hasMelodyBassParallel(prevBass, prevMelApprox, bass, altOct)
+        altOct >= altMin && altOct <= altMax && !hasMelodyBassParallel(prevBass, prevMelApprox, bass, altOct)
           ? altOct
           : pickChordToneAvoidingBassParallel(curVoicing, curCount, targetMidi, minMidi, pacMax, prevBass, prevMelApprox, bass);
     } else {

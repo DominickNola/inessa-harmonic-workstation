@@ -1,6 +1,7 @@
 import type {
   BarSlot,
   CapturedChordTake,
+  ChromaticChordKind,
   DynamicLevel,
   ExtensionModifier,
   InessaCommand,
@@ -32,7 +33,7 @@ import {
   TENOR_PATTERN_ORDER,
 } from './satbRhythms';
 import { atomicSchedule } from './scheduleBuffer';
-import { buildBarSlot, selectNextDegreeO1 } from './voiceLeading';
+import { buildBarSlot, selectAutoArchetypeSlotO1, selectNextDegreeO1 } from './voiceLeading';
 
 const MAX_HISTORY = 64;
 const MAX_CAPTURE_BUFFER = 64;
@@ -520,6 +521,16 @@ function reprojectAllBars(state: InessaSnapshot, regenerateDegrees = false): rea
       overrideUsed = next.overrideUsed;
     }
 
+    const preservedChrom: ChromaticChordKind | undefined =
+      regenerateDegrees
+        ? undefined
+        : state.key.mode === 'minor' &&
+            (existing.chromaticKind === 'V_OF_II' ||
+              existing.chromaticKind === 'BORROW_IV' ||
+              existing.chromaticKind === 'BORROW_BVI')
+          ? undefined
+          : existing.chromaticKind;
+
     const rebuilt = buildBarSlot({
       barIdx: i,
       prevBar: lastNonEmptyBar,
@@ -527,6 +538,7 @@ function reprojectAllBars(state: InessaSnapshot, regenerateDegrees = false): rea
       mode: state.key.mode,
       minorVariant: state.key.minorVariant,
       degreeIdx,
+      chromaticKind: preservedChrom,
       registerRow,
       inversion: existing.inversion,
       extensions,
@@ -680,6 +692,7 @@ function rebuildSingleBar(
     mode: state.key.mode,
     minorVariant: state.key.minorVariant,
     degreeIdx: existing.degreeIdx,
+    chromaticKind: existing.chromaticKind,
     registerRow: existing.registerRow,
     inversion: existing.inversion,
     extensions: nextExtensions,
@@ -736,6 +749,7 @@ function rebuildSingleBar(
       mode: state.key.mode,
       minorVariant: state.key.minorVariant,
       degreeIdx: follow.degreeIdx,
+      chromaticKind: follow.chromaticKind,
       registerRow: follow.registerRow,
       inversion: follow.inversion,
       extensions: follow.extensions,
@@ -3428,11 +3442,31 @@ export function reduceSnapshot(state: InessaSnapshot, cmd: InessaCommand): Iness
         }
 
         let degreeIdx = 0;
+        let chromaticKind: ChromaticChordKind | undefined = undefined;
+        let inversion: InversionModifier = 'R';
         let registerRow: RegisterRow = regTarget > 0.66 ? 'C4' : regTarget < 0.33 ? 'C2' : 'C3';
         let extensions: ExtensionModifier[] = [];
         let overrideUsed = false;
 
-        if (!prevWritten) {
+        const archSlot =
+          !isPartialFill && !isSubBracket
+            ? selectAutoArchetypeSlotO1(
+                nextChordGlyph - 2,
+                i,
+                state.key.mode === 'major',
+                state.key.minorVariant === 'natural'
+              )
+            : null;
+
+        if (archSlot) {
+          degreeIdx = archSlot.degreeIdx;
+          chromaticKind = archSlot.chromaticKind;
+          inversion = archSlot.inversion;
+          extensions =
+            archSlot.allowNinth && disTarget > 0.52
+              ? [...archSlot.extensions, '9th']
+              : [...archSlot.extensions];
+        } else if (!prevWritten) {
           degreeIdx = 0;
         } else if (i === totalBars - 1 && !isSubBracket) {
           degreeIdx = 0;
@@ -3459,8 +3493,9 @@ export function reduceSnapshot(state: InessaSnapshot, cmd: InessaCommand): Iness
           mode: state.key.mode,
           minorVariant: state.key.minorVariant,
           degreeIdx,
+          chromaticKind,
           registerRow,
-          inversion: 'R',
+          inversion,
           extensions,
           regTarget,
           disTarget,

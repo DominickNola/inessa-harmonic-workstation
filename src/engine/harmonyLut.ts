@@ -1,4 +1,4 @@
-import type { BarSlot, ExtensionModifier, InversionModifier, RegisterRow } from '../types/state';
+import type { BarSlot, ChromaticChordKind, ExtensionModifier, InversionModifier, RegisterRow } from '../types/state';
 
 export const NOTE_NAMES = ['C', 'C#', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B'] as const;
 
@@ -7,6 +7,45 @@ export const enum AuditReasonCode {
   STRICT_EDGE = 1,
   OVERRIDE_EDGE = 2,
   FREE_LEAP = 3,
+}
+
+/** Pure numeric chromatic chord code for zero-allocation O(1) solver paths */
+export const CHROM_NONE       = 0;
+export const CHROM_V_OF_V     = 1;
+export const CHROM_V_OF_VI    = 2;
+export const CHROM_V_OF_IV    = 3;
+export const CHROM_V_OF_II    = 4;
+export const CHROM_VII_OF_V   = 5;
+export const CHROM_BORROW_IV  = 6;
+export const CHROM_BORROW_BVI = 7;
+export const CHROM_NEAPOLITAN = 8;
+
+export function encodeChromaticCode(kind?: ChromaticChordKind): number {
+  switch (kind) {
+    case 'V_OF_V': return CHROM_V_OF_V;
+    case 'V_OF_VI': return CHROM_V_OF_VI;
+    case 'V_OF_IV': return CHROM_V_OF_IV;
+    case 'V_OF_II': return CHROM_V_OF_II;
+    case 'VII_OF_V': return CHROM_VII_OF_V;
+    case 'BORROW_IV': return CHROM_BORROW_IV;
+    case 'BORROW_BVI': return CHROM_BORROW_BVI;
+    case 'NEAPOLITAN': return CHROM_NEAPOLITAN;
+    default: return CHROM_NONE;
+  }
+}
+
+export function decodeChromaticCode(code: number): ChromaticChordKind | undefined {
+  switch (code) {
+    case CHROM_V_OF_V: return 'V_OF_V';
+    case CHROM_V_OF_VI: return 'V_OF_VI';
+    case CHROM_V_OF_IV: return 'V_OF_IV';
+    case CHROM_V_OF_II: return 'V_OF_II';
+    case CHROM_VII_OF_V: return 'VII_OF_V';
+    case CHROM_BORROW_IV: return 'BORROW_IV';
+    case CHROM_BORROW_BVI: return 'BORROW_BVI';
+    case CHROM_NEAPOLITAN: return 'NEAPOLITAN';
+    default: return undefined;
+  }
 }
 
 export interface DegreeTemplate {
@@ -382,8 +421,51 @@ export function fillChordPitchClassesO1(
   isNaturalMinor: boolean,
   degreeIdx: number,
   extMask: number,
-  out: ChordPitchClassScratch = DEFAULT_PC_SCRATCH
+  out: ChordPitchClassScratch = DEFAULT_PC_SCRATCH,
+  chromaticCode: number = CHROM_NONE
 ): ChordPitchClassScratch {
+  const normTonic = ((tonicPc % 12) + 12) % 12;
+  out.pcMask = 0;
+  out.count = 0;
+
+  // Secondary Dominants & Mode-Mixture / Neapolitan Chords (pure O(1) table-free arithmetic)
+  if (chromaticCode !== CHROM_NONE) {
+    let rootOff = 0;
+    let third = 4;
+    let fifth = 7;
+    let sev = -1; // -1 = triad
+    let tension = 0.62;
+
+    if (chromaticCode === CHROM_V_OF_V) {
+      rootOff = 2; third = 4; fifth = 7; sev = 10; tension = 0.78;
+    } else if (chromaticCode === CHROM_V_OF_VI) {
+      rootOff = isMajor ? 4 : 3; third = 4; fifth = 7; sev = 10; tension = 0.76;
+    } else if (chromaticCode === CHROM_V_OF_IV) {
+      rootOff = 0; third = 4; fifth = 7; sev = 10; tension = 0.74;
+    } else if (chromaticCode === CHROM_V_OF_II) {
+      rootOff = 9; third = 4; fifth = 7; sev = 10; tension = 0.76;
+    } else if (chromaticCode === CHROM_VII_OF_V) {
+      rootOff = 6; third = 3; fifth = 6; sev = 9; tension = 0.88;
+    } else if (chromaticCode === CHROM_BORROW_IV) {
+      rootOff = 5; third = 3; fifth = 7; sev = (extMask & EXT_7TH) !== 0 ? 10 : -1; tension = 0.52;
+    } else if (chromaticCode === CHROM_BORROW_BVI) {
+      rootOff = 8; third = 4; fifth = 7; sev = (extMask & EXT_7TH) !== 0 ? 11 : -1; tension = 0.46;
+    } else if (chromaticCode === CHROM_NEAPOLITAN) {
+      rootOff = 1; third = 4; fifth = 7; sev = -1; tension = 0.64;
+    }
+
+    const cRoot = (normTonic + rootOff) % 12;
+    pushIntervalToScratch(out, cRoot, 0);
+    pushIntervalToScratch(out, cRoot, third);
+    pushIntervalToScratch(out, cRoot, fifth);
+    if (sev >= 0) {
+      pushIntervalToScratch(out, cRoot, sev);
+      tension += 0.08;
+    }
+    out.tension = tension > 1 ? 1 : tension;
+    return out;
+  }
+
   const tpl = DEGREE_TEMPLATES[degreeIdx & 7];
   const rootOffset = isMajor
     ? tpl.rootOffsetMajor
@@ -391,7 +473,7 @@ export function fillChordPitchClassesO1(
       ? 10
       : tpl.rootOffsetMinor;
 
-  const rootPc = (tonicPc + rootOffset) % 12;
+  const rootPc = (normTonic + rootOffset) % 12;
   const triad = isMajor
     ? tpl.triadMajor
     : isNaturalMinor
@@ -404,8 +486,6 @@ export function fillChordPitchClassesO1(
       ? tpl.seventhMinorNat
       : tpl.seventhMinorHarm;
 
-  out.pcMask = 0;
-  out.count = 0;
   let tension = tpl.baseTension;
 
   pushIntervalToScratch(out, rootPc, triad[0]);
@@ -445,6 +525,41 @@ export function fillChordPitchClassesO1(
 
   out.tension = tension > 1 ? 1 : tension;
   return out;
+}
+
+/** O(1) secondary leading-tone pitch class (-1 if not a secondary dominant/LT chord) */
+export function getSecondaryLeadingTonePc(normTonicPc: number, isMajor: boolean, chromaticCode: number): number {
+  switch (chromaticCode) {
+    case CHROM_V_OF_V:
+    case CHROM_VII_OF_V:
+      return (normTonicPc + 6) % 12; // #^4 -> ^5
+    case CHROM_V_OF_VI:
+      return (normTonicPc + (isMajor ? 8 : 7)) % 12; // #^5 -> ^6 (major) / ^5 -> ^b6 (minor)
+    case CHROM_V_OF_IV:
+      return (normTonicPc + 4) % 12; // ^3 -> ^4
+    case CHROM_V_OF_II:
+      return (normTonicPc + 1) % 12; // #^1 -> ^2
+    default:
+      return -1;
+  }
+}
+
+/** O(1) chordal-7th pitch class for chromatic secondary 7ths (-1 if triad or CHROM_NONE) */
+export function getChromaticSeventhPc(normTonicPc: number, isMajor: boolean, chromaticCode: number): number {
+  switch (chromaticCode) {
+    case CHROM_V_OF_V:
+      return normTonicPc; // ^1 -> ^7
+    case CHROM_V_OF_VI:
+      return (normTonicPc + (isMajor ? 2 : 1)) % 12; // ^2 -> ^1 (major) / ^b2 -> ^1 (minor)
+    case CHROM_V_OF_IV:
+      return (normTonicPc + 10) % 12; // ^b7 -> ^6/^b6
+    case CHROM_V_OF_II:
+      return (normTonicPc + 7) % 12; // ^5 -> ^4
+    case CHROM_VII_OF_V:
+      return (normTonicPc + 3) % 12; // ^b3 -> ^2
+    default:
+      return -1;
+  }
 }
 
 // Reusable scratch buffer for zero-alloc ICV bitmask computation
@@ -507,8 +622,32 @@ export function getRomanLabel(
   mode: 'minor' | 'major',
   minorVariant: 'harmonic' | 'natural',
   inversion: InversionModifier,
-  extensions: readonly ExtensionModifier[]
+  extensions: readonly ExtensionModifier[],
+  chromaticKind?: ChromaticChordKind
 ): string {
+  if (chromaticKind) {
+    const sevFig = inversion === '1st' ? '6/5' : inversion === '2nd' ? '4/3' : '7';
+    const triFig = inversion === '1st' ? '6' : inversion === '2nd' ? '6/4' : '';
+    const isMaj = mode === 'major';
+    switch (chromaticKind) {
+      case 'V_OF_V': return `V${sevFig}/V`;
+      case 'V_OF_VI': return `V${sevFig}/${isMaj ? 'vi' : 'VI'}`;
+      case 'V_OF_IV': return `V${sevFig}/${isMaj ? 'IV' : 'iv'}`;
+      case 'V_OF_II': return `V${sevFig}/ii`;
+      case 'VII_OF_V': return `vii°${sevFig}/V`;
+      case 'BORROW_IV': {
+        const has7 = (encodeExtensionMask(extensions) & EXT_7TH) !== 0;
+        return has7 ? `iv${sevFig}` : `iv${triFig}`;
+      }
+      case 'BORROW_BVI': {
+        const has7 = (encodeExtensionMask(extensions) & EXT_7TH) !== 0;
+        return has7 ? `bVImaj${sevFig}` : `bVI${triFig}`;
+      }
+      case 'NEAPOLITAN':
+        return `bII${triFig}`;
+    }
+  }
+
   const tpl = DEGREE_TEMPLATES[degreeIdx & 7];
   let base =
     mode === 'major'

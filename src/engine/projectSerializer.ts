@@ -245,6 +245,13 @@ function sanitizeBarSlot(raw: unknown, idx: number, warnings: string[]): BarSlot
   }
 
   const degreeIdx = Math.round(clamp(Number(o.degreeIdx), 0, 7, 0));
+  const VALID_CHROMATICS = new Set<string>([
+    'V_OF_V', 'V_OF_VI', 'V_OF_IV', 'V_OF_II', 'VII_OF_V', 'BORROW_IV', 'BORROW_BVI', 'NEAPOLITAN',
+  ]);
+  const chromaticKind =
+    typeof o.chromaticKind === 'string' && VALID_CHROMATICS.has(o.chromaticKind)
+      ? (o.chromaticKind as BarSlot['chromaticKind'])
+      : undefined;
   const registerRow = VALID_REGISTERS.has(o.registerRow as RegisterRow)
     ? (o.registerRow as RegisterRow)
     : 'C3';
@@ -295,6 +302,7 @@ function sanitizeBarSlot(raw: unknown, idx: number, warnings: string[]): BarSlot
   return Object.freeze({
     barIdx: idx,
     degreeIdx,
+    ...(chromaticKind !== undefined ? { chromaticKind } : {}),
     roman,
     functionTag,
     registerRow,

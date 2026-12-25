@@ -30,6 +30,16 @@ export type ChordModifier =
 
 export type InversionModifier = 'R' | '1st' | '2nd';
 export type ExtensionModifier = '7th' | '9th' | '11th' | '13th' | 'alt' | 'diss';
+/** Secondary dominant & mode-mixture chord identities (backward-compatible with degreeIdx 0..7) */
+export type ChromaticChordKind =
+  | 'V_OF_V'
+  | 'V_OF_VI'
+  | 'V_OF_IV'
+  | 'V_OF_II'
+  | 'VII_OF_V'
+  | 'BORROW_IV'
+  | 'BORROW_BVI'
+  | 'NEAPOLITAN';
 
 export type RegisterRow = 'C4' | 'C3' | 'C2';
 export type ArpRate = '1/8' | '1/16' | '1/32';
@@ -126,6 +136,7 @@ export interface CapturedChordTake {
 export interface BarSlot {
   readonly barIdx: number;               // 0..totalBars-1 (16..256)
   readonly degreeIdx: number;            // 0..7 (i, ii, iii, IV, V7, vi, vii°7, i')
+  readonly chromaticKind?: ChromaticChordKind; // Optional secondary dominant / mode-mixture identity
   readonly roman: string;                // Display label
   readonly functionTag: 'TONIC' | 'PREDOMINANT' | 'MEDIANT' | 'DOMINANT' | 'SUBMEDIANT' | 'LEADING';
   readonly registerRow: RegisterRow;
