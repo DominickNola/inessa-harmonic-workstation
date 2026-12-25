@@ -1,0 +1,164 @@
+{
+  "_readme": "Hand-written ground-truth fixtures for the INESSA Independent Theory Checker. Authored by the reviewer. DO NOT EDIT. If you believe a fixture is wrong, write the question in the handoff 'Questions for reviewer' list instead. Pitches are MIDI (C4 = 60). Times are in sixteenths from piece start (16 = one 4/4 bar). notes are listed low->high as [B, T, A, S]. 'at' = index of the destination chord for transition rules, or the chord index for single-chord rules.",
+  "fixtures": [
+    {
+      "id": "F01_clean_major_cadence",
+      "key": { "tonicPc": 0, "mode": "major", "minorVariant": "harmonic" },
+      "checkTransitions": true,
+      "chords": [
+        { "t": 0,  "dur": 16, "notes": [48, 55, 64, 72], "expectId": ["I"] },
+        { "t": 16, "dur": 16, "notes": [53, 57, 65, 72], "expectId": ["IV"] },
+        { "t": 32, "dur": 16, "notes": [55, 59, 62, 67], "expectId": ["V"] },
+        { "t": 48, "dur": 16, "notes": [48, 60, 64, 67], "expectId": ["I"] }
+      ],
+      "expectViolations": []
+    },
+    {
+      "id": "F02_parallel_fifths_and_octaves",
+      "key": { "tonicPc": 0, "mode": "major", "minorVariant": "harmonic" },
+      "checkTransitions": true,
+      "chords": [
+        { "t": 0,  "dur": 16, "notes": [48, 55, 64, 72], "expectId": ["I"] },
+        { "t": 16, "dur": 16, "notes": [50, 57, 65, 74], "expectId": ["ii"] }
+      ],
+      "expectViolations": [
+        { "rule": "R1", "at": 1, "voices": ["B", "T"] },
+        { "rule": "R1", "at": 1, "voices": ["B", "S"] }
+      ]
+    },
+    {
+      "id": "F03_contrary_octaves_and_spacing",
+      "key": { "tonicPc": 0, "mode": "major", "minorVariant": "harmonic" },
+      "checkTransitions": true,
+      "chords": [
+        { "t": 0,  "dur": 16, "notes": [48, 55, 64, 72], "expectId": ["I"] },
+        { "t": 16, "dur": 16, "notes": [43, 59, 62, 79], "expectId": ["V"] }
+      ],
+      "expectViolations": [
+        { "rule": "R2", "at": 1, "voices": ["B", "S"] },
+        { "rule": "R5", "at": 1, "voices": ["A", "S"] }
+      ]
+    },
+    {
+      "id": "F04_hidden_octave_outer_voices",
+      "key": { "tonicPc": 0, "mode": "major", "minorVariant": "harmonic" },
+      "checkTransitions": true,
+      "chords": [
+        { "t": 0,  "dur": 16, "notes": [48, 55, 60, 64], "expectId": ["I"] },
+        { "t": 16, "dur": 16, "notes": [55, 59, 62, 67], "expectId": ["V"] }
+      ],
+      "expectViolations": [
+        { "rule": "R3", "at": 1, "voices": ["B", "S"] }
+      ]
+    },
+    {
+      "id": "F05_soprano_leading_tone_and_seventh_up",
+      "key": { "tonicPc": 0, "mode": "major", "minorVariant": "harmonic" },
+      "checkTransitions": true,
+      "chords": [
+        { "t": 0,  "dur": 16, "notes": [43, 53, 62, 71], "expectId": ["V7"] },
+        { "t": 16, "dur": 16, "notes": [48, 55, 64, 67], "expectId": ["I"] }
+      ],
+      "expectViolations": [
+        { "rule": "R6", "at": 1, "voices": ["S"] },
+        { "rule": "R7", "at": 1, "voices": ["T"] }
+      ]
+    },
+    {
+      "id": "F06_doubled_leading_tone_causes_octaves",
+      "key": { "tonicPc": 0, "mode": "major", "minorVariant": "harmonic" },
+      "checkTransitions": true,
+      "chords": [
+        { "t": 0,  "dur": 16, "notes": [43, 59, 62, 71], "expectId": ["V"] },
+        { "t": 16, "dur": 16, "notes": [48, 60, 64, 72], "expectId": ["I"] }
+      ],
+      "expectViolations": [
+        { "rule": "R8", "at": 0, "voices": ["T", "S"] },
+        { "rule": "R1", "at": 1, "voices": ["T", "S"] }
+      ]
+    },
+    {
+      "id": "F07_minor_deceptive_augmented_second",
+      "key": { "tonicPc": 9, "mode": "minor", "minorVariant": "harmonic" },
+      "checkTransitions": true,
+      "chords": [
+        { "t": 0,  "dur": 16, "notes": [52, 59, 64, 68], "expectId": ["V"] },
+        { "t": 16, "dur": 16, "notes": [53, 57, 60, 65], "expectId": ["VI"] }
+      ],
+      "expectViolations": [
+        { "rule": "R9", "at": 1, "voices": ["S"] },
+        { "rule": "R6", "at": 1, "voices": ["S"] }
+      ]
+    },
+    {
+      "id": "F08_silence_gap_and_cross_bar_chord",
+      "key": { "tonicPc": 0, "mode": "major", "minorVariant": "harmonic" },
+      "checkTransitions": true,
+      "chords": [
+        { "t": 0,  "dur": 16, "notes": [48, 55, 64, 72], "expectId": ["I"] },
+        { "t": 28, "dur": 8,  "notes": [55, 59, 62, 74], "expectId": ["V"] },
+        { "t": 36, "dur": 12, "notes": [48, 60, 64, 72], "expectId": ["I"] }
+      ],
+      "expectViolations": [
+        { "rule": "R13", "from": 16, "to": 28 }
+      ]
+    },
+    {
+      "id": "F09_chord_identification_major_chromatic",
+      "key": { "tonicPc": 0, "mode": "major", "minorVariant": "harmonic" },
+      "checkTransitions": false,
+      "chords": [
+        { "t": 0,   "dur": 16, "notes": [47, 53, 55, 62], "expectId": ["V6/5"] },
+        { "t": 16,  "dur": 16, "notes": [50, 53, 55, 59], "expectId": ["V4/3"] },
+        { "t": 32,  "dur": 16, "notes": [53, 55, 59, 62], "expectId": ["V4/2", "V2"] },
+        { "t": 48,  "dur": 16, "notes": [50, 60, 66, 69], "expectId": ["V7/V"] },
+        { "t": 64,  "dur": 16, "notes": [53, 56, 61, 65], "expectId": ["bII6", "N6"] },
+        { "t": 80,  "dur": 16, "notes": [43, 60, 64, 67], "expectId": ["I6/4", "Cad6/4"] },
+        { "t": 96,  "dur": 16, "notes": [53, 57, 60, 62], "expectId": ["ii6/5"] },
+        { "t": 112, "dur": 16, "notes": [54, 60, 63, 69], "expectId": ["viio7/V"] },
+        { "t": 128, "dur": 16, "notes": [53, 60, 65, 68], "expectId": ["iv"] },
+        { "t": 144, "dur": 16, "notes": [44, 51, 60, 68], "expectId": ["bVI"] }
+      ],
+      "expectViolations": []
+    },
+    {
+      "id": "F10_chord_identification_minor_chromatic",
+      "key": { "tonicPc": 0, "mode": "minor", "minorVariant": "harmonic" },
+      "checkTransitions": false,
+      "chords": [
+        { "t": 0,  "dur": 16, "notes": [44, 60, 66, 72], "expectId": ["It+6"] },
+        { "t": 16, "dur": 16, "notes": [44, 60, 62, 66], "expectId": ["Fr+6"] },
+        { "t": 32, "dur": 16, "notes": [44, 60, 63, 66], "expectId": ["Ger+6"] },
+        { "t": 48, "dur": 16, "notes": [47, 53, 56, 62], "expectId": ["viio7"] },
+        { "t": 64, "dur": 16, "notes": [51, 55, 60, 63], "expectId": ["i6"] },
+        { "t": 80, "dur": 16, "notes": [46, 53, 62, 70], "expectId": ["VII", "bVII"] },
+        { "t": 96, "dur": 16, "notes": [53, 56, 62, 65], "expectId": ["iio6"] }
+      ],
+      "expectViolations": []
+    },
+    {
+      "id": "F11_voice_overlap",
+      "key": { "tonicPc": 0, "mode": "major", "minorVariant": "harmonic" },
+      "checkTransitions": true,
+      "chords": [
+        { "t": 0,  "dur": 16, "notes": [48, 55, 64, 72], "expectId": ["I"] },
+        { "t": 16, "dur": 16, "notes": [53, 65, 69, 72], "expectId": ["IV"] }
+      ],
+      "expectViolations": [
+        { "rule": "R4", "at": 1, "voices": ["T", "A"] }
+      ]
+    },
+    {
+      "id": "F12_clean_minor_cadence",
+      "key": { "tonicPc": 9, "mode": "minor", "minorVariant": "harmonic" },
+      "checkTransitions": true,
+      "chords": [
+        { "t": 0,  "dur": 16, "notes": [45, 57, 60, 64], "expectId": ["i"] },
+        { "t": 16, "dur": 16, "notes": [50, 57, 62, 65], "expectId": ["iv"] },
+        { "t": 32, "dur": 16, "notes": [52, 56, 62, 64], "expectId": ["V7"] },
+        { "t": 48, "dur": 16, "notes": [45, 57, 60, 64], "expectId": ["i"] }
+      ],
+      "expectViolations": []
+    }
+  ]
+}

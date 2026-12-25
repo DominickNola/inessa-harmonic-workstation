@@ -68,3 +68,79 @@
 2. The `6,148`-byte `BinaryScheduleSlot` (`src/engine/scheduleBuffer.ts`) maps 1-to-1 to a `alignas(64) struct BinaryScheduleSlot` swapped via `std::atomic<uint8_t>` triple/double index between the JUCE `MessageManager` / WebView bridge and `AudioProcessor::processBlock`.
 3. `src/engine/projectSerializer.ts` (`Schema v1`) maps directly to `getStateInformation` / `setStateInformation`.
 4. `src/audio/webMidiBus.ts` (`7×128` active-note ledger + `flushChannelMask`) maps directly to sample-accurate `juce::MidiBuffer::addEvent` Note-Off tracking across host transport stops, loop jumps, and per-voice SATB mutes.
+
+---
+
+## 5. NEXT TASK FOR GEMINI — Independent Theory Checker (spec written by the reviewer)
+
+### 5.1 Purpose
+Our 17 suites were written by the same sessions that built the engine, so they mostly prove the engine agrees with itself. Build a **separate checker** that judges the music INESSA actually outputs using textbook common-practice rules (Aldwell/Schachter, Burstein & Straus). It **reports**; it does not grade. The reviewer will audit the checker afterward.
+
+### 5.2 Hard Rules for This Task (non-negotiable)
+1. **Do NOT modify anything in `src/`, `tests/`, or `checker/fixtures/`.** No engine fixes in this task, even if you find bugs. Write them up in the report instead.
+2. **Independence:** no file in `checker/` may import from `src/` **except** `checker/generateCorpus.ts` (which only drives the public store and the MIDI exporter to produce input files). Add a guard step to the npm script that fails if any other `checker/` file contains `from '../src` / `from "../src` / `src/`.
+3. **Rules are fixed.** Implement the definitions in 5.5 exactly. No pass marks, no thresholds that hide findings, no exclusion lists. If a definition seems wrong, implement it as written **and** add the question to 5.9.
+4. **The fixtures are the ground truth.** `checker/fixtures/fixtures.json` was hand-written by the reviewer. Fixture mode must match it exactly. Do not "fix" a fixture to make the checker pass.
+5. Do NOT `git push`. Commit locally only.
+
+### 5.3 Inputs
+- **Fixtures:** `checker/fixtures/fixtures.json` (12 pieces in the normalized format: key + chords `{t, dur, notes[B,T,A,S], expectId[]}` + `expectViolations`). Fixture mode feeds these chords directly into segmentation/rules (bypassing the MIDI parser). `checkTransitions: false` means skip transition rules (R1–R4, R6, R7, R9, R10) but still apply single-sonority rules (R5, R8, R11, R13) and chord ID. Also add a parser self-test by round-tripping at least one generated corpus file.
+- **Engine corpus (MIDI):** `checker/generateCorpus.ts` drives `inessaStore` exactly the way `tests/harmonySuite.ts` does (same commands: `SET_KEY`, `COMPOSE_FRESH`, `COMPOSE_AUTO`, `TRIGGER_PAD`, `SET_WRITE_CURSOR`, `SET_MOD_BASE`, `LOAD_REPERTOIRE`, ...) and writes files with `buildStandardMidiFile` from `src/audio/midiExport.ts`:
+  - 24 keys (12 major + 12 harmonic minor) × 3 consecutive `COMPOSE_AUTO` pieces = 72 pieces.
+  - All 6 repertoire presets.
+  - Scenario `crossbar`: C minor, `COMPOSE_FRESH`, V7 at 3.4 with duration 0.5, then `COMPOSE_AUTO`.
+  - Scenario `partial`: C minor, user writes i, iv, ii°, V7 on Bars 1–4, then `COMPOSE_AUTO`.
+  - Output: `checker/corpus/<name>.mid` + `checker/corpus/manifest.json` with `{ file, scenario, tonicPc, mode, minorVariant, engineRomanPerBar: string[] }` per piece. The checker reads the key from the manifest (metadata only; no engine logic).
+- **Which MIDI track to analyze:** **Track 1 "Inessa Full Harmony" (Ch 1)**, which contains the real sub-bar/cross-bar timing. Write your own Standard MIDI File parser in `checker/` (Format 1, 480 PPQ, running status, meta events). Do not use the SATB tracks 2–5 for analysis (see Known Issue 5.8).
+
+### 5.4 Segmentation
+1. Convert ticks to sixteenths (`120` ticks = 1 sixteenth). Display positions as `bar.beat.sixteenth` (1-based).
+2. A **sonority** = a maximal time span where the set of sounding Ch 1 pitches is constant and non-empty. Sustained notes stay in the set (so a 3.4→4.2 chord is one sonority across the barline).
+3. Voices = sonority pitches sorted ascending. With exactly 4 notes: `B, T, A, S`. With 5–6 notes: run R1–R4 only when both sonorities have the same note count, matching by sorted index; otherwise run R1–R3 on the outer pair (lowest/highest) only and log `INFO texture-change`. With 1–3 notes: outer pair only.
+4. **Transitions** are evaluated between consecutive sonorities, including across a silence shorter than 16 sixteenths. Silences of 16 or more break the chain.
+
+### 5.5 Rules (exact definitions)
+Severity: **V** = violation, **W** = warning, **I** = info. Intervals are in semitones; interval class = `abs(diff) % 12`. "Moves" = pitch changes. "Same direction" = both moves have the same sign.
+
+| ID | Sev | Definition |
+| :--- | :--- | :--- |
+| **R1** | V | **Parallel perfects:** for any voice pair, interval class is 7 (P5) in both sonorities, or 0 (P1/P8/P15) in both, and both voices move in the same direction. |
+| **R1b** | W | **Unequal fifths:** d5 (class 6) → P5 (class 7) in same direction in a pair that includes B. (P5 → d5 is fine.) |
+| **R2** | V | **Contrary perfects:** same perfect class (7→7 or 0→0) in both sonorities, both voices move, opposite directions. |
+| **R3** | V | **Hidden (direct) 5th/8ve, outer voices only:** B and S move in the same direction into class 7 or 0, S moves by more than 2 semitones, and it is not already R1. |
+| **R4** | V | **Overlap:** a voice moves above the previous pitch of the next-higher voice, or below the previous pitch of the next-lower voice (adjacent pairs only). |
+| **R5** | V | **Spacing:** S–A > 12 or A–T > 12 (B–T is exempt). Report the pair. |
+| **R5b** | W | **Range:** B 40–60, T 48–67, A 55–74, S 60–79. |
+| **R6** | V | **Leading tone:** sonority N is dominant function (checker's own ID: V, V7, vii°, vii°7, viiø7, including inversions) and N+1 is I/i or VI/vi. The voice holding ^7 (raised ^7 in minor) must move +1 to ^1. **Exception:** an inner voice (T/A) may move to ^5 if N+1 is I/i (log `INFO frustrated-LT`). |
+| **R7** | V | **Chordal 7th:** in any seventh chord (checker's ID), the voice holding the 7th must step down 1–2 semitones in the next sonority, or stay on the same pitch only if the next sonority has the same root. |
+| **R8** | V | **Doubled leading tone:** ^7 (raised in minor) appears in two or more voices of a dominant-function sonority. Report the voices holding it. |
+| **R9** | V | **Melodic augmented 2nd:** any voice moves exactly 3 semitones between ♭6 and ♮7 (minor keys). |
+| **R9b** | W | **Melodic tritone:** any voice moves exactly 6 semitones. |
+| **R10** | V/W | **Leaps:** any voice > 12 = V. Inner voice (T/A) > 7 = W. |
+| **R11** | V/I | **Completeness/doubling:** triad or 7th chord missing its 3rd = V. Doubled 7th = V. A 7th chord missing its 5th = fine. Root-position triad doubling something other than the root = I. |
+| **R12** | I | **Harmonic rhythm/variety (metrics):** per 8-bar phrase, the share of bars whose downbeat sonority is tonic; the count of consecutive identical downbeat chords (same root + quality + inversion); and a chord-ID histogram. |
+| **R13** | V | **Silence gap:** any span inside the piece (after the first sonority, before the last ends) with no Ch 1 pitch sounding. Report `[from, to)` in sixteenths. |
+| **R14** | I/W | **Label agreement:** checker ID vs `engineRomanPerBar` on each bar's downbeat sonority. A mismatch = W. A chord the checker can't identify, or non-standard vocabulary (e.g. a diminished 7th with an added 9th) = W with the pitch list. |
+| **R15** | V | **Same-pitch overlap:** two Ch 1 note-ons of the same pitch overlapping in time (a note re-struck before its note-off). |
+
+### 5.6 Chord Identification (the checker's own, no engine code)
+- Match the pitch-class set against templates: triads (M, m, °, +); sevenths (dom7, maj7, m7, ø7, °7); extensions as suffixes (9/11/13).
+- Name relative to the key: diatonic numerals; secondary dominants and leading-tone chords (`V/x`, `V7/x`, `vii°7/x` for x = ii, iii, IV, V, vi); Neapolitan (`bII6` / `N6`); augmented sixths (`It+6`, `Fr+6`, `Ger+6`, recognized by ♭6 in the bass plus ♯4); mixture (`iv`, `bVI`, `bVII` in major).
+- Inversion from the bass, using figured bass: `6`, `6/4`, `6/5`, `4/3`, `4/2` (accept `2`).
+- **Comparison normalization** (for fixtures and R14): `♭`→`b`, `°`→`o`, `ø`→`/o`, strip spaces. A fixture `expectId` is a list of accepted aliases.
+
+### 5.7 Outputs, Scripts & Definition of Done
+- `npm run check:theory:fixtures`: runs the independence guard + all 12 fixtures. Each fixture must match `expectViolations` **exactly** (no missing, no extra **V**-level findings; W/I are not compared) and every `expectId`. Exit code 1 on any mismatch, with a diff printout.
+- `npm run check:theory`: guard → generate corpus → analyze → write `checker/reports/theory_report.md` + `theory_report.json`. Always exits 0 (it's a report, not a gate).
+- **Report contents:** (1) a per-rule table: count, rate per 100 transitions, worst 5 pieces; (2) a per-key table; (3) the first 50 violations with `bar.beat.sixteenth`, voices, note names, checker ID vs engine label; (4) all R13 gaps; (5) R12 metrics per scenario; (6) the R14 mismatch list; (7) an **"Engine bugs found"** summary in plain language.
+- **Done when:** `check:theory:fixtures` passes 12/12, the full report is generated, `npm run build` passes and `npm run test:harmony` is still 17/17 (untouched), everything is committed locally (no push), and 5.9 is filled in.
+- Mirror the bundling approach of `scripts/runHarmonyTests.mjs` (esbuild → temp `.mjs` → node). No new runtime dependencies in `package.json` `dependencies`. A dev dependency only if truly needed, and justify it in 5.9.
+
+### 5.8 Known Issue (reviewer note, do NOT fix in this task)
+`src/audio/midiExport.ts` Tracks 2–5 (SATB) write **one note per bar from `voicingMidi`**, ignoring sub-bar `noteEvents` and cross-bar durations. They don't match what Track 1 plays for sub-bar/cross-bar edits. Have the checker log `INFO export-mismatch` per bar where Tracks 2–5 disagree with Track 1's downbeat sonority. This is evidence for a later fix.
+
+### 5.9 Builder's Notes & Questions for Reviewer (Gemini fills this in)
+- Status:
+- Fixture result:
+- Headline findings:
+- Questions / disagreements with rule definitions or fixtures:
