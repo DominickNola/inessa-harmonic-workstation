@@ -213,16 +213,40 @@ public:
 
     void reset() noexcept {
         for (auto& n : activeNotes_) n.active = false;
+        for (auto& n : auditionActiveNotes_) n.active = false;
+        auditionRemainingSamples_ = 0;
         wasPlaying_ = false;
         hasLastEndPpq_ = false;
         lastEndPpq_ = 0.0;
         currentBarAtomic_.store(0, std::memory_order_relaxed);
+        currentBeatAtomic_.store(1, std::memory_order_relaxed);
+        currentSubTickAtomic_.store(0, std::memory_order_relaxed);
+        currentBarPosAtomic_.store(0.0, std::memory_order_relaxed);
         isPlayingAtomic_.store(false, std::memory_order_relaxed);
+    }
+
+    // Message / UI Thread ONLY: wait-free live pad/key audition request (Ch 1 into Ableton Synth)
+    void queueAudition(const uint8_t* notes, int count, uint8_t velocity, int durMs) noexcept {
+        if (notes == nullptr || count <= 0) return;
+        const uint32_t nextIdx = (auditionStagingIdx_.load(std::memory_order_relaxed) ^ 1u) & 1u;
+        auto& cmd = auditionStaging_[nextIdx];
+        const int clampedCount = std::min(count, static_cast<int>(kMaxVoicesPerBar));
+        cmd.count = static_cast<uint8_t>(clampedCount);
+        cmd.velocity = clampMidiVelocity(velocity);
+        cmd.durMs = std::max(50, std::min(4000, durMs));
+        for (int i = 0; i < clampedCount; ++i) {
+            cmd.notes[static_cast<std::size_t>(i)] = clampMidiNote(notes[i]);
+        }
+        auditionStagingIdx_.store(nextIdx, std::memory_order_release);
+        auditionSeq_.fetch_add(1u, std::memory_order_release);
     }
 
     int activeNoteCount() const noexcept {
         int count = 0;
         for (const auto& n : activeNotes_) {
+            if (n.active) ++count;
+        }
+        for (const auto& n : auditionActiveNotes_) {
             if (n.active) ++count;
         }
         return count;
@@ -232,8 +256,31 @@ public:
         return currentBarAtomic_.load(std::memory_order_relaxed);
     }
 
+    int getCurrentBeat() const noexcept {
+        return currentBeatAtomic_.load(std::memory_order_relaxed);
+    }
+
+    int getCurrentSubTick() const noexcept {
+        return currentSubTickAtomic_.load(std::memory_order_relaxed);
+    }
+
+    double getCurrentBarPos() const noexcept {
+        return currentBarPosAtomic_.load(std::memory_order_relaxed);
+    }
+
     bool getIsPlaying() const noexcept {
         return isPlayingAtomic_.load(std::memory_order_relaxed);
+    }
+
+    template <typename EmitFn>
+    void flushAuditionNotes(int sampleOffset, EmitFn&& emit) noexcept {
+        for (auto& n : auditionActiveNotes_) {
+            if (n.active) {
+                emit(ScheduledMidiEvent{sampleOffset, MidiEventKind::NoteOff, n.channel, n.note, 0});
+                n.active = false;
+            }
+        }
+        auditionRemainingSamples_ = 0;
     }
 
     // Flush all active notes + CC 123 at a given sample offset
@@ -247,6 +294,14 @@ public:
                 hadActive = true;
             }
         }
+        for (auto& n : auditionActiveNotes_) {
+            if (n.active) {
+                emit(ScheduledMidiEvent{sampleOffset, MidiEventKind::NoteOff, n.channel, n.note, 0});
+                n.active = false;
+                hadActive = true;
+            }
+        }
+        auditionRemainingSamples_ = 0;
         if (hadActive || wasPlaying_) {
             emit(ScheduledMidiEvent{sampleOffset, MidiEventKind::AllNotesOffCC123, 1, 123, 0});
         }
@@ -261,13 +316,24 @@ public:
     ) noexcept {
         if (numSamples <= 0) return;
 
+        // 0. Service live UI pad/key audition commands cleanly (even while DAW transport is stopped!)
+        processAuditionQueue(transport.sampleRate > 0.0 ? transport.sampleRate : 48000.0, numSamples, emit);
+
         // 1. Wait-free atomic acquire of consistent L1-cache schedule slot (ONCE per block)
         const BinaryScheduleSlot& slot = schedule.acquireReadSlot();
 
-        // 2. Transport stopped -> immediate Note-Offs + CC 123 at sample 0
+        // 2. Transport stopped -> immediate Note-Offs + CC 123 for transport notes at sample 0
         if (!transport.isPlaying || transport.sampleRate <= 0.0 || transport.bpm <= 0.0) {
-            if (wasPlaying_ || activeNoteCount() > 0) {
-                flushAllNotes(0, emit);
+            bool hadTransportActive = false;
+            for (auto& n : activeNotes_) {
+                if (n.active) {
+                    emit(ScheduledMidiEvent{0, MidiEventKind::NoteOff, n.channel, n.note, 0});
+                    n.active = false;
+                    hadTransportActive = true;
+                }
+            }
+            if (hadTransportActive || wasPlaying_) {
+                emit(ScheduledMidiEvent{0, MidiEventKind::AllNotesOffCC123, 1, 123, 0});
             }
             wasPlaying_ = false;
             hasLastEndPpq_ = false;
@@ -383,10 +449,60 @@ private:
     void updateTelemetry(const BinaryScheduleSlot& slot, double ppq) noexcept {
         if (ppq < 0.0) {
             currentBarAtomic_.store(0, std::memory_order_relaxed);
+            currentBeatAtomic_.store(1, std::memory_order_relaxed);
+            currentSubTickAtomic_.store(0, std::memory_order_relaxed);
+            currentBarPosAtomic_.store(0.0, std::memory_order_relaxed);
             return;
         }
         const int64_t absBar = static_cast<int64_t>(std::floor(ppq / kBeatsPerBar));
-        currentBarAtomic_.store(mapToPhraseBar(slot, absBar), std::memory_order_relaxed);
+        const int mappedBar = mapToPhraseBar(slot, absBar);
+        const double beatInBar = ppq - static_cast<double>(absBar) * kBeatsPerBar; // 0..4
+        const int beat1 = std::max(1, std::min(4, static_cast<int>(std::floor(beatInBar)) + 1));
+        const double beatFrac = beatInBar - std::floor(beatInBar);
+        const int subTick = std::max(0, std::min(99, static_cast<int>(std::floor(beatFrac * 100.0))));
+        const double barPos = static_cast<double>(mappedBar) + (beatInBar / kBeatsPerBar);
+
+        currentBarAtomic_.store(mappedBar, std::memory_order_relaxed);
+        currentBeatAtomic_.store(beat1, std::memory_order_relaxed);
+        currentSubTickAtomic_.store(subTick, std::memory_order_relaxed);
+        currentBarPosAtomic_.store(barPos, std::memory_order_relaxed);
+    }
+
+    struct AuditionCommand {
+        uint8_t notes[kMaxVoicesPerBar]{};
+        uint8_t count = 0;
+        uint8_t velocity = 92;
+        int durMs = 400;
+    };
+
+    template <typename EmitFn>
+    void processAuditionQueue(double sampleRate, int numSamples, EmitFn&& emit) noexcept {
+        const uint32_t seq = auditionSeq_.load(std::memory_order_acquire);
+        if (seq != appliedAuditionSeq_) {
+            appliedAuditionSeq_ = seq;
+            flushAuditionNotes(0, emit);
+            const uint32_t idx = auditionStagingIdx_.load(std::memory_order_acquire) & 1u;
+            const AuditionCommand cmd = auditionStaging_[idx];
+            const int durSamples = std::max(
+                64,
+                static_cast<int>(std::llround((static_cast<double>(cmd.durMs) * 0.001) * sampleRate))
+            );
+            for (uint8_t i = 0; i < cmd.count && i < kMaxVoicesPerBar; ++i) {
+                const uint8_t pitch = clampMidiNote(cmd.notes[i]);
+                auditionActiveNotes_[i] = ActiveNote{pitch, 1, 0.0, true};
+                emit(ScheduledMidiEvent{0, MidiEventKind::NoteOn, 1, pitch, clampMidiVelocity(cmd.velocity)});
+            }
+            auditionRemainingSamples_ = durSamples;
+        }
+
+        if (auditionRemainingSamples_ > 0) {
+            if (auditionRemainingSamples_ <= numSamples) {
+                const int offSample = std::max(0, std::min(numSamples - 1, auditionRemainingSamples_ - 1));
+                flushAuditionNotes(offSample, emit);
+            } else {
+                auditionRemainingSamples_ -= numSamples;
+            }
+        }
     }
 
     template <typename EmitFn>
@@ -530,11 +646,21 @@ private:
     }
 
     std::array<ActiveNote, kMaxActiveNotes> activeNotes_{};
+    std::array<ActiveNote, kMaxVoicesPerBar> auditionActiveNotes_{};
+    AuditionCommand auditionStaging_[2]{};
+    std::atomic<uint32_t> auditionStagingIdx_{0};
+    std::atomic<uint32_t> auditionSeq_{0};
+    uint32_t appliedAuditionSeq_ = 0;
+    int auditionRemainingSamples_ = 0;
+
     bool wasPlaying_ = false;
     bool hasLastEndPpq_ = false;
     double lastEndPpq_ = 0.0;
 
     std::atomic<int> currentBarAtomic_{0};
+    std::atomic<int> currentBeatAtomic_{1};
+    std::atomic<int> currentSubTickAtomic_{0};
+    std::atomic<double> currentBarPosAtomic_{0.0};
     std::atomic<bool> isPlayingAtomic_{false};
 };
 

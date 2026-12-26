@@ -13,7 +13,7 @@ inline constexpr const char* kParamSpread      = "spread";
 inline constexpr const char* kParamDissonance  = "dissonance";
 inline constexpr const char* kParamChordsGlyph = "chordsGlyph";
 
-inline constexpr int kPluginStateSchemaVersion = 1;
+inline constexpr int kPluginStateSchemaVersion = 2;
 
 class InessaAudioProcessor final : public juce::AudioProcessor,
                                    private juce::AudioProcessorValueTreeState::Listener {
@@ -57,10 +57,32 @@ public:
     const AtomicDoubleBufferSchedule& getSchedule() const noexcept { return schedule_; }
     const MidiTransportEngine& getTransportEngine() const noexcept { return transportEngine_; }
 
-    // Control actions (safe from UI / Message Thread; audio thread picks up lock-free via paramsDirty_)
+    // Control actions (safe from UI / Message Thread; audio thread picks up lock-free)
     void triggerAutoTake() noexcept;
     void setKey(int tonicPc, bool isMajor, bool isNaturalMinor = false) noexcept;
     void toggleStandalonePlay() noexcept;
+    void setStandalonePlay(bool playing) noexcept;
+
+    // Chunk 2A Full-UI WebView <-> C++ lock-free binary bridge (3,064 raw bytes + 8-byte header)
+    void submitExternalBinarySlot(
+        const uint8_t* raw3064,
+        uint16_t totalBars,
+        uint16_t loopStartBar,
+        uint16_t loopEndBar,
+        uint16_t version
+    ) noexcept;
+
+    void triggerAuditionChord(const uint8_t* notes, int count, uint8_t velocity, int durMs) noexcept;
+
+    // UI/State-thread-only full project JSON persistence (never touched on audio thread!)
+    void setSavedProjectJson(const juce::String& json);
+    juce::String getSavedProjectJson() const;
+
+    // UI parameter write guard so Ableton automation echoes cleanly without feedback loops
+    void setParameterFromUi(const juce::String& paramId, float plainValue);
+    uint32_t getHostParamRevision() const noexcept {
+        return hostParamRevision_.load(std::memory_order_acquire);
+    }
 
     int getAutoTakeCounter() const noexcept { return autoTakeCounter_.load(std::memory_order_acquire); }
     bool getUseAutoArchetype() const noexcept { return useAutoArchetype_.load(std::memory_order_acquire); }
@@ -69,8 +91,9 @@ public:
     bool getIsNaturalMinor() const noexcept { return isNaturalMinor_.load(std::memory_order_acquire); }
     uint32_t getScheduleVersion() const noexcept { return scheduleVersion_.load(std::memory_order_acquire); }
     bool getStandalonePlaying() const noexcept { return standalonePlaying_.load(std::memory_order_acquire); }
+    bool getHasExternalSchedule() const noexcept { return hasExternalSchedule_.load(std::memory_order_acquire); }
 
-    // Wait-free check + zero-allocation rebuild into inactive double-buffer slot (Audio Thread / prepareToPlay)
+    // Wait-free check + zero-allocation publish into inactive double-buffer slot (Audio Thread / prepareToPlay)
     bool applyPendingRevoiceIfNeeded() noexcept;
 
 private:
@@ -85,8 +108,21 @@ private:
     MidiTransportEngine transportEngine_;
     double currentSampleRate_ = 48000.0;
 
-    // Lock-free persisted musical state & dirty flag
+    // Lock-free double-buffer staging for full React WebView binary schedule slots (Message -> Audio Thread)
+    BinaryScheduleSlot externalStaging_[2]{};
+    std::atomic<uint32_t> externalStagingIdx_{0};
+    std::atomic<uint32_t> externalStagingVer_{0};
+    uint32_t appliedExternalVer_ = 0;
+    std::atomic<bool> hasExternalSchedule_{false};
+
+    // UI/State-thread-only full .inessa project JSON (for Ableton .als save/restore)
+    mutable juce::CriticalSection projectJsonLock_;
+    juce::String savedProjectJson_;
+
+    // Lock-free persisted musical state & dirty flags
     std::atomic<bool> paramsDirty_{false};
+    std::atomic<bool> settingParamFromUi_{false};
+    std::atomic<uint32_t> hostParamRevision_{0};
     std::atomic<int> autoTakeCounter_{0};
     std::atomic<bool> useAutoArchetype_{false};
     std::atomic<int> tonicPc_{0};

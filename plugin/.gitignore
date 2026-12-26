@@ -1,3 +1,5 @@
 build/
 build-*/
+web-dist/
+dist-macos/
 .DS_Store

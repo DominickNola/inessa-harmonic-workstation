@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstring>
 
 namespace inessa {
 
@@ -42,6 +43,9 @@ InessaAudioProcessor::InessaAudioProcessor()
 #endif
       ),
       apvts_(*this, nullptr, "INESSA_STATE", createParameterLayout()) {
+    externalStaging_[0].resetDefaults();
+    externalStaging_[1].resetDefaults();
+
     spreadParam_      = apvts_.getRawParameterValue(kParamSpread);
     dissonanceParam_  = apvts_.getRawParameterValue(kParamDissonance);
     chordsGlyphParam_ = apvts_.getRawParameterValue(kParamChordsGlyph);
@@ -63,10 +67,27 @@ InessaAudioProcessor::~InessaAudioProcessor() {
 
 void InessaAudioProcessor::parameterChanged(const juce::String& /*parameterID*/, float /*newValue*/) {
     // Wait-free 1-instruction dirty flag — safe whether called from UI thread or DAW audio-thread automation!
-    paramsDirty_.store(true, std::memory_order_release);
+    if (!settingParamFromUi_.load(std::memory_order_acquire)) {
+        hostParamRevision_.fetch_add(1u, std::memory_order_release);
+        // When running purely headless (no external React schedule loaded), re-voice directly in C++
+        if (!hasExternalSchedule_.load(std::memory_order_acquire)) {
+            paramsDirty_.store(true, std::memory_order_release);
+        }
+    } else if (!hasExternalSchedule_.load(std::memory_order_acquire)) {
+        paramsDirty_.store(true, std::memory_order_release);
+    }
+}
+
+void InessaAudioProcessor::setParameterFromUi(const juce::String& paramId, float plainValue) {
+    if (auto* p = apvts_.getParameter(paramId)) {
+        settingParamFromUi_.store(true, std::memory_order_release);
+        p->setValueNotifyingHost(p->convertTo0to1(plainValue));
+        settingParamFromUi_.store(false, std::memory_order_release);
+    }
 }
 
 void InessaAudioProcessor::triggerAutoTake() noexcept {
+    hasExternalSchedule_.store(false, std::memory_order_relaxed);
     if (useAutoArchetype_.load(std::memory_order_relaxed)) {
         autoTakeCounter_.fetch_add(1, std::memory_order_relaxed);
     } else {
@@ -76,6 +97,7 @@ void InessaAudioProcessor::triggerAutoTake() noexcept {
 }
 
 void InessaAudioProcessor::setKey(int tonicPc, bool isMajor, bool isNaturalMinor) noexcept {
+    hasExternalSchedule_.store(false, std::memory_order_relaxed);
     const int normTonic = ((tonicPc % 12) + 12) % 12;
     tonicPc_.store(normTonic, std::memory_order_relaxed);
     isMajor_.store(isMajor, std::memory_order_relaxed);
@@ -88,7 +110,70 @@ void InessaAudioProcessor::toggleStandalonePlay() noexcept {
     standalonePlaying_.store(!prev, std::memory_order_release);
 }
 
+void InessaAudioProcessor::setStandalonePlay(bool playing) noexcept {
+    standalonePlaying_.store(playing, std::memory_order_release);
+}
+
+void InessaAudioProcessor::submitExternalBinarySlot(
+    const uint8_t* raw3064,
+    uint16_t totalBars,
+    uint16_t loopStartBar,
+    uint16_t loopEndBar,
+    uint16_t version
+) noexcept {
+    if (raw3064 == nullptr) return;
+    const uint32_t nextIdx = (externalStagingIdx_.load(std::memory_order_relaxed) ^ 1u) & 1u;
+    auto& dst = externalStaging_[nextIdx];
+    std::memcpy(&dst, raw3064, 3064);
+
+    const uint16_t clampedBars = static_cast<uint16_t>(std::max<int>(1, std::min<int>(static_cast<int>(kMaxBars), totalBars)));
+    const uint16_t clampedStart = static_cast<uint16_t>(std::max<int>(0, std::min<int>(clampedBars - 1, loopStartBar)));
+    const uint16_t clampedEnd = static_cast<uint16_t>(std::max<int>(clampedStart + 1, std::min<int>(clampedBars, loopEndBar)));
+
+    dst.totalBars = clampedBars;
+    dst.loopStartBar = clampedStart;
+    dst.loopEndBar = clampedEnd;
+    dst.version = version;
+
+    externalStagingIdx_.store(nextIdx, std::memory_order_release);
+    hasExternalSchedule_.store(true, std::memory_order_release);
+    externalStagingVer_.fetch_add(1u, std::memory_order_release);
+}
+
+void InessaAudioProcessor::triggerAuditionChord(
+    const uint8_t* notes,
+    int count,
+    uint8_t velocity,
+    int durMs
+) noexcept {
+    transportEngine_.queueAudition(notes, count, velocity, durMs);
+}
+
+void InessaAudioProcessor::setSavedProjectJson(const juce::String& json) {
+    const juce::ScopedLock sl(projectJsonLock_);
+    savedProjectJson_ = json;
+}
+
+juce::String InessaAudioProcessor::getSavedProjectJson() const {
+    const juce::ScopedLock sl(projectJsonLock_);
+    return savedProjectJson_;
+}
+
 bool InessaAudioProcessor::applyPendingRevoiceIfNeeded() noexcept {
+    // 1. Highest priority: lock-free external binary schedule pushed from full React WebView or restored .als state
+    const uint32_t extVer = externalStagingVer_.load(std::memory_order_acquire);
+    if (extVer != appliedExternalVer_) {
+        appliedExternalVer_ = extVer;
+        const uint32_t idx = externalStagingIdx_.load(std::memory_order_acquire) & 1u;
+        auto& dst = schedule_.acquireWriteSlot();
+        std::memcpy(&dst, &externalStaging_[idx], sizeof(BinaryScheduleSlot));
+        schedule_.commitWriteSlot();
+        scheduleVersion_.fetch_add(1u, std::memory_order_relaxed);
+        paramsDirty_.store(false, std::memory_order_relaxed);
+        return true;
+    }
+
+    // 2. Fallback: native C++ Phase 1 progression solver (when WebView hasn't pushed a custom schedule)
     if (!paramsDirty_.exchange(false, std::memory_order_acq_rel)) {
         return false;
     }
@@ -157,7 +242,7 @@ void InessaAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer,
     juce::ScopedNoDenormals noDenormals;
     buffer.clear();
 
-    // Zero-allocation lock-free re-voicing if any APVTS parameter or control state changed!
+    // Zero-allocation lock-free schedule sync (either external React WebView binary slot or C++ APVTS re-voice)
     applyPendingRevoiceIfNeeded();
 
     HostTransportInfo hostInfo;
@@ -267,6 +352,21 @@ void InessaAudioProcessor::getStateInformation(juce::MemoryBlock& destData) {
     state.setProperty("isMajor", isMajor_.load(std::memory_order_acquire), nullptr);
     state.setProperty("isNaturalMinor", isNaturalMinor_.load(std::memory_order_acquire), nullptr);
 
+    const bool hasExt = hasExternalSchedule_.load(std::memory_order_acquire);
+    state.setProperty("hasExternalSchedule", hasExt, nullptr);
+    if (hasExt) {
+        // Snapshot the latest staged 3,072-byte BinaryScheduleSlot so DAW reopen plays exact chords even with UI closed!
+        const uint32_t idx = externalStagingIdx_.load(std::memory_order_acquire) & 1u;
+        const BinaryScheduleSlot slotCopy = externalStaging_[idx];
+        const juce::String b64 = juce::Base64::toBase64(&slotCopy, sizeof(BinaryScheduleSlot));
+        state.setProperty("externalSlotB64", b64, nullptr);
+    }
+
+    const juce::String json = getSavedProjectJson();
+    if (json.isNotEmpty()) {
+        state.setProperty("projectJson", json, nullptr);
+    }
+
     if (const auto xml = state.createXml()) {
         copyXmlToBinary(*xml, destData);
     }
@@ -294,8 +394,38 @@ void InessaAudioProcessor::setStateInformation(const void* data, int sizeInBytes
     isMajor_.store(restoredMajor, std::memory_order_relaxed);
     isNaturalMinor_.store(restoredNatMin, std::memory_order_relaxed);
 
+    const juce::String restoredJson = tree.getProperty("projectJson", "").toString();
+    setSavedProjectJson(restoredJson);
+
+    bool restoredExternal = false;
+    if (static_cast<bool>(tree.getProperty("hasExternalSchedule", false))) {
+        const juce::String slotB64 = tree.getProperty("externalSlotB64", "").toString();
+        if (slotB64.isNotEmpty()) {
+            juce::MemoryOutputStream decoded;
+            if (juce::Base64::convertFromBase64(decoded, slotB64) &&
+                decoded.getDataSize() == sizeof(BinaryScheduleSlot)) {
+                BinaryScheduleSlot restoredSlot{};
+                std::memcpy(&restoredSlot, decoded.getData(), sizeof(BinaryScheduleSlot));
+                submitExternalBinarySlot(
+                    reinterpret_cast<const uint8_t*>(&restoredSlot),
+                    restoredSlot.totalBars,
+                    restoredSlot.loopStartBar,
+                    restoredSlot.loopEndBar,
+                    restoredSlot.version
+                );
+                restoredExternal = true;
+            }
+        }
+    }
+
+    if (!restoredExternal) {
+        hasExternalSchedule_.store(false, std::memory_order_relaxed);
+    }
+
     apvts_.replaceState(tree);
-    paramsDirty_.store(true, std::memory_order_release);
+    if (!restoredExternal) {
+        paramsDirty_.store(true, std::memory_order_release);
+    }
 }
 
 } // namespace inessa

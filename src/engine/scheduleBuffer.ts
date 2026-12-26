@@ -67,6 +67,8 @@ export const enum CodeU8 {
 }
 
 export interface BinaryScheduleSlot {
+  /** Backing contiguous 3,072-byte ArrayBuffer (offsets 0..3063 mirror C++ BinaryScheduleSlot byte-for-byte) */
+  readonly rawBuffer: ArrayBuffer;
   /** Packed 256 bars x 6 voices = 1,536 bytes */
   readonly barVoices: Uint8Array;
   /** Exact voice count per bar (0..6) = 256 bytes */
@@ -158,6 +160,7 @@ function createSlot(): BinaryScheduleSlot {
   }
 
   return {
+    rawBuffer: raw,
     barVoices,
     barCounts,
     barDurations,

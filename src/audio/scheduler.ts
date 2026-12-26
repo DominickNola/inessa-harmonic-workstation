@@ -20,6 +20,7 @@ import {
   atomicSchedule,
   readBarDissonance,
 } from '../engine/scheduleBuffer';
+import { emitJuceEvent, isJucePluginHost, sendJuceAuditionChord } from '../engine/juceEnv';
 import { inessaStore } from '../engine/stateMachine';
 import { pianoSynth } from './pianoSynth';
 import {
@@ -232,11 +233,19 @@ export class UnifiedScheduler {
     this.visualCount++;
   }
 
+  private externalPlayheadBarPos: number | null = null;
+
+  /** JUCE Plugin Host ONLY: injects DAW sample-accurate playhead bar position for 60-FPS PianoRoll/Corridor lock */
+  setExternalHostPlayhead(barPos: number | null): void {
+    this.externalPlayheadBarPos = barPos;
+  }
+
   /**
    * 60-FPS hardware audio-crystal playhead position in continuous fractional bars.
    * Returns null when stopped; zero allocations, zero React renders, zero lookahead jitter!
    */
   getLivePlayheadBarPos(): number | null {
+    if (this.externalPlayheadBarPos !== null) return this.externalPlayheadBarPos;
     if (!this.isRunning || this.anchorCount === 0) return null;
     const ctx = pianoSynth.getAudioContext();
     const nowAudio = ctx ? ctx.currentTime : performance.now() / 1000;
@@ -375,18 +384,27 @@ export class UnifiedScheduler {
 
   /** Synchronously primes audio and fires an immediate chord for zero-latency pad jamming */
   triggerImmediateChord(voicingMidi: readonly number[], durationRatio = 0.72): void {
-    const ctx = pianoSynth.prime();
     const snap = inessaStore.getSnapshot();
-    if (!snap.audio.primed && pianoSynth.isPrimed()) {
-      inessaStore.dispatch({ type: 'SET_AUDIO_CONFIG', primed: true });
-    }
-
     const effBpm = this.getEffectiveBpm(snap.transport.bpm, snap.transport.ppmFine);
     const barSec = (60 / effBpm) * 4;
     const frac16 = durationRatioToSixteenths(durationRatio) / 16;
     const durSec = Math.max(0.08, barSec * frac16);
     const { pianoVoicing, subBassNote } = this.expandWithDoubleBass(voicingMidi, snap.chords.doubleBass);
     const dynVel = scaleVelocityByDynamic(94, encodeDynamicLevel(snap.voiceLeading.dynamic));
+
+    if (isJucePluginHost()) {
+      const midiNotes =
+        subBassNote !== null && !pianoVoicing.includes(subBassNote)
+          ? [subBassNote, ...pianoVoicing]
+          : pianoVoicing;
+      sendJuceAuditionChord(midiNotes, dynVel, durSec * 1000);
+      return;
+    }
+
+    const ctx = pianoSynth.prime();
+    if (!snap.audio.primed && pianoSynth.isPrimed()) {
+      inessaStore.dispatch({ type: 'SET_AUDIO_CONFIG', primed: true });
+    }
 
     if (ctx) {
       const audioTime = ctx.currentTime + 0.004;
@@ -406,6 +424,11 @@ export class UnifiedScheduler {
   }
 
   start(): void {
+    if (isJucePluginHost()) {
+      emitJuceEvent('toggleStandalonePlay', { play: true });
+      return;
+    }
+
     const ctx = pianoSynth.prime();
     if (!inessaStore.getSnapshot().audio.primed && pianoSynth.isPrimed()) {
       inessaStore.dispatch({ type: 'SET_AUDIO_CONFIG', primed: true });
@@ -449,6 +472,11 @@ export class UnifiedScheduler {
   }
 
   stop(): void {
+    if (isJucePluginHost()) {
+      emitJuceEvent('toggleStandalonePlay', { play: false });
+      return;
+    }
+
     if (this.timerId !== null) {
       window.clearInterval(this.timerId);
       this.timerId = null;
@@ -465,9 +493,13 @@ export class UnifiedScheduler {
 
   /** Zero-latency Salamander audition for piano key clicks, note select/drag, and drawing (Guardrail #4) */
   auditionNote(midi: number, velocity = 94, durSec = 0.28): void {
-    const ctx = pianoSynth.prime();
     const safeMidi = Math.max(21, Math.min(108, Math.round(midi)));
     const safeVel = Math.max(1, Math.min(127, Math.round(velocity)));
+    if (isJucePluginHost()) {
+      sendJuceAuditionChord([safeMidi], safeVel, durSec * 1000);
+      return;
+    }
+    const ctx = pianoSynth.prime();
     if (ctx) {
       const audioTime = ctx.currentTime + 0.003;
       const midiTimeMs = performance.now() + 3;

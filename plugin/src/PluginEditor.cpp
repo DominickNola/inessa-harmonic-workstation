@@ -1,4 +1,5 @@
 #include "PluginEditor.h"
+#include "BinaryData.h"
 #include "PluginWebUiHtml.h"
 #include "engine/UiLabels.h"
 
@@ -11,8 +12,14 @@ namespace inessa {
 namespace {
 
 #if JUCE_WEB_BROWSER
-std::optional<juce::WebBrowserComponent::Resource> servePhase1Resource(const juce::String& path) {
-    if (path == "/" || path == "/index.html") {
+std::optional<juce::WebBrowserComponent::Resource> serveWorkstationResource(const juce::String& path) {
+    if (path == "/" || path == "/index.html" || path.isEmpty()) {
+        if (BinaryData::index_html != nullptr && BinaryData::index_htmlSize > 0) {
+            std::vector<std::byte> bytes(static_cast<std::size_t>(BinaryData::index_htmlSize));
+            std::memcpy(bytes.data(), BinaryData::index_html, bytes.size());
+            return juce::WebBrowserComponent::Resource{std::move(bytes), "text/html; charset=utf-8"};
+        }
+        // Fallback safety net if binary bundle were ever absent
         const char* html = ui::kPhase1WebUiHtml;
         const std::size_t len = std::strlen(html);
         std::vector<std::byte> bytes(len);
@@ -54,7 +61,6 @@ juce::var InessaAudioProcessorEditor::buildUiStateVar(const InessaAudioProcessor
     root->setProperty("autoTake", autoTake);
     root->setProperty("scheduleVersion", static_cast<int>(proc.getScheduleVersion()));
 
-    // Lock-free wait-free read of active 6,148-byte schedule buffer
     const BinaryScheduleSlot& slot = proc.getSchedule().acquireReadSlot();
     const auto descriptors = ui::buildBarUiDescriptors(
         isMajor, isNatMinor, static_cast<double>(dis), useAuto, autoTake
@@ -88,24 +94,65 @@ InessaAudioProcessorEditor::InessaAudioProcessorEditor(InessaAudioProcessor& pro
     : AudioProcessorEditor(&proc), processor_(proc) {
     setWantsKeyboardFocus(false);
     setResizable(true, true);
-    setResizeLimits(620, 340, 1200, 680);
-    setSize(760, 400);
+    setResizeLimits(960, 620, 1480, 940);
+
+    lastHostParamRev_ = processor_.getHostParamRevision();
 
 #if JUCE_WEB_BROWSER
     auto options = juce::WebBrowserComponent::Options{}
         .withBackend(juce::WebBrowserComponent::Options::Backend::defaultBackend)
         .withNativeIntegrationEnabled(true)
-        .withResourceProvider(servePhase1Resource)
+        .withResourceProvider(serveWorkstationResource)
         .withEventListener("uiReady", [this](const juce::var&) {
             uiReady_ = true;
-            pushStateToWebView();
+            const juce::String savedJson = processor_.getSavedProjectJson();
+            if (savedJson.isNotEmpty() && webView_ != nullptr) {
+                auto* obj = new juce::DynamicObject();
+                obj->setProperty("json", savedJson);
+                webView_->emitEventIfBrowserIsVisible("restoreProject", juce::var(obj));
+            }
+            pushHostTransportToWebView();
+        })
+        .withEventListener("syncBinarySlot", [this](const juce::var& payload) {
+            const juce::String b64 = payload.getProperty("b64", "").toString();
+            if (b64.isEmpty()) return;
+            juce::MemoryOutputStream decoded;
+            if (juce::Base64::convertFromBase64(decoded, b64) && decoded.getDataSize() >= 3064) {
+                const uint16_t totalBars = static_cast<uint16_t>(static_cast<int>(payload.getProperty("totalBars", 16)));
+                const uint16_t loopStart = static_cast<uint16_t>(static_cast<int>(payload.getProperty("loopStartBar", 0)));
+                const uint16_t loopEnd   = static_cast<uint16_t>(static_cast<int>(payload.getProperty("loopEndBar", 16)));
+                const uint16_t ver       = static_cast<uint16_t>(static_cast<int>(payload.getProperty("version", 1)));
+                processor_.submitExternalBinarySlot(
+                    static_cast<const uint8_t*>(decoded.getData()),
+                    totalBars,
+                    loopStart,
+                    loopEnd,
+                    ver
+                );
+            }
+        })
+        .withEventListener("syncProjectJson", [this](const juce::var& payload) {
+            const juce::String json = payload.getProperty("json", "").toString();
+            if (json.isNotEmpty()) {
+                processor_.setSavedProjectJson(json);
+            }
+        })
+        .withEventListener("auditionChord", [this](const juce::var& payload) {
+            const auto notesVar = payload.getProperty("notes", juce::var());
+            if (!notesVar.isArray() || notesVar.size() <= 0) return;
+            uint8_t notes[kMaxVoicesPerBar]{};
+            const int count = std::min(static_cast<int>(notesVar.size()), static_cast<int>(kMaxVoicesPerBar));
+            for (int i = 0; i < count; ++i) {
+                notes[i] = static_cast<uint8_t>(std::clamp(static_cast<int>(notesVar[i]), 0, 127));
+            }
+            const uint8_t vel = static_cast<uint8_t>(std::clamp(static_cast<int>(payload.getProperty("velocity", 92)), 1, 127));
+            const int durMs = std::clamp(static_cast<int>(payload.getProperty("durMs", 420)), 50, 4000);
+            processor_.triggerAuditionChord(notes, count, vel, durMs);
         })
         .withEventListener("setParam", [this](const juce::var& payload) {
             const auto id = payload.getProperty("id", "").toString();
             const float val = static_cast<float>(static_cast<double>(payload.getProperty("value", 0.0)));
-            if (auto* p = processor_.getAPVTS().getParameter(id)) {
-                p->setValueNotifyingHost(p->convertTo0to1(val));
-            }
+            processor_.setParameterFromUi(id, val);
         })
         .withEventListener("paramGesture", [this](const juce::var& payload) {
             const auto id = payload.getProperty("id", "").toString();
@@ -123,8 +170,12 @@ InessaAudioProcessorEditor::InessaAudioProcessorEditor(InessaAudioProcessor& pro
             const bool maj = static_cast<bool>(payload.getProperty("isMajor", false));
             processor_.setKey(tonic, maj, false);
         })
-        .withEventListener("toggleStandalonePlay", [this](const juce::var&) {
-            processor_.toggleStandalonePlay();
+        .withEventListener("toggleStandalonePlay", [this](const juce::var& payload) {
+            if (payload.hasProperty("play")) {
+                processor_.setStandalonePlay(static_cast<bool>(payload.getProperty("play", false)));
+            } else {
+                processor_.toggleStandalonePlay();
+            }
         })
         .withEventListener("hostKey", [this](const juce::var& payload) {
             const auto code = payload.getProperty("code", "").toString();
@@ -132,7 +183,6 @@ InessaAudioProcessorEditor::InessaAudioProcessorEditor(InessaAudioProcessor& pro
                 if (processor_.wrapperType == juce::AudioProcessor::wrapperType_Standalone) {
                     processor_.toggleStandalonePlay();
                 } else {
-                    // Release focus back so DAW host transport Spacebar is never trapped by WebView
                     unfocusAllComponents();
                 }
             }
@@ -144,6 +194,10 @@ InessaAudioProcessorEditor::InessaAudioProcessorEditor(InessaAudioProcessor& pro
     webView_->goToURL(juce::WebBrowserComponent::getResourceProviderRoot());
 #endif
 
+    // CRITICAL JUCE FIX: call setSize() AFTER addAndMakeVisible(*webView_) so resized()
+    // immediately sizes the WKWebView on first open (zero initial black screen in Ableton!).
+    setSize(1160, 740);
+    resized();
     startTimerHz(30);
 }
 
@@ -152,11 +206,11 @@ InessaAudioProcessorEditor::~InessaAudioProcessorEditor() {
 }
 
 void InessaAudioProcessorEditor::paint(juce::Graphics& g) {
-    g.fillAll(juce::Colour(0xff0b0d12));
+    g.fillAll(juce::Colour(0xff14161a));
 #if !JUCE_WEB_BROWSER
     g.setColour(juce::Colours::white);
     g.setFont(16.0f);
-    g.drawFittedText("INESSA Harmonic Workstation (Phase 1 Headless Fallback)",
+    g.drawFittedText("INESSA Harmonic Workstation (Headless Fallback)",
                      getLocalBounds().reduced(16), juce::Justification::centred, 2);
 #endif
 }
@@ -169,34 +223,52 @@ void InessaAudioProcessorEditor::resized() {
 #endif
 }
 
-void InessaAudioProcessorEditor::pushStateToWebView() {
+void InessaAudioProcessorEditor::pushHostTransportToWebView() {
 #if JUCE_WEB_BROWSER
     if (webView_ == nullptr || !uiReady_) return;
-    webView_->emitEventIfBrowserIsVisible("inessaState", buildUiStateVar(processor_));
+    auto* obj = new juce::DynamicObject();
+    obj->setProperty("playing", processor_.getTransportEngine().getIsPlaying());
+    obj->setProperty("bar", processor_.getTransportEngine().getCurrentBar());
+    obj->setProperty("beat", processor_.getTransportEngine().getCurrentBeat());
+    obj->setProperty("subTick", processor_.getTransportEngine().getCurrentSubTick());
+    obj->setProperty("barPos", processor_.getTransportEngine().getCurrentBarPos());
+    webView_->emitEventIfBrowserIsVisible("hostTransport", juce::var(obj));
+#endif
+}
+
+void InessaAudioProcessorEditor::pushHostParamsToWebView() {
+#if JUCE_WEB_BROWSER
+    if (webView_ == nullptr || !uiReady_) return;
+    auto* obj = new juce::DynamicObject();
+    obj->setProperty("spread", static_cast<double>(
+        processor_.getAPVTS().getRawParameterValue(kParamSpread)->load(std::memory_order_relaxed)));
+    obj->setProperty("dissonance", static_cast<double>(
+        processor_.getAPVTS().getRawParameterValue(kParamDissonance)->load(std::memory_order_relaxed)));
+    obj->setProperty("chordsGlyph", static_cast<int>(std::lround(
+        processor_.getAPVTS().getRawParameterValue(kParamChordsGlyph)->load(std::memory_order_relaxed))));
+    webView_->emitEventIfBrowserIsVisible("hostParam", juce::var(obj));
 #endif
 }
 
 void InessaAudioProcessorEditor::timerCallback() {
-    const int curBar = processor_.getTransportEngine().getCurrentBar();
     const bool playing = processor_.getTransportEngine().getIsPlaying();
-    const bool standalonePlaying = processor_.getStandalonePlaying();
-    const uint32_t ver = processor_.getScheduleVersion();
-    const float spread = processor_.getAPVTS().getRawParameterValue(kParamSpread)->load(std::memory_order_relaxed);
-    const float dis = processor_.getAPVTS().getRawParameterValue(kParamDissonance)->load(std::memory_order_relaxed);
-    const int glyph = static_cast<int>(std::lround(
-        processor_.getAPVTS().getRawParameterValue(kParamChordsGlyph)->load(std::memory_order_relaxed)));
+    const int bar = processor_.getTransportEngine().getCurrentBar();
+    const int beat = processor_.getTransportEngine().getCurrentBeat();
+    const double barPos = processor_.getTransportEngine().getCurrentBarPos();
 
-    if (curBar != lastBar_ || playing != lastPlaying_ || standalonePlaying != lastStandalonePlaying_ ||
-        ver != lastSchedVer_ || std::fabs(spread - lastSpread_) > 1e-4f ||
-        std::fabs(dis - lastDis_) > 1e-4f || glyph != lastGlyph_) {
-        lastBar_ = curBar;
+    if (playing != lastPlaying_ ||
+        (playing && (bar != lastBar_ || beat != lastBeat_ || std::fabs(barPos - lastBarPos_) > 0.002))) {
         lastPlaying_ = playing;
-        lastStandalonePlaying_ = standalonePlaying;
-        lastSchedVer_ = ver;
-        lastSpread_ = spread;
-        lastDis_ = dis;
-        lastGlyph_ = glyph;
-        pushStateToWebView();
+        lastBar_ = bar;
+        lastBeat_ = beat;
+        lastBarPos_ = barPos;
+        pushHostTransportToWebView();
+    }
+
+    const uint32_t paramRev = processor_.getHostParamRevision();
+    if (paramRev != lastHostParamRev_) {
+        lastHostParamRev_ = paramRev;
+        pushHostParamsToWebView();
     }
 }
 

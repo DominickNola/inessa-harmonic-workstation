@@ -18,12 +18,13 @@ public:
     void paint(juce::Graphics& g) override;
     void resized() override;
 
-    // Shared JSON-ready state builder (also tested directly in Chunk 1E!)
+    // Shared JSON-ready state builder (verified in Chunk 1E tests)
     static juce::var buildUiStateVar(const InessaAudioProcessor& proc);
 
 private:
     void timerCallback() override;
-    void pushStateToWebView();
+    void pushHostTransportToWebView();
+    void pushHostParamsToWebView();
 
     InessaAudioProcessor& processor_;
 
@@ -32,13 +33,11 @@ private:
     bool uiReady_ = false;
 #endif
 
-    int lastBar_ = -1;
-    uint32_t lastSchedVer_ = 0;
     bool lastPlaying_ = false;
-    bool lastStandalonePlaying_ = false;
-    float lastSpread_ = -1.0f;
-    float lastDis_ = -1.0f;
-    int lastGlyph_ = -1;
+    int lastBar_ = -1;
+    int lastBeat_ = -1;
+    double lastBarPos_ = -1.0;
+    uint32_t lastHostParamRev_ = 0;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(InessaAudioProcessorEditor)
 };

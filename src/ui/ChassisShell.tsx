@@ -6,6 +6,7 @@ import { pianoSynth } from '../audio/pianoSynth';
 import { unifiedScheduler } from '../audio/scheduler';
 import { webMidiBus, type MidiOutputInfo } from '../audio/webMidiBus';
 import { BroadcastPublisher } from '../engine/broadcastSync';
+import { emitJuceEvent, initJucePluginBridge, isJucePluginHost } from '../engine/juceBridge';
 import { deserializeProject, downloadProjectPreset } from '../engine/projectSerializer';
 import { formatDurationLabel } from '../engine/satbRhythms';
 import { inessaStore } from '../engine/stateMachine';
@@ -104,9 +105,14 @@ export const ChassisShell: React.FC = () => {
 
   // Subscribe UI to immutable snapshots + forward to BroadcastChannel('inessa-state')
   useEffect(() => {
-    // Begin fetching & zero-crossing-trimming all 25 Salamander Grand Piano samples immediately on boot
-    pianoSynth.preloadOnBoot();
+    const inJuce = isJucePluginHost();
+    // Begin fetching & zero-crossing-trimming all 25 Salamander Grand Piano samples on web boot
+    // (Skipped inside JUCE plugin host where Ableton/DAW owns 100% of audio & MIDI!)
+    if (!inJuce) {
+      pianoSynth.preloadOnBoot();
+    }
     const unsubPiano = pianoSynth.onLoadStatus(setPianoStatus);
+    const teardownJuce = inJuce ? initJucePluginBridge() : () => {};
 
     const publisher = new BroadcastPublisher((msg) => {
       if (msg.kind === 'REQUEST_STATE') {
@@ -136,11 +142,11 @@ export const ChassisShell: React.FC = () => {
       } else {
         setSnapshot(snap);
       }
-      if (snap.audio !== prevAudio) {
+      if (!inJuce && snap.audio !== prevAudio) {
         prevAudio = snap.audio;
         pianoSynth.setConfig(snap.audio.muted, snap.audio.volume, snap.audio.tone);
       }
-      if (snap.midi !== prevMidi) {
+      if (!inJuce && snap.midi !== prevMidi) {
         prevMidi = snap.midi;
         webMidiBus.configure({
           enabled: snap.midi.enabled,
@@ -156,6 +162,7 @@ export const ChassisShell: React.FC = () => {
 
     // Prime audio on first pointer or keyboard gesture so the very first chord never drops
     const handleFirstGesture = () => {
+      if (inJuce) return;
       pianoSynth.prime();
       if (!inessaStore.getSnapshot().audio.primed && pianoSynth.isPrimed()) {
         inessaStore.dispatch({ type: 'SET_AUDIO_CONFIG', primed: true });
@@ -172,7 +179,10 @@ export const ChassisShell: React.FC = () => {
         inessaStore.dispatch({ type: 'ARM_MOD_DEST', dest: null });
       } else if (e.key === ' ' && targetTag !== 'BUTTON' && !isFormTarget) {
         e.preventDefault();
-        if (inessaStore.getSnapshot().transport.playing) {
+        if (inJuce) {
+          (document.activeElement as HTMLElement | null)?.blur?.();
+          emitJuceEvent('hostKey', { code: 'Space' });
+        } else if (inessaStore.getSnapshot().transport.playing) {
           unifiedScheduler.stop();
         } else {
           unifiedScheduler.start();
@@ -188,7 +198,7 @@ export const ChassisShell: React.FC = () => {
           delta,
           fullBar: e.shiftKey,
         });
-        if (nextSnap.transport.playing) {
+        if (!inJuce && nextSnap.transport.playing) {
           unifiedScheduler.jumpToBar(
             nextSnap.interaction.writeCursorBar,
             nextSnap.interaction.writeCursorSubdiv
@@ -206,6 +216,7 @@ export const ChassisShell: React.FC = () => {
     return () => {
       unsub();
       unsubPiano();
+      teardownJuce();
       publisher.destroy();
       window.removeEventListener('pointerdown', handleFirstGesture);
       window.removeEventListener('mousedown', handleFirstGesture);

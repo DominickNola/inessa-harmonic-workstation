@@ -98,6 +98,12 @@ if(INESSA_BUILD_PLUGIN)
         FORMATS                    ${INESSA_PLUGIN_FORMATS}
     )
 
+    juce_add_binary_data(InessaWebUiData
+        SOURCES
+            web-dist/index.html
+    )
+    set_target_properties(InessaWebUiData PROPERTIES POSITION_INDEPENDENT_CODE TRUE)
+
     target_sources(InessaWorkstation
         PRIVATE
             src/PluginProcessor.cpp
@@ -117,6 +123,7 @@ if(INESSA_BUILD_PLUGIN)
     target_link_libraries(InessaWorkstation
         PRIVATE
             inessa_engine
+            InessaWebUiData
             juce::juce_audio_utils
             juce::juce_audio_processors
             juce::juce_gui_extra
@@ -157,4 +164,22 @@ if(INESSA_BUILD_PLUGIN)
         inessa_engine
     )
     add_test(NAME InessaChunk1E COMMAND inessa_chunk1e_tests)
+
+    add_executable(inessa_chunk2a_tests
+        tests/engine_chunk2a_tests.cpp
+    )
+    target_include_directories(inessa_chunk2a_tests PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/src
+        $<TARGET_PROPERTY:InessaWorkstation,INCLUDE_DIRECTORIES>
+        $<TARGET_PROPERTY:InessaWebUiData,INTERFACE_INCLUDE_DIRECTORIES>
+    )
+    target_compile_definitions(inessa_chunk2a_tests PRIVATE
+        $<TARGET_PROPERTY:InessaWorkstation,COMPILE_DEFINITIONS>
+    )
+    target_link_libraries(inessa_chunk2a_tests PRIVATE
+        InessaWorkstation
+        InessaWebUiData
+        inessa_engine
+    )
+    add_test(NAME InessaChunk2A COMMAND inessa_chunk2a_tests)
 endif()
