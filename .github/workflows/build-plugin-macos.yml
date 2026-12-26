@@ -1,0 +1,87 @@
+name: Build INESSA JUCE Plugin (macOS Universal)
+
+on:
+  push:
+    branches: ['main']
+    paths:
+      - 'plugin/**'
+      - '.github/workflows/build-plugin-macos.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-macos:
+    runs-on: macos-14
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Configure CMake (macOS Universal arm64 + x86_64, JUCE 8 WKWebView)
+        run: |
+          cmake -S plugin -B plugin/build-macos \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64" \
+            -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0 \
+            -DINESSA_BUILD_PLUGIN=ON
+
+      - name: Build VST3, AU, Standalone & C++ Parity Tests
+        run: |
+          cmake --build plugin/build-macos --config Release \
+            --target InessaWorkstation_VST3 InessaWorkstation_AU InessaWorkstation_Standalone \
+            inessa_engine_tests inessa_chunk1b_tests inessa_chunk1c_tests inessa_chunk1d_tests inessa_chunk1e_tests \
+            -j$(sysctl -n hw.ncpu)
+
+      - name: Run C++ Parity & Audio-Thread Benchmarks on macOS
+        run: ctest --test-dir plugin/build-macos -C Release --output-on-failure -V
+
+      - name: Ad-hoc codesign & stage macOS release bundle
+        run: |
+          STAGE="plugin/dist-macos"
+          mkdir -p "$STAGE"
+          ARTEFACTS="plugin/build-macos/InessaWorkstation_artefacts/Release"
+          if [ ! -d "$ARTEFACTS" ]; then
+            ARTEFACTS="plugin/build-macos/InessaWorkstation_artefacts"
+          fi
+
+          cp -R "$ARTEFACTS/VST3/INESSA Harmonic Workstation.vst3" "$STAGE/"
+          cp -R "$ARTEFACTS/AU/INESSA Harmonic Workstation.component" "$STAGE/"
+          cp -R "$ARTEFACTS/Standalone/INESSA Harmonic Workstation.app" "$STAGE/"
+
+          codesign --force --deep --sign - "$STAGE/INESSA Harmonic Workstation.vst3"
+          codesign --force --deep --sign - "$STAGE/INESSA Harmonic Workstation.component"
+          codesign --force --deep --sign - "$STAGE/INESSA Harmonic Workstation.app"
+
+          cat > "$STAGE/README_MAC_INSTALL.txt" << 'EOF'
+          INESSA Harmonic Workstation — Phase 1 (macOS Universal: Apple Silicon + Intel)
+          ==============================================================================
+
+          1. Install Plugins:
+             - Copy "INESSA Harmonic Workstation.vst3" to:
+                 ~/Library/Audio/Plug-Ins/VST3/
+             - Copy "INESSA Harmonic Workstation.component" to:
+                 ~/Library/Audio/Plug-Ins/Components/
+             - (Optional) Copy "INESSA Harmonic Workstation.app" to /Applications/
+
+          2. Clear macOS quarantine flag (required once for unsigned CI builds):
+             Open Terminal and run:
+               xattr -cr ~/Library/Audio/Plug-Ins/VST3/"INESSA Harmonic Workstation.vst3"
+               xattr -cr ~/Library/Audio/Plug-Ins/Components/"INESSA Harmonic Workstation.component"
+
+          3. Ableton Live Setup (Recommended: use VST3 for MIDI-Out):
+             - Track 1 (MIDI): Load "INESSA Harmonic Workstation" (VST3).
+             - Track 2 (MIDI): Load any Piano or Synth (e.g., Grand Piano / Wavetable).
+             - On Track 2, open the I/O section:
+                 MIDI From: 1-INESSA Harmonic Workstation
+                 2nd dropdown: INESSA Harmonic Workstation
+                 Monitor: In  (or Arm Track 2)
+             - Press Play in Ableton! Automate SPREAD, DISSONANCE, and CHORDS GLYPH live.
+          EOF
+
+      - name: Upload macOS Universal Plugin Bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: INESSA-Phase1-macOS-Universal
+          path: plugin/dist-macos/
+          retention-days: 30
