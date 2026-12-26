@@ -9,7 +9,7 @@ namespace inessa {
 
 juce::AudioProcessorValueTreeState::ParameterLayout InessaAudioProcessor::createParameterLayout() {
     std::vector<std::unique_ptr<juce::RangedAudioParameter>> params;
-    params.reserve(3);
+    params.reserve(4);
 
     params.push_back(std::make_unique<juce::AudioParameterFloat>(
         juce::ParameterID{kParamSpread, 1},
@@ -33,6 +33,12 @@ juce::AudioProcessorValueTreeState::ParameterLayout InessaAudioProcessor::create
         1
     ));
 
+    params.push_back(std::make_unique<juce::AudioParameterBool>(
+        juce::ParameterID{kParamPerformMode, 1},
+        "MIDI PERFORM",
+        false
+    ));
+
     return {params.begin(), params.end()};
 }
 
@@ -50,31 +56,41 @@ InessaAudioProcessor::InessaAudioProcessor()
     spreadParam_      = apvts_.getRawParameterValue(kParamSpread);
     dissonanceParam_  = apvts_.getRawParameterValue(kParamDissonance);
     chordsGlyphParam_ = apvts_.getRawParameterValue(kParamChordsGlyph);
+    performModeParam_ = apvts_.getRawParameterValue(kParamPerformMode);
 
     apvts_.addParameterListener(kParamSpread, this);
     apvts_.addParameterListener(kParamDissonance, this);
     apvts_.addParameterListener(kParamChordsGlyph, this);
+    apvts_.addParameterListener(kParamPerformMode, this);
 
     // Load the default 16-bar INESSA C Minor progression into the lock-free L1 schedule buffer
     paramsDirty_.store(true, std::memory_order_relaxed);
     applyPendingRevoiceIfNeeded();
+
+    // Publish native macOS CoreMIDI Virtual Ports ("INESSA Chords", "INESSA Arp", "INESSA Melody")
+    // when hosted in a real DAW/Standalone wrapper (safe no-op on Linux/Windows)
+    if (wrapperType != wrapperType_Undefined) {
+        virtualMidiOut_.start();
+    }
 }
 
 InessaAudioProcessor::~InessaAudioProcessor() {
+    virtualMidiOut_.stop();
     apvts_.removeParameterListener(kParamSpread, this);
     apvts_.removeParameterListener(kParamDissonance, this);
     apvts_.removeParameterListener(kParamChordsGlyph, this);
+    apvts_.removeParameterListener(kParamPerformMode, this);
 }
 
-void InessaAudioProcessor::parameterChanged(const juce::String& /*parameterID*/, float /*newValue*/) {
+void InessaAudioProcessor::parameterChanged(const juce::String& parameterID, float /*newValue*/) {
     // Wait-free 1-instruction dirty flag — safe whether called from UI thread or DAW audio-thread automation!
+    const bool isRevoiceParam = (parameterID != kParamPerformMode);
     if (!settingParamFromUi_.load(std::memory_order_acquire)) {
         hostParamRevision_.fetch_add(1u, std::memory_order_release);
-        // When running purely headless (no external React schedule loaded), re-voice directly in C++
-        if (!hasExternalSchedule_.load(std::memory_order_acquire)) {
+        if (isRevoiceParam && !hasExternalSchedule_.load(std::memory_order_acquire)) {
             paramsDirty_.store(true, std::memory_order_release);
         }
-    } else if (!hasExternalSchedule_.load(std::memory_order_acquire)) {
+    } else if (isRevoiceParam && !hasExternalSchedule_.load(std::memory_order_acquire)) {
         paramsDirty_.store(true, std::memory_order_release);
     }
 }
@@ -302,13 +318,46 @@ void InessaAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer,
         }
     }
 
+    // Zero-allocation incoming MIDI extraction for 16-Bar Perform Mode (C1..D#2 -> Bars 1..16)
+    std::array<IncomingMidiEvent, 128> incomingEvents{};
+    int incomingCount = 0;
+    for (const auto metadata : midiMessages) {
+        if (incomingCount >= static_cast<int>(incomingEvents.size())) break;
+        const auto msg = metadata.getMessage();
+        IncomingMidiEvent ev{};
+        ev.sampleOffset = metadata.samplePosition;
+        if (msg.isNoteOn()) {
+            ev.kind = IncomingMidiKind::NoteOn;
+            ev.data1 = static_cast<uint8_t>(std::clamp(msg.getNoteNumber(), 0, 127));
+            ev.data2 = msg.getVelocity();
+            incomingEvents[static_cast<std::size_t>(incomingCount++)] = ev;
+        } else if (msg.isNoteOff()) {
+            ev.kind = IncomingMidiKind::NoteOff;
+            ev.data1 = static_cast<uint8_t>(std::clamp(msg.getNoteNumber(), 0, 127));
+            ev.data2 = 0u;
+            incomingEvents[static_cast<std::size_t>(incomingCount++)] = ev;
+        } else if (msg.isController() && msg.getControllerNumber() == 64) {
+            ev.kind = IncomingMidiKind::SustainPedalCC64;
+            ev.data1 = 64u;
+            ev.data2 = static_cast<uint8_t>(std::clamp(msg.getControllerValue(), 0, 127));
+            incomingEvents[static_cast<std::size_t>(incomingCount++)] = ev;
+        } else if (msg.isAllNotesOff() || msg.isAllSoundOff()) {
+            ev.kind = IncomingMidiKind::AllNotesOffCC123;
+            ev.data1 = 123u;
+            ev.data2 = 0u;
+            incomingEvents[static_cast<std::size_t>(incomingCount++)] = ev;
+        }
+    }
+    midiMessages.clear();
+
     const FlatNoteGridPair* gridsPtr = noteGrids_ ? &noteGrids_->acquireReadPair() : nullptr;
+    const bool performMode = getPerformMode();
 
     transportEngine_.processBlock(
         schedule_,
         hostInfo,
         buffer.getNumSamples(),
-        [&midiMessages](const ScheduledMidiEvent& ev) noexcept {
+        [&midiMessages, this](const ScheduledMidiEvent& ev) noexcept {
             switch (ev.kind) {
                 case MidiEventKind::NoteOn:
                     midiMessages.addEvent(
@@ -331,8 +380,12 @@ void InessaAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer,
                         ev.sampleOffset);
                     break;
             }
+            virtualMidiOut_.enqueueFromAudioThread(ev);
         },
-        gridsPtr
+        gridsPtr,
+        incomingCount > 0 ? incomingEvents.data() : nullptr,
+        incomingCount,
+        performMode
     );
 }
 

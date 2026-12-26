@@ -9,6 +9,33 @@ export { emitJuceEvent, isJucePluginHost, sendJuceAuditionChord } from './juceEn
 
 const MAX_FLAT_GRID_EVENTS = 4096;
 
+let jucePerformModeState = false;
+const performModeListeners = new Set<(enabled: boolean) => void>();
+
+function notifyPerformMode(enabled: boolean): void {
+  if (enabled === jucePerformModeState) return;
+  jucePerformModeState = enabled;
+  for (const fn of performModeListeners) {
+    fn(enabled);
+  }
+}
+
+export function getJucePerformMode(): boolean {
+  return jucePerformModeState;
+}
+
+export function subscribeJucePerformMode(listener: (enabled: boolean) => void): () => void {
+  performModeListeners.add(listener);
+  return () => {
+    performModeListeners.delete(listener);
+  };
+}
+
+export function setJucePerformMode(enabled: boolean): void {
+  notifyPerformMode(enabled);
+  emitJuceEvent('setParam', { id: 'performMode', value: enabled ? 1 : 0 });
+}
+
 function uint8ToBase64(bytes: Uint8Array): string {
   let binary = '';
   const len = bytes.byteLength;
@@ -270,10 +297,18 @@ export function initJucePluginBridge(): () => void {
     }
   });
 
-  // C++ -> JS: Ableton Live DAW automation updates SPREAD / DISSONANCE / CHORDS GLYPH in full UI
+  // C++ -> JS: Ableton Live DAW automation updates SPREAD / DISSONANCE / CHORDS GLYPH / PERFORM in full UI
   backend.addEventListener?.('hostParam', (raw: unknown) => {
     if (disposed || !raw || typeof raw !== 'object') return;
-    const p = raw as { spread?: number; dissonance?: number; chordsGlyph?: number };
+    const p = raw as {
+      spread?: number;
+      dissonance?: number;
+      chordsGlyph?: number;
+      performMode?: boolean;
+    };
+    if (typeof p.performMode === 'boolean') {
+      notifyPerformMode(p.performMode);
+    }
     const snap = inessaStore.getSnapshot();
     applyingFromHost = true;
     try {
@@ -301,7 +336,7 @@ export function initJucePluginBridge(): () => void {
     pushBinaryScheduleNow(false);
   });
 
-  // C++ -> JS: Ableton Live host transport + Arp/Melody playhead sync (60 FPS Piano Roll, Corridor & Solo Arp!)
+  // C++ -> JS: Ableton Live host transport + Arp/Melody/Perform playhead sync (60 FPS!)
   backend.addEventListener?.('hostTransport', (raw: unknown) => {
     if (disposed || !raw || typeof raw !== 'object') return;
     const t = raw as {
@@ -315,7 +350,11 @@ export function initJucePluginBridge(): () => void {
       arpStep?: number;
       arpMidi?: number;
       melMidi?: number;
+      performMode?: boolean;
     };
+    if (typeof t.performMode === 'boolean') {
+      notifyPerformMode(t.performMode);
+    }
     const playing = Boolean(t.playing);
     if (playing && typeof t.barPos === 'number') {
       unifiedScheduler.setExternalHostPlayhead(t.barPos);
@@ -338,6 +377,17 @@ export function initJucePluginBridge(): () => void {
       } finally {
         dispatchingHostTransport = false;
       }
+    }
+
+    if (!playing && typeof t.bar === 'number' && t.bar !== lastHostBar) {
+      lastHostBar = t.bar;
+      dispatchingHostTransport = true;
+      try {
+        inessaStore.dispatch({ type: 'JAM_TRIGGER_BAR', barIdx: t.bar });
+      } finally {
+        dispatchingHostTransport = false;
+      }
+      return;
     }
 
     if (playing && typeof t.bar === 'number' && typeof t.beat === 'number') {

@@ -112,6 +112,7 @@ InessaAudioProcessorEditor::InessaAudioProcessorEditor(InessaAudioProcessor& pro
                 webView_->emitEventIfBrowserIsVisible("restoreProject", juce::var(obj));
             }
             pushHostTransportToWebView();
+            pushHostParamsToWebView();
         })
         .withEventListener("syncBinarySlot", [this](const juce::var& payload) {
             const juce::String b64 = payload.getProperty("b64", "").toString();
@@ -267,6 +268,7 @@ void InessaAudioProcessorEditor::pushHostTransportToWebView() {
     obj->setProperty("arpStep", eng.getCurrentArpStep());
     obj->setProperty("arpMidi", eng.getCurrentArpMidi());
     obj->setProperty("melMidi", eng.getCurrentMelMidi());
+    obj->setProperty("performMode", processor_.getPerformMode());
     webView_->emitEventIfBrowserIsVisible("hostTransport", juce::var(obj));
 #endif
 }
@@ -281,6 +283,7 @@ void InessaAudioProcessorEditor::pushHostParamsToWebView() {
         processor_.getAPVTS().getRawParameterValue(kParamDissonance)->load(std::memory_order_relaxed)));
     obj->setProperty("chordsGlyph", static_cast<int>(std::lround(
         processor_.getAPVTS().getRawParameterValue(kParamChordsGlyph)->load(std::memory_order_relaxed))));
+    obj->setProperty("performMode", processor_.getPerformMode());
     webView_->emitEventIfBrowserIsVisible("hostParam", juce::var(obj));
 #endif
 }
@@ -294,8 +297,10 @@ void InessaAudioProcessorEditor::timerCallback() {
     const bool hasArp = eng.getHasArp();
     const uint32_t arpSeq = eng.getArpTelemetrySeq();
     const uint32_t melSeq = eng.getMelTelemetrySeq();
+    const uint32_t perfSeq = eng.getPerformBarSeq();
 
     if (playing != lastPlaying_ ||
+        perfSeq != lastPerformBarSeq_ ||
         (playing && (bar != lastBar_ ||
                      beat != lastBeat_ ||
                      std::fabs(barPos - lastBarPos_) > 0.002 ||
@@ -309,6 +314,7 @@ void InessaAudioProcessorEditor::timerCallback() {
         lastHasArp_ = hasArp;
         lastArpSeq_ = arpSeq;
         lastMelSeq_ = melSeq;
+        lastPerformBarSeq_ = perfSeq;
         pushHostTransportToWebView();
     }
 

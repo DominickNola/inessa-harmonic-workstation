@@ -1,8 +1,14 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { pianoSynth, type SampleLoadStatus } from '../audio/pianoSynth';
 import type { MidiOutputInfo } from '../audio/webMidiBus';
 import { COMPOSER_PROFILES } from '../engine/arpEngine';
 import { NOTE_NAMES } from '../engine/harmonyLut';
+import {
+  getJucePerformMode,
+  isJucePluginHost,
+  setJucePerformMode,
+  subscribeJucePerformMode,
+} from '../engine/juceBridge';
 import { REPERTOIRE_PRESETS } from '../engine/repertoirePresets';
 import { ORCHESTRATION_COMBOS } from '../engine/satbRhythms';
 import type { CameraPreset, InessaCommand, InessaSnapshot } from '../types/state';
@@ -35,6 +41,16 @@ export const OledHeader: React.FC<OledHeaderProps> = ({
   dispatch,
 }) => {
   const { key, transport, corridorView, midi, audio } = snapshot;
+  const inJuceHost = isJucePluginHost();
+  const [jucePerformMode, setJucePerformModeState] = useState<boolean>(() =>
+    inJuceHost ? getJucePerformMode() : false
+  );
+
+  useEffect(() => {
+    if (!inJuceHost) return;
+    setJucePerformModeState(getJucePerformMode());
+    return subscribeJucePerformMode(setJucePerformModeState);
+  }, [inJuceHost]);
 
   const cycleTonic = () => {
     dispatch({ type: 'SET_KEY', tonicPc: (key.tonicPc + 1) % 12 });
@@ -293,15 +309,26 @@ export const OledHeader: React.FC<OledHeaderProps> = ({
                   : 'FELT'}
         </button>
 
-        {/* WebMIDI Out quick cycle */}
-        <button
-          type="button"
-          className={`oled-pill ${midi.enabled ? 'is-midi-on' : ''}`}
-          onClick={cycleMidiOut}
-          title="Connect / Cycle WebMIDI Output (Ch 1 Full + Ch 2-5 SATB + Ch 6 Arp)"
-        >
-          {midi.enabled ? `MIDI: ${midi.outputName.slice(0, 10)}` : 'MIDI'}
-        </button>
+        {/* Inside JUCE DAW host: 16-Bar MIDI Perform Mode toggle (C1..D#2); on Web: WebMIDI quick cycle */}
+        {inJuceHost ? (
+          <button
+            type="button"
+            className={`oled-pill ${jucePerformMode ? 'is-midi-on' : ''}`}
+            onClick={() => setJucePerformMode(!jucePerformMode)}
+            title="16-Bar MIDI Perform Mode (C1–D#2 triggers Bars 1–16 with played velocity, hold-to-sustain, CC64 sustain pedal & live chord-gated Arp; macOS virtual ports: INESSA Chords / INESSA Arp / INESSA Melody)"
+          >
+            {jucePerformMode ? 'PERF: ON' : 'PERF C1-D#2'}
+          </button>
+        ) : (
+          <button
+            type="button"
+            className={`oled-pill ${midi.enabled ? 'is-midi-on' : ''}`}
+            onClick={cycleMidiOut}
+            title="Connect / Cycle WebMIDI Output (Ch 1 Full + Ch 2-5 SATB + Ch 6 Arp)"
+          >
+            {midi.enabled ? `MIDI: ${midi.outputName.slice(0, 10)}` : 'MIDI'}
+          </button>
+        )}
 
         {/* Direct desktop .mid import (changes from +MID to glowing orange-red .MID when loaded) */}
         <label

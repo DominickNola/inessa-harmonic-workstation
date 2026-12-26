@@ -43,7 +43,7 @@ jobs:
         run: |
           cmake --build plugin/build-macos --config Release \
             --target InessaWorkstation_VST3 InessaWorkstation_AU InessaWorkstation_Standalone \
-            inessa_engine_tests inessa_chunk1b_tests inessa_chunk1c_tests inessa_chunk1d_tests inessa_chunk1e_tests inessa_chunk2a_tests inessa_chunk2b_tests \
+            inessa_engine_tests inessa_chunk1b_tests inessa_chunk1c_tests inessa_chunk1d_tests inessa_chunk1e_tests inessa_chunk2a_tests inessa_chunk2b_tests inessa_chunk2c_tests \
             -j$(sysctl -n hw.ncpu)
 
       - name: Run C++ Parity & Audio-Thread Benchmarks on macOS
@@ -67,7 +67,7 @@ jobs:
           codesign --force --deep --sign - "$STAGE/INESSA Harmonic Workstation.app"
 
           cat > "$STAGE/README_MAC_INSTALL.txt" << 'EOF'
-          INESSA Harmonic Workstation — Phase 2B (macOS Universal: Apple Silicon + Intel)
+          INESSA Harmonic Workstation — Phase 2C (macOS Universal: Apple Silicon + Intel)
           ===============================================================================
 
           1. Install Plugins:
@@ -82,23 +82,23 @@ jobs:
                sudo xattr -cr "/Library/Audio/Plug-Ins/VST3/INESSA Harmonic Workstation.vst3"
                sudo xattr -cr "/Library/Audio/Plug-Ins/Components/INESSA Harmonic Workstation.component"
 
-          3. Ableton Live Setup (Recommended: use VST3 for MIDI-Out):
-             - Track 1 (MIDI): Load "INESSA Harmonic Workstation" (VST3).
-             - Track 2 (MIDI): Load any Piano or Synth (e.g., Grand Piano / Wavetable).
-             - On Track 2, open the I/O section:
-                 MIDI From: 1-INESSA Harmonic Workstation
-                 2nd dropdown: INESSA Harmonic Workstation (All Channels = SATB + Arp + Melody together!)
-                 Monitor: In  (or Arm Track 2)
-             - Optional Multi-Track Channel Split:
-                 Ch 1: Live Pad Audition & Imported/Sub-Bar Chords
-                 Ch 2..5: SATB Polyrhythms (2=Bass, 3=Tenor, 4=Alto, 5=Soprano)
-                 Ch 6: Chord-Gated Arpeggiator (CONTOUR + 15 Composers, 1/8, 1/16, 1/32)
-                 Ch 7: Composer Melody Engine & Custom Melody Grid
+          3. Ableton Live Multi-Track Routing (3 Native macOS Virtual MIDI Ports!):
+             When INESSA loads on Track 1, macOS automatically exposes 3 live MIDI sources:
+               - "INESSA Chords" -> Ch 1..5 (pick All Channels for Piano, or split Ch. 2=Bass, Ch. 3=Tenor, Ch. 4=Alto, Ch. 5=Soprano!)
+               - "INESSA Arp"    -> Ch 6 (route straight to an Arp synth on Track 3)
+               - "INESSA Melody" -> Ch 7 (route straight to a Lead instrument on Track 4)
+             Enable "Track" (In) for those 3 ports once in Ableton Settings -> Link, Tempo & MIDI.
+             (Single-track VST3 routing via MIDI From: 1-INESSA Harmonic Workstation also works as before!)
+
+          4. 16-Bar MIDI Perform Mode (C1..D#2 -> Bars 1..16):
+             - Click "PERF C1-D#2" in the OLED header (or automate "MIDI PERFORM" in Ableton).
+             - Play MIDI notes C1..D#2 from a MIDI keyboard, Push 4x4 grid, or an Ableton MIDI Clip on Track 1
+               with real played velocity, hold-to-sustain, CC 64 Sustain Pedal, and live Chord-Gated Arp!
           EOF
 
       - name: Upload macOS Universal Plugin Bundle
         uses: actions/upload-artifact@v4
         with:
-          name: INESSA-Phase2B-macOS-Universal
+          name: INESSA-Phase2C-macOS-Universal
           path: plugin/dist-macos/
           retention-days: 30

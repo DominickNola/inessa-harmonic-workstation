@@ -1,6 +1,7 @@
 #pragma once
 
 #include <juce_audio_processors/juce_audio_processors.h>
+#include "MacVirtualMidiOut.h"
 #include "MidiTransportEngine.h"
 #include "NoteEventGrid.h"
 #include "ScheduleBuffer.h"
@@ -14,6 +15,7 @@ namespace inessa {
 inline constexpr const char* kParamSpread      = "spread";
 inline constexpr const char* kParamDissonance  = "dissonance";
 inline constexpr const char* kParamChordsGlyph = "chordsGlyph";
+inline constexpr const char* kParamPerformMode = "performMode";
 
 inline constexpr int kPluginStateSchemaVersion = 3;
 
@@ -95,6 +97,10 @@ public:
         return hostParamRevision_.load(std::memory_order_acquire);
     }
 
+    bool getPerformMode() const noexcept {
+        return performModeParam_ != nullptr && performModeParam_->load(std::memory_order_relaxed) >= 0.5f;
+    }
+
     int getAutoTakeCounter() const noexcept { return autoTakeCounter_.load(std::memory_order_acquire); }
     bool getUseAutoArchetype() const noexcept { return useAutoArchetype_.load(std::memory_order_acquire); }
     int getTonicPc() const noexcept { return tonicPc_.load(std::memory_order_acquire); }
@@ -114,10 +120,12 @@ private:
     std::atomic<float>* spreadParam_      = nullptr;
     std::atomic<float>* dissonanceParam_  = nullptr;
     std::atomic<float>* chordsGlyphParam_ = nullptr;
+    std::atomic<float>* performModeParam_ = nullptr;
 
     AtomicDoubleBufferSchedule schedule_;
     std::unique_ptr<AtomicDoubleBufferNoteGrids> noteGrids_;
     MidiTransportEngine transportEngine_;
+    MacVirtualMidiOut virtualMidiOut_;
     double currentSampleRate_ = 48000.0;
 
     // Lock-free double-buffer staging for full React WebView binary schedule slots (Message -> Audio Thread)

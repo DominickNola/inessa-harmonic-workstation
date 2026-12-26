@@ -198,6 +198,20 @@ struct ScheduledMidiEvent {
     uint8_t data2 = 0;    // Velocity (1..127 for NoteOn, 0 for NoteOff/CC123)
 };
 
+enum class IncomingMidiKind : uint8_t {
+    NoteOn = 0,
+    NoteOff = 1,
+    SustainPedalCC64 = 2,
+    AllNotesOffCC123 = 3
+};
+
+struct IncomingMidiEvent {
+    int sampleOffset = 0; // [0, numSamples - 1]
+    IncomingMidiKind kind = IncomingMidiKind::NoteOn;
+    uint8_t data1 = 0;    // MIDI note (0..127)
+    uint8_t data2 = 0;    // Velocity (0..127) or CC64 value (0..127)
+};
+
 /**
  * Pure C++20, Zero-Allocation, Sample-Accurate PPQ MIDI Transport Engine (Phase 2B).
  *
@@ -218,12 +232,24 @@ struct ScheduledMidiEvent {
 class MidiTransportEngine {
 public:
     static constexpr std::size_t kMaxActiveNotes = 64;
+    static constexpr int kPerformBaseNote = 36; // C1..D#2 (Ableton Push / Drum Rack 16-pad grid -> Bars 1..16)
+    static constexpr int kPerformKeyCount = 16;
     static constexpr double kBeatsPerBar = 4.0;
     static constexpr double kBeatsPerSixteenth = 0.25;
 
     void reset() noexcept {
         for (auto& n : activeNotes_) n.active = false;
         for (auto& n : auditionActiveNotes_) n.active = false;
+        for (auto& k : performKeys_) {
+            k.held = false;
+            k.sustainedByPedal = false;
+            k.noteCount = 0;
+            k.barIdx = 0;
+        }
+        sustainPedalDown_ = false;
+        prevPerformMode_ = false;
+        performHeldVoiceCount_ = 0;
+        lastPerformBar_ = -1;
         auditionRemainingSamples_ = 0;
         wasPlaying_ = false;
         hasLastEndPpq_ = false;
@@ -267,6 +293,9 @@ public:
         }
         for (const auto& n : auditionActiveNotes_) {
             if (n.active) ++count;
+        }
+        for (const auto& k : performKeys_) {
+            if (k.held || k.sustainedByPedal) count += static_cast<int>(k.noteCount);
         }
         return count;
     }
@@ -315,6 +344,10 @@ public:
         return melTelemetrySeq_.load(std::memory_order_acquire);
     }
 
+    uint32_t getPerformBarSeq() const noexcept {
+        return performBarSeq_.load(std::memory_order_acquire);
+    }
+
     template <typename EmitFn>
     void flushAuditionNotes(int sampleOffset, EmitFn&& emit) noexcept {
         for (auto& n : auditionActiveNotes_) {
@@ -324,6 +357,25 @@ public:
             }
         }
         auditionRemainingSamples_ = 0;
+    }
+
+    template <typename EmitFn>
+    void flushPerformNotes(int sampleOffset, EmitFn&& emit) noexcept {
+        for (int k = 0; k < kPerformKeyCount; ++k) {
+            auto& slot = performKeys_[static_cast<std::size_t>(k)];
+            if (!slot.held && !slot.sustainedByPedal) continue;
+            slot.held = false;
+            slot.sustainedByPedal = false;
+            for (uint8_t i = 0; i < slot.noteCount; ++i) {
+                if (!isPerformPitchHeldByOtherKey(slot.channels[i], slot.notes[i], k)) {
+                    emit(ScheduledMidiEvent{sampleOffset, MidiEventKind::NoteOff, slot.channels[i], slot.notes[i], 0});
+                }
+            }
+            slot.noteCount = 0;
+        }
+        sustainPedalDown_ = false;
+        performHeldVoiceCount_ = 0;
+        lastPerformBar_ = -1;
     }
 
     template <typename EmitFn>
@@ -358,6 +410,11 @@ public:
                 hadActive = true;
             }
         }
+        if (hasAnyPerformNotes()) {
+            hadActive = true;
+            activeChMask |= (1u << 2) | (1u << 3) | (1u << 4) | (1u << 5);
+            flushPerformNotes(sampleOffset, emit);
+        }
         auditionRemainingSamples_ = 0;
         if (hadActive || wasPlaying_) {
             activeChMask |= (1u << 1); // Always emit CC 123 on Ch 1 (Chunk 1C contract)
@@ -375,7 +432,10 @@ public:
         const HostTransportInfo& transport,
         int numSamples,
         EmitFn&& emit,
-        const FlatNoteGridPair* grids = nullptr
+        const FlatNoteGridPair* grids = nullptr,
+        const IncomingMidiEvent* incomingMidi = nullptr,
+        int incomingMidiCount = 0,
+        bool performMode = false
     ) noexcept {
         if (numSamples <= 0) return;
 
@@ -385,7 +445,7 @@ public:
         // 1. Wait-free atomic acquire of consistent L1-cache schedule slot (ONCE per block)
         const BinaryScheduleSlot& slot = schedule.acquireReadSlot();
 
-        // 2. Transport stopped -> immediate Note-Offs + CC 123 for transport notes at sample 0
+        // 2. Transport stopped -> release sequencer notes cleanly, while ALWAYS allowing live MIDI Perform jamming!
         if (!transport.isPlaying || transport.sampleRate <= 0.0 || transport.bpm <= 0.0) {
             bool hadTransportActive = false;
             uint16_t activeChMask = 0;
@@ -408,14 +468,38 @@ public:
             wasPlaying_ = false;
             hasLastEndPpq_ = false;
             hasPrevMuteState_ = false;
+            prevPerformMode_ = performMode;
             isPlayingAtomic_.store(false, std::memory_order_relaxed);
             currentHasArpAtomic_.store(false, std::memory_order_relaxed);
             currentArpMidiAtomic_.store(-1, std::memory_order_relaxed);
             currentMelMidiAtomic_.store(-1, std::memory_order_relaxed);
+
+            if (incomingMidi != nullptr && incomingMidiCount > 0) {
+                processIncomingPerformMidi(slot, incomingMidi, incomingMidiCount, numSamples, emit);
+            }
             return;
         }
 
-        // 3. Instant zero-stuck-note live mute flush when CHD, ARP, MEL, or an individual SATB voice mutes
+        // 3. Handle Perform Mode transitions cleanly (0 stuck notes when toggling live!)
+        if (performMode) {
+            if (!prevPerformMode_) {
+                // Entering Perform Mode while playing: release sequencer Ch 1..5 & Ch 7 (keep Ch 6 Arp live!)
+                flushChannelsMask((1u << 1) | (1u << 2) | (1u << 3) | (1u << 4) | (1u << 5) | (1u << 7), 0, emit);
+                currentMelMidiAtomic_.store(-1, std::memory_order_relaxed);
+            }
+            prevPerformMode_ = true;
+
+            if (incomingMidi != nullptr && incomingMidiCount > 0) {
+                processIncomingPerformMidi(slot, incomingMidi, incomingMidiCount, numSamples, emit);
+            }
+        } else {
+            if (prevPerformMode_ || hasAnyPerformNotes()) {
+                flushPerformNotes(0, emit);
+            }
+            prevPerformMode_ = false;
+        }
+
+        // 4. Instant zero-stuck-note live mute flush when CHD, ARP, MEL, or an individual SATB voice mutes
         const uint8_t curChdOn = slot.getCode(CodeU8::ChordsActive);
         const uint8_t curArpOn = slot.getCode(CodeU8::ArpActive);
         const uint8_t curMelOn = slot.getCode(CodeU8::MelodyActive);
@@ -423,7 +507,7 @@ public:
 
         if (hasPrevMuteState_) {
             uint16_t muteChanMask = 0;
-            if (prevChordsActive_ != 0 && curChdOn == 0) {
+            if (!performMode && prevChordsActive_ != 0 && curChdOn == 0) {
                 muteChanMask |= (1u << 1) | (1u << 2) | (1u << 3) | (1u << 4) | (1u << 5);
             }
             if (prevArpActive_ != 0 && curArpOn == 0) {
@@ -431,15 +515,17 @@ public:
                 currentHasArpAtomic_.store(false, std::memory_order_relaxed);
                 currentArpMidiAtomic_.store(-1, std::memory_order_relaxed);
             }
-            if (prevMelodyActive_ != 0 && curMelOn == 0) {
+            if (!performMode && prevMelodyActive_ != 0 && curMelOn == 0) {
                 muteChanMask |= (1u << 7);
                 currentMelMidiAtomic_.store(-1, std::memory_order_relaxed);
             }
-            const uint8_t droppedSatb = static_cast<uint8_t>(prevSatbMask_ & ~curSatbMask);
-            if (droppedSatb != 0) {
-                for (int v = 0; v < 4; ++v) {
-                    if ((droppedSatb & (1u << v)) != 0) {
-                        muteChanMask |= static_cast<uint16_t>(1u << (v + 2)); // Ch 2..5
+            if (!performMode) {
+                const uint8_t droppedSatb = static_cast<uint8_t>(prevSatbMask_ & ~curSatbMask);
+                if (droppedSatb != 0) {
+                    for (int v = 0; v < 4; ++v) {
+                        if ((droppedSatb & (1u << v)) != 0) {
+                            muteChanMask |= static_cast<uint16_t>(1u << (v + 2)); // Ch 2..5
+                        }
                     }
                 }
             }
@@ -453,7 +539,7 @@ public:
         prevSatbMask_ = curSatbMask;
         hasPrevMuteState_ = true;
 
-        if (curChdOn == 0 && curArpOn == 0 && curMelOn == 0) {
+        if (!performMode && curChdOn == 0 && curArpOn == 0 && curMelOn == 0) {
             if (activeNoteCount() > 0) {
                 flushAllNotes(0, emit);
             }
@@ -464,13 +550,17 @@ public:
         const double blockPpqLen = static_cast<double>(numSamples) * ppqPerSample;
         const double blockEndPpq = blockStartPpq + blockPpqLen;
 
-        // 4. Detect discontinuous seek or inter-block host loop jump
+        // 5. Detect discontinuous seek or inter-block host loop jump
         double winStartPpq = blockStartPpq;
         if (wasPlaying_ && hasLastEndPpq_) {
             const double jumpTol = std::max(2.0 * ppqPerSample, 1e-4);
             const double diff = std::fabs(blockStartPpq - lastEndPpq_);
             if (diff > jumpTol) {
-                flushAllNotes(0, emit);
+                if (performMode) {
+                    flushChannelsMask((1u << 6), 0, emit);
+                } else {
+                    flushAllNotes(0, emit);
+                }
                 winStartPpq = blockStartPpq;
             } else {
                 winStartPpq = lastEndPpq_;
@@ -480,7 +570,7 @@ public:
         wasPlaying_ = true;
         isPlayingAtomic_.store(true, std::memory_order_relaxed);
 
-        // 5. Handle intra-block host loop wrap cleanly by splitting into two sample-accurate segments
+        // 6. Handle intra-block host loop wrap cleanly by splitting into two sample-accurate segments
         const bool hostLoopValid =
             transport.isLooping &&
             (transport.loopEndPpq > transport.loopStartPpq + 1e-6);
@@ -494,31 +584,35 @@ public:
             if (splitSample > numSamples) splitSample = numSamples;
 
             if (splitSample > 0) {
-                processSegment(slot, grids, 0, splitSample, blockStartPpq, winStartPpq, transport.loopEndPpq, ppqPerSample, emit);
+                processSegment(slot, grids, performMode, 0, splitSample, blockStartPpq, winStartPpq, transport.loopEndPpq, ppqPerSample, emit);
             }
 
             const int flushSample = std::min(splitSample, numSamples - 1);
-            flushAllNotes(flushSample, emit);
+            if (performMode) {
+                flushChannelsMask((1u << 6), flushSample, emit);
+            } else {
+                flushAllNotes(flushSample, emit);
+            }
 
             const int remSamples = numSamples - splitSample;
             if (remSamples > 0) {
                 const double seg2StartPpq = transport.loopStartPpq;
                 const double seg2EndPpq = seg2StartPpq + static_cast<double>(remSamples) * ppqPerSample;
-                processSegment(slot, grids, splitSample, remSamples, seg2StartPpq, seg2StartPpq, seg2EndPpq, ppqPerSample, emit);
+                processSegment(slot, grids, performMode, splitSample, remSamples, seg2StartPpq, seg2StartPpq, seg2EndPpq, ppqPerSample, emit);
                 lastEndPpq_ = seg2EndPpq;
             } else {
                 lastEndPpq_ = transport.loopStartPpq;
             }
             hasLastEndPpq_ = true;
-            updateTelemetry(slot, lastEndPpq_);
+            updateTelemetry(slot, lastEndPpq_, performMode);
             return;
         }
 
         // Normal single contiguous segment
-        processSegment(slot, grids, 0, numSamples, blockStartPpq, winStartPpq, blockEndPpq, ppqPerSample, emit);
+        processSegment(slot, grids, performMode, 0, numSamples, blockStartPpq, winStartPpq, blockEndPpq, ppqPerSample, emit);
         lastEndPpq_ = blockEndPpq;
         hasLastEndPpq_ = true;
-        updateTelemetry(slot, blockStartPpq);
+        updateTelemetry(slot, blockStartPpq, performMode);
     }
 
 private:
@@ -563,7 +657,206 @@ private:
         return loopStart + static_cast<int>(rel);
     }
 
-    void updateTelemetry(const BinaryScheduleSlot& slot, double ppq) noexcept {
+    struct PerformKeySlot {
+        bool held = false;
+        bool sustainedByPedal = false;
+        int barIdx = 0;
+        uint8_t notes[kMaxVoicesPerBar + 1]{};    // Up to 6 voices + optional 8vb double-bass
+        uint8_t channels[kMaxVoicesPerBar + 1]{}; // Ch 2=Bass, 3=Tenor, 4=Alto, 5=Soprano
+        uint8_t noteCount = 0;
+    };
+
+    bool hasAnyPerformNotes() const noexcept {
+        for (const auto& k : performKeys_) {
+            if (k.held || k.sustainedByPedal) return true;
+        }
+        return false;
+    }
+
+    bool isPerformPitchHeldByOtherKey(uint8_t ch, uint8_t pitch, int excludeKey) const noexcept {
+        for (int k = 0; k < kPerformKeyCount; ++k) {
+            if (k == excludeKey) continue;
+            const auto& slot = performKeys_[static_cast<std::size_t>(k)];
+            if (!slot.held && !slot.sustainedByPedal) continue;
+            for (uint8_t i = 0; i < slot.noteCount; ++i) {
+                if (slot.channels[i] == ch && slot.notes[i] == pitch) return true;
+            }
+        }
+        return false;
+    }
+
+    void refreshPerformHeldVoices(const BinaryScheduleSlot& slot) noexcept {
+        int activeKey = -1;
+        if (lastPerformBar_ >= 0) {
+            for (int k = 0; k < kPerformKeyCount; ++k) {
+                const auto& pk = performKeys_[static_cast<std::size_t>(k)];
+                if ((pk.held || pk.sustainedByPedal) && pk.barIdx == lastPerformBar_) {
+                    activeKey = k;
+                    break;
+                }
+            }
+        }
+        if (activeKey < 0) {
+            for (int k = kPerformKeyCount - 1; k >= 0; --k) {
+                const auto& pk = performKeys_[static_cast<std::size_t>(k)];
+                if (pk.held || pk.sustainedByPedal) {
+                    activeKey = k;
+                    break;
+                }
+            }
+        }
+        if (activeKey < 0) {
+            performHeldVoiceCount_ = 0;
+            lastPerformBar_ = -1;
+            return;
+        }
+        const int barIdx = performKeys_[static_cast<std::size_t>(activeKey)].barIdx;
+        lastPerformBar_ = barIdx;
+        const int vc = std::min<int>(slot.barCounts[barIdx], static_cast<int>(kMaxVoicesPerBar));
+        performHeldVoiceCount_ = vc;
+        for (int i = 0; i < vc; ++i) {
+            performHeldVoices_[i] = slot.voiceAt(static_cast<std::size_t>(barIdx), static_cast<std::size_t>(i));
+        }
+    }
+
+    template <typename EmitFn>
+    void releasePerformKey(int keyIdx, int sampleOffset, EmitFn&& emit, bool ignoreSustain) noexcept {
+        if (keyIdx < 0 || keyIdx >= kPerformKeyCount) return;
+        auto& pk = performKeys_[static_cast<std::size_t>(keyIdx)];
+        if (!pk.held && !(ignoreSustain && pk.sustainedByPedal)) return;
+        pk.held = false;
+        if (!ignoreSustain && sustainPedalDown_) {
+            pk.sustainedByPedal = true;
+            return;
+        }
+        pk.sustainedByPedal = false;
+        for (uint8_t i = 0; i < pk.noteCount; ++i) {
+            if (!isPerformPitchHeldByOtherKey(pk.channels[i], pk.notes[i], keyIdx)) {
+                emit(ScheduledMidiEvent{sampleOffset, MidiEventKind::NoteOff, pk.channels[i], pk.notes[i], 0});
+            }
+        }
+        pk.noteCount = 0;
+    }
+
+    static uint8_t performVoiceChannel(int voiceIdx, int voiceCount) noexcept {
+        if (voiceIdx <= 0) return 2u; // Bass -> Ch 2
+        if (voiceCount == 2) return 5u; // Outer Soprano -> Ch 5
+        if (voiceCount == 3) return (voiceIdx == 1) ? 3u : 5u; // B, T, S
+        if (voiceIdx == 1) return 3u; // Tenor -> Ch 3
+        if (voiceIdx == 2) return 4u; // Alto -> Ch 4
+        return 5u;                    // Soprano & upper extensions -> Ch 5
+    }
+
+    template <typename EmitFn>
+    void processIncomingPerformMidi(
+        const BinaryScheduleSlot& slot,
+        const IncomingMidiEvent* events,
+        int count,
+        int numSamples,
+        EmitFn&& emit
+    ) noexcept {
+        const int totalBars = std::max(1, std::min(static_cast<int>(kMaxBars), static_cast<int>(slot.totalBars)));
+        const bool doubleBassOn = (slot.getCode(CodeU8::DoubleBass) != 0u);
+
+        for (int idx = 0; idx < count; ++idx) {
+            const auto& ev = events[idx];
+            const int sampleOff = std::max(0, std::min(numSamples - 1, ev.sampleOffset));
+
+            if (ev.kind == IncomingMidiKind::AllNotesOffCC123) {
+                flushPerformNotes(sampleOff, emit);
+                continue;
+            }
+            if (ev.kind == IncomingMidiKind::SustainPedalCC64) {
+                const bool down = (ev.data2 >= 64u);
+                if (sustainPedalDown_ && !down) {
+                    sustainPedalDown_ = false;
+                    for (int k = 0; k < kPerformKeyCount; ++k) {
+                        if (performKeys_[static_cast<std::size_t>(k)].sustainedByPedal) {
+                            releasePerformKey(k, sampleOff, emit, true);
+                        }
+                    }
+                    refreshPerformHeldVoices(slot);
+                } else {
+                    sustainPedalDown_ = down;
+                }
+                continue;
+            }
+
+            const bool isNoteOff = (ev.kind == IncomingMidiKind::NoteOff) ||
+                                   (ev.kind == IncomingMidiKind::NoteOn && ev.data2 == 0u);
+            if (ev.data1 < static_cast<uint8_t>(kPerformBaseNote) ||
+                ev.data1 >= static_cast<uint8_t>(kPerformBaseNote + kPerformKeyCount)) {
+                continue;
+            }
+            const int keyIdx = static_cast<int>(ev.data1) - kPerformBaseNote;
+
+            if (isNoteOff) {
+                releasePerformKey(keyIdx, sampleOff, emit, false);
+                refreshPerformHeldVoices(slot);
+                continue;
+            }
+
+            // Trigger Bar (keyIdx % totalBars) with exact played velocity & hold-to-sustain
+            releasePerformKey(keyIdx, sampleOff, emit, true);
+
+            const int barIdx = keyIdx % totalBars;
+            const int vCount = std::min<int>(slot.barCounts[barIdx], static_cast<int>(kMaxVoicesPerBar));
+            if (vCount <= 0) {
+                refreshPerformHeldVoices(slot);
+                continue;
+            }
+
+            const uint8_t playedVel = clampMidiVelocity(ev.data2);
+            auto& pk = performKeys_[static_cast<std::size_t>(keyIdx)];
+            pk.held = true;
+            pk.sustainedByPedal = false;
+            pk.barIdx = barIdx;
+            pk.noteCount = 0;
+
+            auto addPerformVoice = [&](uint8_t ch, uint8_t pitch) noexcept {
+                if (pk.noteCount >= kMaxVoicesPerBar + 1) return;
+                const uint8_t safePitch = clampMidiNote(pitch);
+                // Avoid duplicate pitch inside same chord
+                for (uint8_t j = 0; j < pk.noteCount; ++j) {
+                    if (pk.channels[j] == ch && pk.notes[j] == safePitch) return;
+                }
+                // Overlap-safe retrigger if another held key shares this exact (ch, pitch)
+                if (isPerformPitchHeldByOtherKey(ch, safePitch, keyIdx)) {
+                    emit(ScheduledMidiEvent{sampleOff, MidiEventKind::NoteOff, ch, safePitch, 0});
+                }
+                pk.channels[pk.noteCount] = ch;
+                pk.notes[pk.noteCount] = safePitch;
+                ++pk.noteCount;
+                emit(ScheduledMidiEvent{sampleOff, MidiEventKind::NoteOn, ch, safePitch, playedVel});
+            };
+
+            const uint8_t bassNote = slot.voiceAt(static_cast<std::size_t>(barIdx), 0u);
+            if (doubleBassOn && bassNote >= 36u) {
+                addPerformVoice(2u, static_cast<uint8_t>(bassNote - 12u));
+            }
+            for (int v = 0; v < vCount; ++v) {
+                const uint8_t pitch = slot.voiceAt(static_cast<std::size_t>(barIdx), static_cast<std::size_t>(v));
+                addPerformVoice(performVoiceChannel(v, vCount), pitch);
+            }
+
+            lastPerformBar_ = barIdx;
+            refreshPerformHeldVoices(slot);
+            currentBarAtomic_.store(barIdx, std::memory_order_relaxed);
+            currentBeatAtomic_.store(1, std::memory_order_relaxed);
+            currentSubTickAtomic_.store(0, std::memory_order_relaxed);
+            currentBarPosAtomic_.store(static_cast<double>(barIdx), std::memory_order_relaxed);
+            performBarSeq_.fetch_add(1u, std::memory_order_release);
+        }
+    }
+
+    void updateTelemetry(const BinaryScheduleSlot& slot, double ppq, bool performMode) noexcept {
+        if (performMode && lastPerformBar_ >= 0) {
+            currentBarAtomic_.store(lastPerformBar_, std::memory_order_relaxed);
+            currentBeatAtomic_.store(1, std::memory_order_relaxed);
+            currentSubTickAtomic_.store(0, std::memory_order_relaxed);
+            currentBarPosAtomic_.store(static_cast<double>(lastPerformBar_), std::memory_order_relaxed);
+            return;
+        }
         if (ppq < 0.0) {
             currentBarAtomic_.store(0, std::memory_order_relaxed);
             currentBeatAtomic_.store(1, std::memory_order_relaxed);
@@ -758,6 +1051,7 @@ private:
     void processSegment(
         const BinaryScheduleSlot& slot,
         const FlatNoteGridPair* grids,
+        bool performArpOnly,
         int segStartSample,
         int segLen,
         double segStartPpq,
@@ -770,6 +1064,7 @@ private:
 
         // Preserve 100% bit-for-bit Chunk 1C SMF Track-1 parity for headless Phase 1 slots
         const bool isLegacyBlockChordMode =
+            !performArpOnly &&
             (slot.getCode(CodeU8::ScaleMaskLo) == 0u &&
              slot.getCode(CodeU8::ScaleMaskHi) == 0u &&
              slot.getCode(CodeU8::SopranoHold) == 0u &&
@@ -786,9 +1081,13 @@ private:
             return;
         }
 
-        const bool chordsActive = (slot.getCode(CodeU8::ChordsActive) != 0u);
+        const bool chordsActive = !performArpOnly && (slot.getCode(CodeU8::ChordsActive) != 0u);
         const bool arpActive = (slot.getCode(CodeU8::ArpActive) != 0u);
-        const bool melodyActive = (slot.getCode(CodeU8::MelodyActive) != 0u);
+        const bool melodyActive = !performArpOnly && (slot.getCode(CodeU8::MelodyActive) != 0u);
+        if (performArpOnly && !arpActive) {
+            expireNotesUpTo(segEndPpq, false, segStartPpq, ppqPerSample, segStartSample, segLen, emit);
+            return;
+        }
         const uint8_t bassCode = slot.getCode(CodeU8::BassPattern);
         const uint8_t tenorCode = slot.getCode(CodeU8::TenorPattern);
         const uint8_t altoCode = slot.getCode(CodeU8::AltoPattern);
@@ -944,7 +1243,13 @@ private:
                     const uint8_t* arpVoices = voicingPtr;
                     int arpVoiceCount = voicingCount;
 
-                    if (slot.barHasNoteEvents[phraseBar] == 1u) {
+                    if (performArpOnly) {
+                        if (performHeldVoiceCount_ > 0) {
+                            arpGateOpen = true;
+                            arpVoices = performHeldVoices_;
+                            arpVoiceCount = performHeldVoiceCount_;
+                        }
+                    } else if (slot.barHasNoteEvents[phraseBar] == 1u) {
                         if (sustainingClusterCount > 0) {
                             arpGateOpen = true;
                             arpVoices = sustainingBuf_;
@@ -1087,6 +1392,13 @@ private:
 
     std::array<ActiveNote, kMaxActiveNotes> activeNotes_{};
     std::array<ActiveNote, kMaxVoicesPerBar> auditionActiveNotes_{};
+    std::array<PerformKeySlot, kPerformKeyCount> performKeys_{};
+    uint8_t performHeldVoices_[kMaxVoicesPerBar]{};
+    int performHeldVoiceCount_ = 0;
+    int lastPerformBar_ = -1;
+    bool sustainPedalDown_ = false;
+    bool prevPerformMode_ = false;
+
     AuditionCommand auditionStaging_[2]{};
     std::atomic<uint32_t> auditionStagingIdx_{0};
     std::atomic<uint32_t> auditionSeq_{0};
@@ -1122,6 +1434,7 @@ private:
     std::atomic<int> currentMelMidiAtomic_{-1};
     std::atomic<uint32_t> arpTelemetrySeq_{0};
     std::atomic<uint32_t> melTelemetrySeq_{0};
+    std::atomic<uint32_t> performBarSeq_{0};
 };
 
 } // namespace inessa
