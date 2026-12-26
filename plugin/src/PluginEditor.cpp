@@ -131,6 +131,36 @@ InessaAudioProcessorEditor::InessaAudioProcessorEditor(InessaAudioProcessor& pro
                 );
             }
         })
+        .withEventListener("syncNoteGrids", [this](const juce::var& payload) {
+            auto parseList = [](const juce::var& arrVar, std::vector<FlatNoteEvent>& out) {
+                if (!arrVar.isArray()) return;
+                const int n = std::min(static_cast<int>(arrVar.size()), static_cast<int>(kMaxFlatGridEvents));
+                out.reserve(static_cast<std::size_t>(n));
+                for (int i = 0; i < n; ++i) {
+                    const auto& row = arrVar[i];
+                    if (!row.isArray() || row.size() < 5) continue;
+                    const int absSub = static_cast<int>(row[0]);
+                    if (absSub < 0 || absSub >= static_cast<int>(kMaxGridSlots)) continue;
+                    FlatNoteEvent ev{};
+                    ev.absSubdiv = static_cast<uint16_t>(absSub);
+                    ev.midi = static_cast<uint8_t>(std::clamp(static_cast<int>(row[1]), 0, 127));
+                    ev.velocity = static_cast<uint8_t>(std::clamp(static_cast<int>(row[2]), 1, 127));
+                    ev.subFrac = static_cast<float>(std::clamp(static_cast<double>(row[3]), 0.0, 0.999));
+                    ev.durSixteenths = static_cast<float>(std::clamp(static_cast<double>(row[4]), 0.125, 256.0));
+                    out.push_back(ev);
+                }
+            };
+            std::vector<FlatNoteEvent> imported;
+            std::vector<FlatNoteEvent> customMel;
+            parseList(payload.getProperty("imported", juce::var()), imported);
+            parseList(payload.getProperty("customMelody", juce::var()), customMel);
+            processor_.submitExternalNoteGrids(
+                imported.empty() ? nullptr : imported.data(),
+                imported.size(),
+                customMel.empty() ? nullptr : customMel.data(),
+                customMel.size()
+            );
+        })
         .withEventListener("syncProjectJson", [this](const juce::var& payload) {
             const juce::String json = payload.getProperty("json", "").toString();
             if (json.isNotEmpty()) {
@@ -198,7 +228,7 @@ InessaAudioProcessorEditor::InessaAudioProcessorEditor(InessaAudioProcessor& pro
     // immediately sizes the WKWebView on first open (zero initial black screen in Ableton!).
     setSize(1160, 740);
     resized();
-    startTimerHz(30);
+    startTimerHz(60);
 }
 
 InessaAudioProcessorEditor::~InessaAudioProcessorEditor() {
@@ -226,12 +256,17 @@ void InessaAudioProcessorEditor::resized() {
 void InessaAudioProcessorEditor::pushHostTransportToWebView() {
 #if JUCE_WEB_BROWSER
     if (webView_ == nullptr || !uiReady_) return;
+    const auto& eng = processor_.getTransportEngine();
     auto* obj = new juce::DynamicObject();
-    obj->setProperty("playing", processor_.getTransportEngine().getIsPlaying());
-    obj->setProperty("bar", processor_.getTransportEngine().getCurrentBar());
-    obj->setProperty("beat", processor_.getTransportEngine().getCurrentBeat());
-    obj->setProperty("subTick", processor_.getTransportEngine().getCurrentSubTick());
-    obj->setProperty("barPos", processor_.getTransportEngine().getCurrentBarPos());
+    obj->setProperty("playing", eng.getIsPlaying());
+    obj->setProperty("bar", eng.getCurrentBar());
+    obj->setProperty("beat", eng.getCurrentBeat());
+    obj->setProperty("subTick", eng.getCurrentSubTick());
+    obj->setProperty("barPos", eng.getCurrentBarPos());
+    obj->setProperty("hasArp", eng.getHasArp());
+    obj->setProperty("arpStep", eng.getCurrentArpStep());
+    obj->setProperty("arpMidi", eng.getCurrentArpMidi());
+    obj->setProperty("melMidi", eng.getCurrentMelMidi());
     webView_->emitEventIfBrowserIsVisible("hostTransport", juce::var(obj));
 #endif
 }
@@ -251,17 +286,29 @@ void InessaAudioProcessorEditor::pushHostParamsToWebView() {
 }
 
 void InessaAudioProcessorEditor::timerCallback() {
-    const bool playing = processor_.getTransportEngine().getIsPlaying();
-    const int bar = processor_.getTransportEngine().getCurrentBar();
-    const int beat = processor_.getTransportEngine().getCurrentBeat();
-    const double barPos = processor_.getTransportEngine().getCurrentBarPos();
+    const auto& eng = processor_.getTransportEngine();
+    const bool playing = eng.getIsPlaying();
+    const int bar = eng.getCurrentBar();
+    const int beat = eng.getCurrentBeat();
+    const double barPos = eng.getCurrentBarPos();
+    const bool hasArp = eng.getHasArp();
+    const uint32_t arpSeq = eng.getArpTelemetrySeq();
+    const uint32_t melSeq = eng.getMelTelemetrySeq();
 
     if (playing != lastPlaying_ ||
-        (playing && (bar != lastBar_ || beat != lastBeat_ || std::fabs(barPos - lastBarPos_) > 0.002))) {
+        (playing && (bar != lastBar_ ||
+                     beat != lastBeat_ ||
+                     std::fabs(barPos - lastBarPos_) > 0.002 ||
+                     hasArp != lastHasArp_ ||
+                     arpSeq != lastArpSeq_ ||
+                     melSeq != lastMelSeq_))) {
         lastPlaying_ = playing;
         lastBar_ = bar;
         lastBeat_ = beat;
         lastBarPos_ = barPos;
+        lastHasArp_ = hasArp;
+        lastArpSeq_ = arpSeq;
+        lastMelSeq_ = melSeq;
         pushHostTransportToWebView();
     }
 

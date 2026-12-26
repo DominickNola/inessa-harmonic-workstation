@@ -42,7 +42,8 @@ InessaAudioProcessor::InessaAudioProcessor()
                          .withOutput("Output", juce::AudioChannelSet::stereo(), true)
 #endif
       ),
-      apvts_(*this, nullptr, "INESSA_STATE", createParameterLayout()) {
+      apvts_(*this, nullptr, "INESSA_STATE", createParameterLayout()),
+      noteGrids_(std::make_unique<AtomicDoubleBufferNoteGrids>()) {
     externalStaging_[0].resetDefaults();
     externalStaging_[1].resetDefaults();
 
@@ -138,6 +139,19 @@ void InessaAudioProcessor::submitExternalBinarySlot(
     externalStagingIdx_.store(nextIdx, std::memory_order_release);
     hasExternalSchedule_.store(true, std::memory_order_release);
     externalStagingVer_.fetch_add(1u, std::memory_order_release);
+}
+
+void InessaAudioProcessor::submitExternalNoteGrids(
+    const FlatNoteEvent* importedEvents,
+    std::size_t importedCount,
+    const FlatNoteEvent* customMelodyEvents,
+    std::size_t customMelodyCount
+) noexcept {
+    if (!noteGrids_) return;
+    auto& dst = noteGrids_->acquireWritePair();
+    dst.imported.buildFromUnsorted(importedEvents, importedCount);
+    dst.customMelody.buildFromUnsorted(customMelodyEvents, customMelodyCount);
+    noteGrids_->commitWritePair();
 }
 
 void InessaAudioProcessor::triggerAuditionChord(
@@ -247,7 +261,8 @@ void InessaAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer,
 
     HostTransportInfo hostInfo;
     hostInfo.sampleRate = currentSampleRate_;
-    hostInfo.bpm = 124.0;
+    const float slotBpm = schedule_.acquireReadSlot().getParam(ParamF32::Bpm);
+    hostInfo.bpm = (slotBpm >= 40.0f && slotBpm <= 240.0f) ? static_cast<double>(slotBpm) : 124.0;
     hostInfo.ppqPosition = 0.0;
     hostInfo.isPlaying = false;
     hostInfo.isLooping = false;
@@ -287,6 +302,8 @@ void InessaAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer,
         }
     }
 
+    const FlatNoteGridPair* gridsPtr = noteGrids_ ? &noteGrids_->acquireReadPair() : nullptr;
+
     transportEngine_.processBlock(
         schedule_,
         hostInfo,
@@ -314,7 +331,8 @@ void InessaAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer,
                         ev.sampleOffset);
                     break;
             }
-        }
+        },
+        gridsPtr
     );
 }
 
@@ -355,11 +373,31 @@ void InessaAudioProcessor::getStateInformation(juce::MemoryBlock& destData) {
     const bool hasExt = hasExternalSchedule_.load(std::memory_order_acquire);
     state.setProperty("hasExternalSchedule", hasExt, nullptr);
     if (hasExt) {
-        // Snapshot the latest staged 3,072-byte BinaryScheduleSlot so DAW reopen plays exact chords even with UI closed!
+        // Snapshot the latest staged 3,072-byte BinaryScheduleSlot so DAW reopen plays exact layers even with UI closed!
         const uint32_t idx = externalStagingIdx_.load(std::memory_order_acquire) & 1u;
         const BinaryScheduleSlot slotCopy = externalStaging_[idx];
         const juce::String b64 = juce::Base64::toBase64(&slotCopy, sizeof(BinaryScheduleSlot));
         state.setProperty("externalSlotB64", b64, nullptr);
+    }
+
+    if (noteGrids_) {
+        const auto& pair = noteGrids_->acquireReadPair();
+        const uint32_t impN = pair.imported.eventCount;
+        const uint32_t melN = pair.customMelody.eventCount;
+        if (impN > 0u || melN > 0u) {
+            juce::MemoryOutputStream rawGrids;
+            rawGrids.write(&impN, sizeof(uint32_t));
+            rawGrids.write(&melN, sizeof(uint32_t));
+            if (impN > 0u) {
+                rawGrids.write(pair.imported.events.data(), static_cast<std::size_t>(impN) * sizeof(FlatNoteEvent));
+            }
+            if (melN > 0u) {
+                rawGrids.write(pair.customMelody.events.data(), static_cast<std::size_t>(melN) * sizeof(FlatNoteEvent));
+            }
+            state.setProperty("externalNoteGridsB64",
+                              juce::Base64::toBase64(rawGrids.getData(), rawGrids.getDataSize()),
+                              nullptr);
+        }
     }
 
     const juce::String json = getSavedProjectJson();
@@ -416,6 +454,39 @@ void InessaAudioProcessor::setStateInformation(const void* data, int sizeInBytes
                 restoredExternal = true;
             }
         }
+    }
+
+    const juce::String gridsB64 = tree.getProperty("externalNoteGridsB64", "").toString();
+    if (gridsB64.isNotEmpty()) {
+        juce::MemoryOutputStream decodedGrids;
+        if (juce::Base64::convertFromBase64(decodedGrids, gridsB64) &&
+            decodedGrids.getDataSize() >= 2 * sizeof(uint32_t)) {
+            const auto* bytes = static_cast<const uint8_t*>(decodedGrids.getData());
+            uint32_t impN = 0, melN = 0;
+            std::memcpy(&impN, bytes, sizeof(uint32_t));
+            std::memcpy(&melN, bytes + sizeof(uint32_t), sizeof(uint32_t));
+            const std::size_t expectedBytes =
+                2 * sizeof(uint32_t) +
+                static_cast<std::size_t>(impN) * sizeof(FlatNoteEvent) +
+                static_cast<std::size_t>(melN) * sizeof(FlatNoteEvent);
+            if (impN <= kMaxFlatGridEvents && melN <= kMaxFlatGridEvents &&
+                decodedGrids.getDataSize() == expectedBytes) {
+                const auto* impPtr = reinterpret_cast<const FlatNoteEvent*>(bytes + 2 * sizeof(uint32_t));
+                const auto* melPtr = impPtr + impN;
+                submitExternalNoteGrids(
+                    impN > 0 ? impPtr : nullptr,
+                    static_cast<std::size_t>(impN),
+                    melN > 0 ? melPtr : nullptr,
+                    static_cast<std::size_t>(melN)
+                );
+            } else {
+                submitExternalNoteGrids(nullptr, 0, nullptr, 0);
+            }
+        } else {
+            submitExternalNoteGrids(nullptr, 0, nullptr, 0);
+        }
+    } else {
+        submitExternalNoteGrids(nullptr, 0, nullptr, 0);
     }
 
     if (!restoredExternal) {

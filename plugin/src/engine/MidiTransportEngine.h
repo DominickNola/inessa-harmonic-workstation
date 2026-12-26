@@ -1,7 +1,11 @@
 #pragma once
 
+#include "ArpEngine.h"
 #include "ContourTable.h"
 #include "HarmonyLut.h"
+#include "MelodyEngine.h"
+#include "NoteEventGrid.h"
+#include "SatbRhythms.h"
 #include "ScheduleBuffer.h"
 #include "VoiceLeading.h"
 
@@ -195,19 +199,25 @@ struct ScheduledMidiEvent {
 };
 
 /**
- * Pure C++20, Zero-Allocation, Sample-Accurate PPQ MIDI Transport Engine.
+ * Pure C++20, Zero-Allocation, Sample-Accurate PPQ MIDI Transport Engine (Phase 2B).
+ *
+ * Drives all INESSA workstation layers on the real-time audio thread with ZERO heap allocations:
+ *  - Ch 1: Legacy headless block chords (100% Chunk 1C SMF Track-1 parity) OR Imported/Sub-Bar Note Grids
+ *  - Ch 2..5: 4-voice SATB Polyrhythms (Bass, Tenor, Alto, Soprano + 8vb/ARCO sub-bass + 6-voice extensions)
+ *  - Ch 6: Chord-Gated Arpeggiator (CONTOUR + 15 Composer Profiles, 1/8, 1/16, 1/32 + Gate + Swing)
+ *  - Ch 7: Composer Melody Engine (16 Composer DNA styles, 1/4/8/16B arcs) OR Custom Melody Grid
  *
  * Audio-Thread Real-Time Contract:
- *  - Wait-free O(1) read of AtomicDoubleBufferSchedule (zero mutexes, zero heap allocations).
+ *  - Wait-free O(1) read of AtomicDoubleBufferSchedule & optional FlatNoteGridPair.
  *  - Exact half-open PPQ window partitioning [winStartPpq, segEndPpq) guarantees 0-sample drift
  *    and identical event output across buffer sizes 32, 64, 512, and 2048.
  *  - Overlap-safe same-pitch Note-Off strictly before Note-On (R15 = 0).
- *  - Explicit Note-Offs + CC 123 (All Notes Off) on stop, seek/jump, and host loop wrap.
+ *  - Instant per-layer & per-SATB-voice live mute flush + CC 123 on stop, seek, and host loop wrap.
  *  - MIDI Note-On velocity strictly clamped to [1, 127].
  */
 class MidiTransportEngine {
 public:
-    static constexpr std::size_t kMaxActiveNotes = 32;
+    static constexpr std::size_t kMaxActiveNotes = 64;
     static constexpr double kBeatsPerBar = 4.0;
     static constexpr double kBeatsPerSixteenth = 0.25;
 
@@ -218,11 +228,20 @@ public:
         wasPlaying_ = false;
         hasLastEndPpq_ = false;
         lastEndPpq_ = 0.0;
+        prevChordsActive_ = 1;
+        prevArpActive_ = 0;
+        prevMelodyActive_ = 0;
+        prevSatbMask_ = 0x0F;
+        hasPrevMuteState_ = false;
         currentBarAtomic_.store(0, std::memory_order_relaxed);
         currentBeatAtomic_.store(1, std::memory_order_relaxed);
         currentSubTickAtomic_.store(0, std::memory_order_relaxed);
         currentBarPosAtomic_.store(0.0, std::memory_order_relaxed);
         isPlayingAtomic_.store(false, std::memory_order_relaxed);
+        currentHasArpAtomic_.store(false, std::memory_order_relaxed);
+        currentArpStepAtomic_.store(0, std::memory_order_relaxed);
+        currentArpMidiAtomic_.store(-1, std::memory_order_relaxed);
+        currentMelMidiAtomic_.store(-1, std::memory_order_relaxed);
     }
 
     // Message / UI Thread ONLY: wait-free live pad/key audition request (Ch 1 into Ableton Synth)
@@ -272,6 +291,30 @@ public:
         return isPlayingAtomic_.load(std::memory_order_relaxed);
     }
 
+    bool getHasArp() const noexcept {
+        return currentHasArpAtomic_.load(std::memory_order_relaxed);
+    }
+
+    int getCurrentArpStep() const noexcept {
+        return currentArpStepAtomic_.load(std::memory_order_relaxed);
+    }
+
+    int getCurrentArpMidi() const noexcept {
+        return currentArpMidiAtomic_.load(std::memory_order_relaxed);
+    }
+
+    int getCurrentMelMidi() const noexcept {
+        return currentMelMidiAtomic_.load(std::memory_order_relaxed);
+    }
+
+    uint32_t getArpTelemetrySeq() const noexcept {
+        return arpTelemetrySeq_.load(std::memory_order_acquire);
+    }
+
+    uint32_t getMelTelemetrySeq() const noexcept {
+        return melTelemetrySeq_.load(std::memory_order_acquire);
+    }
+
     template <typename EmitFn>
     void flushAuditionNotes(int sampleOffset, EmitFn&& emit) noexcept {
         for (auto& n : auditionActiveNotes_) {
@@ -283,13 +326,26 @@ public:
         auditionRemainingSamples_ = 0;
     }
 
+    template <typename EmitFn>
+    void flushChannelsMask(uint16_t chanBitmask1Based, int sampleOffset, EmitFn&& emit) noexcept {
+        if (chanBitmask1Based == 0) return;
+        for (auto& n : activeNotes_) {
+            if (n.active && n.channel < 16u && ((chanBitmask1Based & (1u << n.channel)) != 0)) {
+                emit(ScheduledMidiEvent{sampleOffset, MidiEventKind::NoteOff, n.channel, n.note, 0});
+                n.active = false;
+            }
+        }
+    }
+
     // Flush all active notes + CC 123 at a given sample offset
     template <typename EmitFn>
     void flushAllNotes(int sampleOffset, EmitFn&& emit) noexcept {
         bool hadActive = false;
+        uint16_t activeChMask = 0;
         for (auto& n : activeNotes_) {
             if (n.active) {
                 emit(ScheduledMidiEvent{sampleOffset, MidiEventKind::NoteOff, n.channel, n.note, 0});
+                if (n.channel < 16u) activeChMask |= static_cast<uint16_t>(1u << n.channel);
                 n.active = false;
                 hadActive = true;
             }
@@ -297,13 +353,19 @@ public:
         for (auto& n : auditionActiveNotes_) {
             if (n.active) {
                 emit(ScheduledMidiEvent{sampleOffset, MidiEventKind::NoteOff, n.channel, n.note, 0});
+                if (n.channel < 16u) activeChMask |= static_cast<uint16_t>(1u << n.channel);
                 n.active = false;
                 hadActive = true;
             }
         }
         auditionRemainingSamples_ = 0;
         if (hadActive || wasPlaying_) {
-            emit(ScheduledMidiEvent{sampleOffset, MidiEventKind::AllNotesOffCC123, 1, 123, 0});
+            activeChMask |= (1u << 1); // Always emit CC 123 on Ch 1 (Chunk 1C contract)
+            for (uint8_t ch = 1; ch <= 7; ++ch) {
+                if ((activeChMask & (1u << ch)) != 0) {
+                    emit(ScheduledMidiEvent{sampleOffset, MidiEventKind::AllNotesOffCC123, ch, 123, 0});
+                }
+            }
         }
     }
 
@@ -312,7 +374,8 @@ public:
         const AtomicDoubleBufferSchedule& schedule,
         const HostTransportInfo& transport,
         int numSamples,
-        EmitFn&& emit
+        EmitFn&& emit,
+        const FlatNoteGridPair* grids = nullptr
     ) noexcept {
         if (numSamples <= 0) return;
 
@@ -325,24 +388,72 @@ public:
         // 2. Transport stopped -> immediate Note-Offs + CC 123 for transport notes at sample 0
         if (!transport.isPlaying || transport.sampleRate <= 0.0 || transport.bpm <= 0.0) {
             bool hadTransportActive = false;
+            uint16_t activeChMask = 0;
             for (auto& n : activeNotes_) {
                 if (n.active) {
                     emit(ScheduledMidiEvent{0, MidiEventKind::NoteOff, n.channel, n.note, 0});
+                    if (n.channel < 16u) activeChMask |= static_cast<uint16_t>(1u << n.channel);
                     n.active = false;
                     hadTransportActive = true;
                 }
             }
             if (hadTransportActive || wasPlaying_) {
-                emit(ScheduledMidiEvent{0, MidiEventKind::AllNotesOffCC123, 1, 123, 0});
+                activeChMask |= (1u << 1);
+                for (uint8_t ch = 1; ch <= 7; ++ch) {
+                    if ((activeChMask & (1u << ch)) != 0) {
+                        emit(ScheduledMidiEvent{0, MidiEventKind::AllNotesOffCC123, ch, 123, 0});
+                    }
+                }
             }
             wasPlaying_ = false;
             hasLastEndPpq_ = false;
+            hasPrevMuteState_ = false;
             isPlayingAtomic_.store(false, std::memory_order_relaxed);
+            currentHasArpAtomic_.store(false, std::memory_order_relaxed);
+            currentArpMidiAtomic_.store(-1, std::memory_order_relaxed);
+            currentMelMidiAtomic_.store(-1, std::memory_order_relaxed);
             return;
         }
 
-        // 3. Chords muted -> cleanly release any ringing notes without advancing stale voices
-        if (slot.getCode(CodeU8::ChordsActive) == 0) {
+        // 3. Instant zero-stuck-note live mute flush when CHD, ARP, MEL, or an individual SATB voice mutes
+        const uint8_t curChdOn = slot.getCode(CodeU8::ChordsActive);
+        const uint8_t curArpOn = slot.getCode(CodeU8::ArpActive);
+        const uint8_t curMelOn = slot.getCode(CodeU8::MelodyActive);
+        const uint8_t curSatbMask = computeSatbActiveMask(slot);
+
+        if (hasPrevMuteState_) {
+            uint16_t muteChanMask = 0;
+            if (prevChordsActive_ != 0 && curChdOn == 0) {
+                muteChanMask |= (1u << 1) | (1u << 2) | (1u << 3) | (1u << 4) | (1u << 5);
+            }
+            if (prevArpActive_ != 0 && curArpOn == 0) {
+                muteChanMask |= (1u << 6);
+                currentHasArpAtomic_.store(false, std::memory_order_relaxed);
+                currentArpMidiAtomic_.store(-1, std::memory_order_relaxed);
+            }
+            if (prevMelodyActive_ != 0 && curMelOn == 0) {
+                muteChanMask |= (1u << 7);
+                currentMelMidiAtomic_.store(-1, std::memory_order_relaxed);
+            }
+            const uint8_t droppedSatb = static_cast<uint8_t>(prevSatbMask_ & ~curSatbMask);
+            if (droppedSatb != 0) {
+                for (int v = 0; v < 4; ++v) {
+                    if ((droppedSatb & (1u << v)) != 0) {
+                        muteChanMask |= static_cast<uint16_t>(1u << (v + 2)); // Ch 2..5
+                    }
+                }
+            }
+            if (muteChanMask != 0) {
+                flushChannelsMask(muteChanMask, 0, emit);
+            }
+        }
+        prevChordsActive_ = curChdOn;
+        prevArpActive_ = curArpOn;
+        prevMelodyActive_ = curMelOn;
+        prevSatbMask_ = curSatbMask;
+        hasPrevMuteState_ = true;
+
+        if (curChdOn == 0 && curArpOn == 0 && curMelOn == 0) {
             if (activeNoteCount() > 0) {
                 flushAllNotes(0, emit);
             }
@@ -359,11 +470,9 @@ public:
             const double jumpTol = std::max(2.0 * ppqPerSample, 1e-4);
             const double diff = std::fabs(blockStartPpq - lastEndPpq_);
             if (diff > jumpTol) {
-                // Seek or host loop wrap between blocks -> flush all active notes + CC 123 at sample 0
                 flushAllNotes(0, emit);
                 winStartPpq = blockStartPpq;
             } else {
-                // Contiguous playback: partition real line seamlessly from exact previous block end!
                 winStartPpq = lastEndPpq_;
             }
         }
@@ -385,10 +494,9 @@ public:
             if (splitSample > numSamples) splitSample = numSamples;
 
             if (splitSample > 0) {
-                processSegment(slot, 0, splitSample, blockStartPpq, winStartPpq, transport.loopEndPpq, ppqPerSample, emit);
+                processSegment(slot, grids, 0, splitSample, blockStartPpq, winStartPpq, transport.loopEndPpq, ppqPerSample, emit);
             }
 
-            // Flush at exact loop wrap sample before restarting at loopStartPpq
             const int flushSample = std::min(splitSample, numSamples - 1);
             flushAllNotes(flushSample, emit);
 
@@ -396,7 +504,7 @@ public:
             if (remSamples > 0) {
                 const double seg2StartPpq = transport.loopStartPpq;
                 const double seg2EndPpq = seg2StartPpq + static_cast<double>(remSamples) * ppqPerSample;
-                processSegment(slot, splitSample, remSamples, seg2StartPpq, seg2StartPpq, seg2EndPpq, ppqPerSample, emit);
+                processSegment(slot, grids, splitSample, remSamples, seg2StartPpq, seg2StartPpq, seg2EndPpq, ppqPerSample, emit);
                 lastEndPpq_ = seg2EndPpq;
             } else {
                 lastEndPpq_ = transport.loopStartPpq;
@@ -407,7 +515,7 @@ public:
         }
 
         // Normal single contiguous segment
-        processSegment(slot, 0, numSamples, blockStartPpq, winStartPpq, blockEndPpq, ppqPerSample, emit);
+        processSegment(slot, grids, 0, numSamples, blockStartPpq, winStartPpq, blockEndPpq, ppqPerSample, emit);
         lastEndPpq_ = blockEndPpq;
         hasLastEndPpq_ = true;
         updateTelemetry(slot, blockStartPpq);
@@ -420,6 +528,15 @@ private:
         double endPpq = 0.0;
         bool active = false;
     };
+
+    static uint8_t computeSatbActiveMask(const BinaryScheduleSlot& slot) noexcept {
+        uint8_t m = 0;
+        if (slot.getCode(CodeU8::BassPattern) != static_cast<uint8_t>(BassPatternCode::Off)) m |= 1u;
+        if (slot.getCode(CodeU8::TenorPattern) != static_cast<uint8_t>(TenorPatternCode::Off)) m |= 2u;
+        if (slot.getCode(CodeU8::AltoPattern) != static_cast<uint8_t>(AltoPatternCode::Off)) m |= 4u;
+        if (slot.getCode(CodeU8::SopranoActive) != 0u) m |= 8u;
+        return m;
+    }
 
     static int ppqToSampleOffset(
         double eventPpq,
@@ -571,7 +688,7 @@ private:
     }
 
     template <typename EmitFn>
-    void processSegment(
+    void processLegacyBlockSegment(
         const BinaryScheduleSlot& slot,
         int segStartSample,
         int segLen,
@@ -581,14 +698,11 @@ private:
         double ppqPerSample,
         EmitFn&& emit
     ) noexcept {
-        if (segLen <= 0 || segEndPpq <= winStartPpq) return;
-
         const bool chordsActive = (slot.getCode(CodeU8::ChordsActive) != 0);
         const bool doubleBassOn = (slot.getCode(CodeU8::DoubleBass) != 0);
         const uint8_t globalDyn = slot.getCode(CodeU8::DynamicGlobal);
         const int globalDur16 = durationRatioToSixteenths(static_cast<double>(slot.getParam(ParamF32::DurationEff)));
 
-        // Find all bar downbeats (absBar * 4.0 PPQ) falling inside half-open [winStartPpq, segEndPpq)
         const int64_t firstBar = std::max<int64_t>(0, static_cast<int64_t>(std::ceil(winStartPpq / kBeatsPerBar - 1e-12)));
         const int64_t lastBar = static_cast<int64_t>(std::floor(segEndPpq / kBeatsPerBar));
 
@@ -596,9 +710,7 @@ private:
             const double onPpq = static_cast<double>(absBar) * kBeatsPerBar;
             if (onPpq < winStartPpq || onPpq >= segEndPpq) continue;
 
-            // 1. Strictly emit any Note-Offs ending at or before this bar onset FIRST!
             expireNotesUpTo(onPpq, true, segStartPpq, ppqPerSample, segStartSample, segLen, emit);
-
             if (!chordsActive) continue;
 
             const int phraseBar = mapToPhraseBar(slot, absBar);
@@ -618,7 +730,6 @@ private:
 
             const int onSample = ppqToSampleOffset(onPpq, segStartPpq, ppqPerSample, segStartSample, segLen);
 
-            // Optional 8vb double-bass sub note (matching midiExport.ts Track 1)
             const uint8_t bassNote = slot.voiceAt(static_cast<std::size_t>(phraseBar), 0);
             if (doubleBassOn && bassNote >= 36) {
                 const uint8_t subNote = static_cast<uint8_t>(bassNote - 12);
@@ -634,14 +745,343 @@ private:
                 }
             }
 
-            // Trigger all chord voices on MIDI Ch 1
             for (uint8_t v = 0; v < vCount; ++v) {
                 const uint8_t pitch = slot.voiceAt(static_cast<std::size_t>(phraseBar), v);
                 triggerNoteOn(1, pitch, vel, endPpq, onSample, emit);
             }
         }
 
-        // 2. Expire any active notes whose endPpq falls inside this segment [winStartPpq, segEndPpq)
+        expireNotesUpTo(segEndPpq, false, segStartPpq, ppqPerSample, segStartSample, segLen, emit);
+    }
+
+    template <typename EmitFn>
+    void processSegment(
+        const BinaryScheduleSlot& slot,
+        const FlatNoteGridPair* grids,
+        int segStartSample,
+        int segLen,
+        double segStartPpq,
+        double winStartPpq,
+        double segEndPpq,
+        double ppqPerSample,
+        EmitFn&& emit
+    ) noexcept {
+        if (segLen <= 0 || segEndPpq <= winStartPpq) return;
+
+        // Preserve 100% bit-for-bit Chunk 1C SMF Track-1 parity for headless Phase 1 slots
+        const bool isLegacyBlockChordMode =
+            (slot.getCode(CodeU8::ScaleMaskLo) == 0u &&
+             slot.getCode(CodeU8::ScaleMaskHi) == 0u &&
+             slot.getCode(CodeU8::SopranoHold) == 0u &&
+             slot.getCode(CodeU8::SopranoActive) == 0u &&
+             slot.getCode(CodeU8::BassPattern) == 0u &&
+             slot.getCode(CodeU8::TenorPattern) == 0u &&
+             slot.getCode(CodeU8::AltoPattern) == 0u &&
+             slot.getCode(CodeU8::ArpActive) == 0u &&
+             slot.getCode(CodeU8::MelodyActive) == 0u &&
+             (grids == nullptr || (!grids->imported.hasAny && !grids->customMelody.hasAny)));
+
+        if (isLegacyBlockChordMode) {
+            processLegacyBlockSegment(slot, segStartSample, segLen, segStartPpq, winStartPpq, segEndPpq, ppqPerSample, emit);
+            return;
+        }
+
+        const bool chordsActive = (slot.getCode(CodeU8::ChordsActive) != 0u);
+        const bool arpActive = (slot.getCode(CodeU8::ArpActive) != 0u);
+        const bool melodyActive = (slot.getCode(CodeU8::MelodyActive) != 0u);
+        const uint8_t bassCode = slot.getCode(CodeU8::BassPattern);
+        const uint8_t tenorCode = slot.getCode(CodeU8::TenorPattern);
+        const uint8_t altoCode = slot.getCode(CodeU8::AltoPattern);
+        const bool sopranoHold = (slot.getCode(CodeU8::SopranoHold) != 0u);
+        const uint8_t doubleBassCode = slot.getCode(CodeU8::DoubleBass);
+        const uint8_t arpComposer = slot.getCode(CodeU8::ArpComposer);
+        const int arpGlyph = std::max(1, std::min(16, static_cast<int>(slot.getCode(CodeU8::ArpGlyph))));
+        const uint8_t arpRateCode = slot.getCode(CodeU8::ArpRate);
+        const uint8_t globalDyn = slot.getCode(CodeU8::DynamicGlobal);
+        const uint8_t packedMel = slot.getCode(CodeU8::MelodyMotion);
+        const uint8_t melMotionCode = packedMel & 0x0Fu;
+        const uint8_t melArcCode = (packedMel >> 4u) & 0x03u;
+        const int melArcBars = (melArcCode == 3u) ? 1 : (melArcCode == 2u ? 16 : (melArcCode == 1u ? 8 : 4));
+        const int chordsGlyph = std::max(1, std::min(16, static_cast<int>(slot.getCode(CodeU8::ChordsGlyph))));
+        const uint16_t scaleMask = static_cast<uint16_t>(
+            static_cast<uint16_t>(slot.getCode(CodeU8::ScaleMaskLo)) |
+            (static_cast<uint16_t>(slot.getCode(CodeU8::ScaleMaskHi)) << 8u)
+        );
+        const uint8_t melComposer = slot.getCode(CodeU8::MelodyComposer);
+        const int keyInfoCode = static_cast<int>(slot.getCode(CodeU8::KeyInfo));
+
+        const double globalDurEff = static_cast<double>(slot.getParam(ParamF32::DurationEff));
+        const double spreadEff = static_cast<double>(slot.getParam(ParamF32::SpreadEff));
+        const float globalDisEff = slot.getParam(ParamF32::DissonanceEff);
+        const double arpGate = std::clamp(static_cast<double>(slot.getParam(ParamF32::ArpGate)), 0.05, 1.50);
+        const double arpSwing = std::clamp(static_cast<double>(slot.getParam(ParamF32::ArpSwing)), 0.0, 1.0);
+
+        const int totalBars = std::max(1, std::min(static_cast<int>(kMaxBars), static_cast<int>(slot.totalBars)));
+        const int loopStartBar = std::max(0, std::min(totalBars - 1, static_cast<int>(slot.loopStartBar)));
+        const int loopEndBar = std::max(loopStartBar + 1, std::min(totalBars, static_cast<int>(slot.loopEndBar)));
+
+        const bool hasImportedGrid = (grids != nullptr && grids->imported.hasAny);
+        const bool hasCustomMelGrid = (grids != nullptr && grids->customMelody.hasAny);
+
+        // Scan all candidate 16th-note subdivisions whose on-grid, swung, 1/32, or subFrac events
+        // could possibly land inside [winStartPpq, segEndPpq). Every individual event is gated by
+        // exact [winStartPpq, segEndPpq) membership -> 0-sample drift across all buffer sizes!
+        const int64_t firstSubdiv = std::max<int64_t>(
+            0,
+            static_cast<int64_t>(std::floor((winStartPpq - 0.50) / kBeatsPerSixteenth))
+        );
+        const int64_t lastSubdiv = static_cast<int64_t>(std::floor(segEndPpq / kBeatsPerSixteenth));
+
+        for (int64_t absSubdiv = firstSubdiv; absSubdiv <= lastSubdiv; ++absSubdiv) {
+            const double subPpq = static_cast<double>(absSubdiv) * kBeatsPerSixteenth;
+            if (subPpq + 0.48 < winStartPpq || subPpq >= segEndPpq) continue;
+
+            const int64_t absBar = absSubdiv >> 4;
+            const int subdivInBar = static_cast<int>(absSubdiv & 15);
+            const double swingPpq = ((subdivInBar & 1) == 1) ? (kBeatsPerSixteenth * arpSwing * 0.65) : 0.0;
+            const double swungPpq = subPpq + swingPpq;
+            const bool swungInWindow = (swungPpq >= winStartPpq && swungPpq < segEndPpq);
+
+            const int phraseBar = mapToPhraseBar(slot, absBar);
+            const int prevBarIdx = (phraseBar > loopStartBar) ? (phraseBar - 1) : (loopEndBar - 1);
+            const int nextBarIdx = (phraseBar + 1 >= loopEndBar) ? loopStartBar : (phraseBar + 1);
+
+            const uint8_t* voicingPtr = &slot.barVoices[static_cast<std::size_t>(phraseBar) * kMaxVoicesPerBar];
+            const int voicingCount = std::min<int>(slot.barCounts[phraseBar], static_cast<int>(kMaxVoicesPerBar));
+            const uint8_t nextBarBassMidi = (slot.barCounts[nextBarIdx] > 0)
+                ? slot.voiceAt(static_cast<std::size_t>(nextBarIdx), 0)
+                : 48u;
+
+            const uint8_t barDynRaw = slot.barDynamics[phraseBar];
+            const uint8_t dynCode = (barDynRaw < 6u) ? barDynRaw : globalDyn;
+            const uint8_t lockedDur16 = slot.barDurations[phraseBar];
+            const double barDurRatio = (lockedDur16 > 0u)
+                ? (static_cast<double>(lockedDur16) / 16.0)
+                : globalDurEff;
+            const double barDisEff = static_cast<double>(
+                slot.readBarDissonance(static_cast<std::size_t>(phraseBar), globalDisEff)
+            );
+
+            // 1. CHORDS: Exact Timed Imported/Sub-Bar Grid (Ch 1) OR 4-Voice SATB Polyrhythms (Ch 2..5)
+            if (chordsActive) {
+                if (slot.barHasNoteEvents[phraseBar] == 1u && hasImportedGrid) {
+                    const int slotIdx = phraseBar * 16 + subdivInBar;
+                    const uint8_t nEv = grids->imported.countAt(slotIdx);
+                    for (uint8_t i = 0; i < nEv; ++i) {
+                        const auto& ev = grids->imported.eventAt(slotIdx, i);
+                        const double evPpq = subPpq + static_cast<double>(ev.subFrac) * kBeatsPerSixteenth;
+                        if (evPpq < winStartPpq || evPpq >= segEndPpq) continue;
+
+                        expireNotesUpTo(evPpq, true, segStartPpq, ppqPerSample, segStartSample, segLen, emit);
+                        const double durPpq = std::max(0.0625, static_cast<double>(ev.durSixteenths) * kBeatsPerSixteenth);
+                        const uint8_t scaledVel = scaleVelocityByDynamic(ev.velocity, dynCode);
+                        const int onSample = ppqToSampleOffset(evPpq, segStartPpq, ppqPerSample, segStartSample, segLen);
+                        triggerNoteOn(1, ev.midi, scaledVel, evPpq + durPpq, onSample, emit);
+                    }
+
+                    // Optional Double Bass (8VB / ARCO) reinforcement on bar downbeats
+                    if (subdivInBar == 0 && voicingCount > 0 && doubleBassCode != 0u && swungInWindow) {
+                        expireNotesUpTo(swungPpq, true, segStartPpq, ppqPerSample, segStartSample, segLen, emit);
+                        const uint8_t subNote = (voicingPtr[0] >= 36u)
+                            ? static_cast<uint8_t>(voicingPtr[0] - 12u)
+                            : voicingPtr[0];
+                        const uint8_t subVel = scaleVelocityByDynamic(86, dynCode);
+                        const int onSample = ppqToSampleOffset(swungPpq, segStartPpq, ppqPerSample, segStartSample, segLen);
+                        triggerNoteOn(2, subNote, subVel, swungPpq + 15.0 * kBeatsPerSixteenth, onSample, emit);
+                    }
+                } else if (swungInWindow) {
+                    evaluateSatbSubdivZeroAlloc(
+                        subdivInBar,
+                        voicingPtr,
+                        voicingCount,
+                        nextBarBassMidi,
+                        bassCode,
+                        tenorCode,
+                        altoCode,
+                        sopranoHold,
+                        doubleBassCode,
+                        barDurRatio,
+                        satbScratch_
+                    );
+                    if (satbScratch_.count > 0) {
+                        expireNotesUpTo(swungPpq, true, segStartPpq, ppqPerSample, segStartSample, segLen, emit);
+                        const int onSample = ppqToSampleOffset(swungPpq, segStartPpq, ppqPerSample, segStartSample, segLen);
+                        for (int eIdx = 0; eIdx < satbScratch_.count; ++eIdx) {
+                            const auto& sev = satbScratch_.slots[eIdx];
+                            const double durPpq = std::max(0.125, sev.durSixteenths * kBeatsPerSixteenth);
+                            const uint8_t scaledVel = scaleVelocityByDynamic(sev.velocity, dynCode);
+                            for (uint8_t nIdx = 0; nIdx < sev.noteCount; ++nIdx) {
+                                triggerNoteOn(sev.midiChannel, sev.notes[nIdx], scaledVel, swungPpq + durPpq, onSample, emit);
+                            }
+                            if (sev.triggerArco == 1u && sev.noteCount > 0u) {
+                                const uint8_t arcoNote = (sev.notes[0] >= 36u)
+                                    ? static_cast<uint8_t>(sev.notes[0] - 12u)
+                                    : sev.notes[0];
+                                if (arcoNote != sev.notes[0]) {
+                                    triggerNoteOn(sev.midiChannel, arcoNote, scaledVel, swungPpq + durPpq * 1.12, onSample, emit);
+                                }
+                            }
+                        }
+                        if (sopranoHold && subdivInBar == 0 && voicingCount >= 6) {
+                            const double sopDurPpq = std::max(0.125, static_cast<double>(durationRatioToSixteenths(barDurRatio)) * kBeatsPerSixteenth);
+                            const uint8_t sopVel = scaleVelocityByDynamic(92, dynCode);
+                            triggerNoteOn(5, voicingPtr[5], sopVel, swungPpq + sopDurPpq, onSample, emit);
+                        }
+                    }
+                }
+            }
+
+            // Resolve active sustaining sub-bar / cross-bar chord cluster once (shared by ARP & Melody, 0 allocs!)
+            const int sustainingClusterCount = hasImportedGrid
+                ? grids->imported.extractSustainingCluster(slot, phraseBar, subdivInBar, sustainingBuf_)
+                : 0;
+
+            // 2. CHORD-GATED ARPEGGIATOR ENGINE (Ch 6; 1/8, 1/16, 1/32 + Gate + Swing)
+            if (arpActive) {
+                const bool shouldFireArp = (arpRateCode == 0u) ? ((subdivInBar & 1) == 0) : true;
+                if (shouldFireArp) {
+                    bool arpGateOpen = false;
+                    const uint8_t* arpVoices = voicingPtr;
+                    int arpVoiceCount = voicingCount;
+
+                    if (slot.barHasNoteEvents[phraseBar] == 1u) {
+                        if (sustainingClusterCount > 0) {
+                            arpGateOpen = true;
+                            arpVoices = sustainingBuf_;
+                            arpVoiceCount = sustainingClusterCount;
+                        }
+                    } else if (voicingCount > 0) {
+                        const int barHold16 = durationRatioToSixteenths(barDurRatio);
+                        arpGateOpen = (subdivInBar < barHold16);
+                    } else if (sustainingClusterCount > 0) {
+                        arpGateOpen = true;
+                        arpVoices = sustainingBuf_;
+                        arpVoiceCount = sustainingClusterCount;
+                    }
+
+                    const int stepsToFire = (arpRateCode == 2u) ? 2 : 1;
+                    const double baseStepPpq = (arpRateCode == 0u)
+                        ? (kBeatsPerSixteenth * 2.0)
+                        : (arpRateCode == 2u ? (kBeatsPerSixteenth * 0.5) : kBeatsPerSixteenth);
+                    const double stepDurPpq = baseStepPpq * arpGate;
+
+                    for (int sub = 0; sub < stepsToFire; ++sub) {
+                        const double arpPpq = swungPpq + static_cast<double>(sub) * (kBeatsPerSixteenth * 0.5);
+                        if (arpPpq < winStartPpq || arpPpq >= segEndPpq) continue;
+
+                        const int stepIdx = (arpRateCode == 0u)
+                            ? static_cast<int>((absSubdiv >> 1) & 15)
+                            : (arpRateCode == 2u
+                                ? static_cast<int>((absSubdiv * 2 + sub) & 15)
+                                : static_cast<int>(absSubdiv & 15));
+
+                        if (arpGateOpen && arpVoiceCount > 0) {
+                            evaluateArpStepZeroAlloc(
+                                arpVoices,
+                                arpVoiceCount,
+                                arpComposer,
+                                arpGlyph,
+                                stepIdx,
+                                spreadEff,
+                                barDisEff,
+                                arpScratch_
+                            );
+                            if (arpScratch_.midi >= 0) {
+                                expireNotesUpTo(arpPpq, true, segStartPpq, ppqPerSample, segStartSample, segLen, emit);
+                                const double effDurPpq = std::max(0.03125, stepDurPpq * arpScratch_.gateMul);
+                                const uint8_t scaledArpVel = scaleVelocityByDynamic(arpScratch_.velocity, dynCode);
+                                const int onSample = ppqToSampleOffset(arpPpq, segStartPpq, ppqPerSample, segStartSample, segLen);
+                                triggerNoteOn(6, static_cast<uint8_t>(arpScratch_.midi), scaledArpVel, arpPpq + effDurPpq, onSample, emit);
+                            }
+                            currentHasArpAtomic_.store(true, std::memory_order_relaxed);
+                            currentArpStepAtomic_.store(stepIdx, std::memory_order_relaxed);
+                            currentArpMidiAtomic_.store(arpScratch_.midi >= 0 ? arpScratch_.midi : -1, std::memory_order_relaxed);
+                            arpTelemetrySeq_.fetch_add(1u, std::memory_order_release);
+                        } else {
+                            currentHasArpAtomic_.store(true, std::memory_order_relaxed);
+                            currentArpStepAtomic_.store(stepIdx, std::memory_order_relaxed);
+                            currentArpMidiAtomic_.store(-1, std::memory_order_relaxed);
+                            arpTelemetrySeq_.fetch_add(1u, std::memory_order_release);
+                        }
+                    }
+                }
+            }
+
+            // 3. COMPOSER MELODY ENGINE OR COPY-ON-EDIT CUSTOM MELODY (Ch 7)
+            if (melodyActive) {
+                if (slot.barCustomMelody[phraseBar] == 1u) {
+                    if (hasCustomMelGrid) {
+                        const int slotIdx = phraseBar * 16 + subdivInBar;
+                        const uint8_t nEv = grids->customMelody.countAt(slotIdx);
+                        for (uint8_t i = 0; i < nEv; ++i) {
+                            const auto& ev = grids->customMelody.eventAt(slotIdx, i);
+                            const double melPpq = swungPpq + static_cast<double>(ev.subFrac) * kBeatsPerSixteenth;
+                            if (melPpq < winStartPpq || melPpq >= segEndPpq) continue;
+
+                            expireNotesUpTo(melPpq, true, segStartPpq, ppqPerSample, segStartSample, segLen, emit);
+                            const double melDurPpq = std::max(0.0625, static_cast<double>(ev.durSixteenths) * kBeatsPerSixteenth);
+                            const int onSample = ppqToSampleOffset(melPpq, segStartPpq, ppqPerSample, segStartSample, segLen);
+                            triggerNoteOn(7, ev.midi, ev.velocity, melPpq + melDurPpq, onSample, emit);
+                            currentMelMidiAtomic_.store(static_cast<int>(ev.midi), std::memory_order_relaxed);
+                            melTelemetrySeq_.fetch_add(1u, std::memory_order_release);
+                        }
+                    }
+                } else if (swungInWindow && (voicingCount > 0 || sustainingClusterCount > 0)) {
+                    const uint8_t* activeMelVoicing = voicingPtr;
+                    int activeMelCount = voicingCount;
+                    if (slot.barHasNoteEvents[phraseBar] == 1u || voicingCount == 0) {
+                        if (sustainingClusterCount > 0) {
+                            activeMelVoicing = sustainingBuf_;
+                            activeMelCount = sustainingClusterCount;
+                        } else {
+                            activeMelCount = 0;
+                        }
+                    }
+                    if (activeMelCount > 0) {
+                        const int prevCount = std::min<int>(slot.barCounts[prevBarIdx], static_cast<int>(kMaxVoicesPerBar));
+                        const int nextCount = std::min<int>(slot.barCounts[nextBarIdx], static_cast<int>(kMaxVoicesPerBar));
+                        const uint8_t* prevPtr = (prevCount > 0)
+                            ? &slot.barVoices[static_cast<std::size_t>(prevBarIdx) * kMaxVoicesPerBar]
+                            : nullptr;
+                        const uint8_t* nextPtr = (nextCount > 0)
+                            ? &slot.barVoices[static_cast<std::size_t>(nextBarIdx) * kMaxVoicesPerBar]
+                            : nullptr;
+
+                        evaluateMelodySubdivZeroAlloc(
+                            phraseBar,
+                            subdivInBar,
+                            activeMelVoicing,
+                            activeMelCount,
+                            prevPtr,
+                            prevCount,
+                            nextPtr,
+                            nextCount,
+                            melComposer,
+                            melMotionCode,
+                            melArcBars,
+                            chordsGlyph,
+                            scaleMask,
+                            barDurRatio,
+                            barDisEff,
+                            dynCode,
+                            melodyScratch_,
+                            keyInfoCode
+                        );
+
+                        if (melodyScratch_.midi >= 0) {
+                            expireNotesUpTo(swungPpq, true, segStartPpq, ppqPerSample, segStartSample, segLen, emit);
+                            const double melDurPpq = std::max(0.0625, melodyScratch_.durSixteenths * kBeatsPerSixteenth);
+                            const int onSample = ppqToSampleOffset(swungPpq, segStartPpq, ppqPerSample, segStartSample, segLen);
+                            triggerNoteOn(7, static_cast<uint8_t>(melodyScratch_.midi), melodyScratch_.velocity, swungPpq + melDurPpq, onSample, emit);
+                            currentMelMidiAtomic_.store(melodyScratch_.midi, std::memory_order_relaxed);
+                            melTelemetrySeq_.fetch_add(1u, std::memory_order_release);
+                        }
+                    }
+                }
+            }
+        }
+
+        // Expire any active notes whose endPpq falls inside this segment [winStartPpq, segEndPpq)
         expireNotesUpTo(segEndPpq, false, segStartPpq, ppqPerSample, segStartSample, segLen, emit);
     }
 
@@ -653,6 +1093,19 @@ private:
     uint32_t appliedAuditionSeq_ = 0;
     int auditionRemainingSamples_ = 0;
 
+    // Preallocated zero-heap real-time evaluation scratch structs
+    SatbScratchBlock satbScratch_{};
+    ArpStepOut arpScratch_{};
+    MelodyStepOut melodyScratch_{};
+    uint8_t sustainingBuf_[kMaxVoicesPerBar]{};
+
+    // Live per-layer & per-SATB-voice mute tracking
+    uint8_t prevChordsActive_ = 1;
+    uint8_t prevArpActive_ = 0;
+    uint8_t prevMelodyActive_ = 0;
+    uint8_t prevSatbMask_ = 0x0F;
+    bool hasPrevMuteState_ = false;
+
     bool wasPlaying_ = false;
     bool hasLastEndPpq_ = false;
     double lastEndPpq_ = 0.0;
@@ -662,6 +1115,13 @@ private:
     std::atomic<int> currentSubTickAtomic_{0};
     std::atomic<double> currentBarPosAtomic_{0.0};
     std::atomic<bool> isPlayingAtomic_{false};
+
+    std::atomic<bool> currentHasArpAtomic_{false};
+    std::atomic<int> currentArpStepAtomic_{0};
+    std::atomic<int> currentArpMidiAtomic_{-1};
+    std::atomic<int> currentMelMidiAtomic_{-1};
+    std::atomic<uint32_t> arpTelemetrySeq_{0};
+    std::atomic<uint32_t> melTelemetrySeq_{0};
 };
 
 } // namespace inessa

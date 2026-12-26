@@ -43,7 +43,7 @@ jobs:
         run: |
           cmake --build plugin/build-macos --config Release \
             --target InessaWorkstation_VST3 InessaWorkstation_AU InessaWorkstation_Standalone \
-            inessa_engine_tests inessa_chunk1b_tests inessa_chunk1c_tests inessa_chunk1d_tests inessa_chunk1e_tests inessa_chunk2a_tests \
+            inessa_engine_tests inessa_chunk1b_tests inessa_chunk1c_tests inessa_chunk1d_tests inessa_chunk1e_tests inessa_chunk2a_tests inessa_chunk2b_tests \
             -j$(sysctl -n hw.ncpu)
 
       - name: Run C++ Parity & Audio-Thread Benchmarks on macOS
@@ -67,7 +67,7 @@ jobs:
           codesign --force --deep --sign - "$STAGE/INESSA Harmonic Workstation.app"
 
           cat > "$STAGE/README_MAC_INSTALL.txt" << 'EOF'
-          INESSA Harmonic Workstation — Phase 2A (macOS Universal: Apple Silicon + Intel)
+          INESSA Harmonic Workstation — Phase 2B (macOS Universal: Apple Silicon + Intel)
           ===============================================================================
 
           1. Install Plugins:
@@ -87,14 +87,18 @@ jobs:
              - Track 2 (MIDI): Load any Piano or Synth (e.g., Grand Piano / Wavetable).
              - On Track 2, open the I/O section:
                  MIDI From: 1-INESSA Harmonic Workstation
-                 2nd dropdown: INESSA Harmonic Workstation
+                 2nd dropdown: INESSA Harmonic Workstation (All Channels = SATB + Arp + Melody together!)
                  Monitor: In  (or Arm Track 2)
-             - Press Play in Ableton, or click any pad in the Harmonic Matrix to audition live!
+             - Optional Multi-Track Channel Split:
+                 Ch 1: Live Pad Audition & Imported/Sub-Bar Chords
+                 Ch 2..5: SATB Polyrhythms (2=Bass, 3=Tenor, 4=Alto, 5=Soprano)
+                 Ch 6: Chord-Gated Arpeggiator (CONTOUR + 15 Composers, 1/8, 1/16, 1/32)
+                 Ch 7: Composer Melody Engine & Custom Melody Grid
           EOF
 
       - name: Upload macOS Universal Plugin Bundle
         uses: actions/upload-artifact@v4
         with:
-          name: INESSA-Phase2A-macOS-Universal
+          name: INESSA-Phase2B-macOS-Universal
           path: plugin/dist-macos/
           retention-days: 30

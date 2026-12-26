@@ -37,6 +37,9 @@ private:
     int lastBar_ = -1;
     int lastBeat_ = -1;
     double lastBarPos_ = -1.0;
+    bool lastHasArp_ = false;
+    uint32_t lastArpSeq_ = 0;
+    uint32_t lastMelSeq_ = 0;
     uint32_t lastHostParamRev_ = 0;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(InessaAudioProcessorEditor)

@@ -2,10 +2,12 @@
 
 #include <juce_audio_processors/juce_audio_processors.h>
 #include "MidiTransportEngine.h"
+#include "NoteEventGrid.h"
 #include "ScheduleBuffer.h"
 
 #include <atomic>
 #include <cstdint>
+#include <memory>
 
 namespace inessa {
 
@@ -13,7 +15,7 @@ inline constexpr const char* kParamSpread      = "spread";
 inline constexpr const char* kParamDissonance  = "dissonance";
 inline constexpr const char* kParamChordsGlyph = "chordsGlyph";
 
-inline constexpr int kPluginStateSchemaVersion = 2;
+inline constexpr int kPluginStateSchemaVersion = 3;
 
 class InessaAudioProcessor final : public juce::AudioProcessor,
                                    private juce::AudioProcessorValueTreeState::Listener {
@@ -55,6 +57,7 @@ public:
 
     AtomicDoubleBufferSchedule& getSchedule() noexcept { return schedule_; }
     const AtomicDoubleBufferSchedule& getSchedule() const noexcept { return schedule_; }
+    const AtomicDoubleBufferNoteGrids& getNoteGrids() const noexcept { return *noteGrids_; }
     const MidiTransportEngine& getTransportEngine() const noexcept { return transportEngine_; }
 
     // Control actions (safe from UI / Message Thread; audio thread picks up lock-free)
@@ -70,6 +73,14 @@ public:
         uint16_t loopStartBar,
         uint16_t loopEndBar,
         uint16_t version
+    ) noexcept;
+
+    // Chunk 2B lock-free flattened importedGrid & customMelodyGrid sync (Message -> Audio Thread)
+    void submitExternalNoteGrids(
+        const FlatNoteEvent* importedEvents,
+        std::size_t importedCount,
+        const FlatNoteEvent* customMelodyEvents,
+        std::size_t customMelodyCount
     ) noexcept;
 
     void triggerAuditionChord(const uint8_t* notes, int count, uint8_t velocity, int durMs) noexcept;
@@ -105,6 +116,7 @@ private:
     std::atomic<float>* chordsGlyphParam_ = nullptr;
 
     AtomicDoubleBufferSchedule schedule_;
+    std::unique_ptr<AtomicDoubleBufferNoteGrids> noteGrids_;
     MidiTransportEngine transportEngine_;
     double currentSampleRate_ = 48000.0;
 
