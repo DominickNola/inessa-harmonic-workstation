@@ -804,7 +804,7 @@ export const PianoRoll16: React.FC<PianoRoll16Props> = ({ snapshot, dispatch }) 
       const barX = barToX(barNum);
 
       if (isMelFocus) {
-        if (slot.noteEvents && slot.noteEvents.length > 0) {
+        if (slot.noteEvents !== undefined) {
           for (let n = 0; n < slot.noteEvents.length; n++) {
             const ev = slot.noteEvents[n];
             const startFrac = (ev.startSubdiv + ev.subFrac) / 16;
@@ -857,7 +857,7 @@ export const PianoRoll16: React.FC<PianoRoll16Props> = ({ snapshot, dispatch }) 
         continue;
       }
 
-      if (slot.noteEvents && slot.noteEvents.length > 0) {
+      if (slot.noteEvents !== undefined) {
         for (let n = 0; n < slot.noteEvents.length; n++) {
           const ev = slot.noteEvents[n];
           if (ev.midi < cam.minMidi || ev.midi > cam.maxMidi) continue;

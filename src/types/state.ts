@@ -134,6 +134,17 @@ export interface CapturedChordTake {
   readonly fromLiveJam: boolean;
 }
 
+export type HarmonicRhythmId =
+  | '1-BAR'
+  | 'CADENCE'
+  | 'PUSH &4'
+  | '3+1'
+  | 'HALF-TM'
+  | '2× CHOR'
+  | 'HOUSE'
+  | 'TECHNO'
+  | 'GLYPH';
+
 export interface BarSlot {
   readonly barIdx: number;               // 0..totalBars-1 (16..256)
   readonly degreeIdx: number;            // 0..7 (i, ii, iii, IV, V7, vi, vii°7, i')
@@ -146,6 +157,7 @@ export interface BarSlot {
   readonly extensions: readonly ExtensionModifier[];
   readonly voicingMidi: readonly number[]; // Sorted low->high MIDI notes (B, T, A, S [+ ext])
   readonly noteEvents?: readonly MidiNoteEvent[]; // Exact imported MIDI notes for full-song playback & roll
+  readonly harmonicRhythm?: HarmonicRhythmId; // Optional non-destructive bracketed Harmonic Rhythm tag
   readonly leadInRoman?: string;         // Optional Smart AUTO pre-chord label before mid-bar user chord
   readonly leadInEvents?: readonly MidiNoteEvent[]; // Optional Smart AUTO pre-chord notes (distinguishable from user notes)
   readonly melodyEvents?: readonly MidiNoteEvent[]; // Per-bar Copy-on-Edit custom melody notes (undefined = live generative)
@@ -393,5 +405,7 @@ export type InessaCommand =
   | { type: 'SET_LOOP_RANGE'; loopStart?: number; loopEnd?: number; loopEnabled?: boolean }
   | { type: 'RESET_PATTERNS' }
   | { type: 'TOGGLE_SATB_ALL_OFF' }
+  | { type: 'CYCLE_HARMONIC_RHYTHM'; rhythm?: HarmonicRhythmId }
+  | { type: 'RESET_HARMONIC_RHYTHM' }
   | { type: 'LOAD_PROJECT_STATE'; project: import('../engine/projectSerializer').InessaProjectState }
   | { type: 'UNDO' };

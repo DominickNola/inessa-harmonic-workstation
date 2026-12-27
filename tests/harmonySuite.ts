@@ -18,6 +18,7 @@ import {
   NOTE_NAMES,
 } from '../src/engine/harmonyLut';
 import { COMPOSER_ORDER } from '../src/engine/arpEngine';
+import { HARMONIC_RHYTHM_ORDER } from '../src/engine/harmonicRhythm';
 import {
   buildKeyScaleMask,
   computeMelodySwellNorm,
@@ -37,9 +38,14 @@ import {
 } from '../src/engine/projectSerializer';
 import { REPERTOIRE_ORDER } from '../src/engine/repertoirePresets';
 import {
+  AltoPatternCode,
+  BassPatternCode,
+  TenorPatternCode,
   createSatbScratchBlock,
   durationRatioToSixteenths,
+  evaluateSatbOverSubBarZeroAlloc,
   evaluateSatbSubdivZeroAlloc,
+  isSatbPatternCustomized,
 } from '../src/engine/satbRhythms';
 import { atomicSchedule, CodeU8, ParamF32, readBarDissonance } from '../src/engine/scheduleBuffer';
 import {
@@ -2991,6 +2997,330 @@ const CASES: SuiteCase[] = [
       );
 
       return `LIN UP (${upFirst.toFixed(0)}→${upLast.toFixed(0)}), LIN DN (${dnFirst.toFixed(0)}→${dnLast.toFixed(0)}), ARCH (+${(archMid - archEdges).toFixed(1)}st), BOWL (${bowlStart}→${bowlMid.toFixed(0)}), 0 parallels & chromatic chords preserved`;
+    },
+  },
+
+  // --------------------------------------------------------------------------
+  // SUITE #29: BRACKETED SITUATIONAL HARMONIC RHYTHM (CHUNK 3A — ALL 9 MODES)
+  // --------------------------------------------------------------------------
+  {
+    id: 'harmonic-rhythm-brackets',
+    tags: ['all', 'producer', 'college', '16-bar', 'durations', 'serialization', 'daw'],
+    title: 'Bracketed Harmonic Rhythm (9 Modes): Mix-and-Match Isolation, TECHNO Drop Breath, HOUSE Cadence, 0 Overlaps (R15), 0 Parallels, Lossless Reset, Transpose & Round-Trip',
+    run: () => {
+      // Helper: independently verify zero same-pitch overlaps (R15 = 0) across all 16 bars on absolute 16th timeline
+      const assertZeroOverlapsAndValidMidi = (snap: InessaSnapshot, label: string): number => {
+        interface AbsEv {
+          readonly midi: number;
+          readonly start: number;
+          readonly end: number;
+          readonly vel: number;
+        }
+        const evs: AbsEv[] = [];
+        for (let b = 0; b < snap.chords.bars.length; b++) {
+          const bar = snap.chords.bars[b];
+          if (bar.noteEvents !== undefined) {
+            for (const e of bar.noteEvents) {
+              assert(e.midi >= 21 && e.midi <= 108, `${label} Bar ${b + 1}: out-of-range MIDI ${e.midi}`);
+              assert(e.velocity >= 1 && e.velocity <= 127, `${label} Bar ${b + 1}: invalid vel ${e.velocity}`);
+              assert(e.durSixteenths > 0, `${label} Bar ${b + 1}: non-positive dur ${e.durSixteenths}`);
+              const start = b * 16 + e.startSubdiv + e.subFrac;
+              evs.push({ midi: e.midi, start, end: start + e.durSixteenths, vel: e.velocity });
+            }
+          } else if (bar.voicingMidi.length > 0) {
+            for (const m of bar.voicingMidi) {
+              evs.push({ midi: m, start: b * 16, end: b * 16 + 15.9, vel: 92 });
+            }
+          }
+        }
+        evs.sort((a, c) => a.start - c.start || a.midi - c.midi);
+        const lastEndByMidi = new Map<number, number>();
+        for (const e of evs) {
+          const prevEnd = lastEndByMidi.get(e.midi);
+          if (prevEnd !== undefined) {
+            assert(
+              prevEnd <= e.start + 1e-4,
+              `${label}: R15 same-pitch overlap on MIDI ${e.midi} (prevEnd=${prevEnd.toFixed(3)} > start=${e.start.toFixed(3)})`
+            );
+          }
+          lastEndByMidi.set(e.midi, e.end);
+        }
+        return evs.length;
+      };
+
+      // Helper: audit within-bar voice-led companion chord transitions for 0 parallel 5ths/8ves
+      const assertZeroIntraBarParallels = (snap: InessaSnapshot, label: string): number => {
+        let pairsChecked = 0;
+        for (let b = 0; b < snap.chords.bars.length; b++) {
+          const bar = snap.chords.bars[b];
+          if (!bar.noteEvents || bar.noteEvents.length === 0) continue;
+          const bySub = new Map<number, number[]>();
+          for (const e of bar.noteEvents) {
+            const list = bySub.get(e.startSubdiv) ?? [];
+            list.push(e.midi);
+            bySub.set(e.startSubdiv, list);
+          }
+          const subs = Array.from(bySub.keys()).sort((a, c) => a - c);
+          for (let i = 1; i < subs.length; i++) {
+            const prev = [...(bySub.get(subs[i - 1]) ?? [])].sort((a, c) => a - c);
+            const cur = [...(bySub.get(subs[i]) ?? [])].sort((a, c) => a - c);
+            if (prev.length >= 4 && cur.length >= 4 && prev.join(',') !== cur.join(',')) {
+              const pars = findParallelPerfects(prev, cur, b);
+              assert(
+                pars.length === 0,
+                `${label} Bar ${b + 1} (sub ${subs[i - 1]}→${subs[i]}): parallel P5/P8 ${JSON.stringify(pars)}`
+              );
+              pairsChecked++;
+            }
+          }
+        }
+        return pairsChecked;
+      };
+
+      // 1. Seed a clean 16-bar AUTO phrase in C minor (Harmonic)
+      inessaStore.dispatch({ type: 'STOP' });
+      inessaStore.dispatch({ type: 'TOGGLE_STEP_ARM', armed: true });
+      inessaStore.dispatch({ type: 'SET_KEY', tonicPc: 0, mode: 'minor', minorVariant: 'harmonic' });
+      inessaStore.dispatch({ type: 'SET_AUTO_FREE', mode: 'AUTO' });
+      inessaStore.dispatch({ type: 'SET_LOOP_RANGE', loopStart: 0, loopEnd: 16, loopEnabled: false });
+      const baseSnap = inessaStore.dispatch({ type: 'COMPOSE_AUTO' });
+      const origVoicings = baseSnap.chords.bars.map((b) => b.voicingMidi.join(','));
+      const origRomans = baseSnap.chords.bars.map((b) => b.roman);
+
+      // 2. Audit all 9 modes sequentially across full 16-bar phrase via CYCLE_HARMONIC_RHYTHM
+      let totalEventsAudited = 0;
+      let totalVoiceLedPairs = 0;
+      for (const rhythm of HARMONIC_RHYTHM_ORDER) {
+        const s = reduceSnapshot(baseSnap, { type: 'CYCLE_HARMONIC_RHYTHM', rhythm });
+        totalEventsAudited += assertZeroOverlapsAndValidMidi(s, `Mode[${rhythm}]`);
+        totalVoiceLedPairs += assertZeroIntraBarParallels(s, `Mode[${rhythm}]`);
+        if (rhythm === '1-BAR') {
+          assert(
+            s.chords.bars.every((b) => b.harmonicRhythm === undefined && b.noteEvents === undefined),
+            '1-BAR mode must restore undefined noteEvents & harmonicRhythm'
+          );
+        } else {
+          assert(
+            s.chords.bars.every((b) => b.harmonicRhythm === rhythm && b.noteEvents !== undefined),
+            `Mode ${rhythm} did not tag all 16 bars`
+          );
+        }
+      }
+
+      // 3. Targeted Mix-and-Match Brackets:
+      //    Bars 1–8 -> HOUSE | Bars 9–12 -> HALF-TM | Bars 13–16 -> TECHNO
+      let mix = inessaStore.dispatch({ type: 'SET_LOOP_RANGE', loopStart: 0, loopEnd: 8, loopEnabled: true });
+      mix = inessaStore.dispatch({ type: 'CYCLE_HARMONIC_RHYTHM', rhythm: 'HOUSE' });
+
+      mix = inessaStore.dispatch({ type: 'SET_LOOP_RANGE', loopStart: 8, loopEnd: 12, loopEnabled: true });
+      mix = inessaStore.dispatch({ type: 'CYCLE_HARMONIC_RHYTHM', rhythm: 'HALF-TM' });
+
+      mix = inessaStore.dispatch({ type: 'SET_LOOP_RANGE', loopStart: 12, loopEnd: 16, loopEnabled: true });
+      mix = inessaStore.dispatch({ type: 'CYCLE_HARMONIC_RHYTHM', rhythm: 'TECHNO' });
+
+      assertZeroOverlapsAndValidMidi(mix, 'MixAndMatch');
+      assertZeroIntraBarParallels(mix, 'MixAndMatch');
+
+      for (let b = 0; b < 8; b++) {
+        assert(mix.chords.bars[b].harmonicRhythm === 'HOUSE', `Bar ${b + 1} lost HOUSE tag`);
+      }
+      for (let b = 8; b < 12; b++) {
+        assert(mix.chords.bars[b].harmonicRhythm === 'HALF-TM', `Bar ${b + 1} lost HALF-TM tag`);
+      }
+      for (let b = 12; b < 16; b++) {
+        assert(mix.chords.bars[b].harmonicRhythm === 'TECHNO', `Bar ${b + 1} lost TECHNO tag`);
+      }
+
+      // 4. Verify HOUSE groove (sub 0, 6, 12) vs cadential turnaround (sub 0, 6, 14)
+      const houseGrooveSubs = Array.from(
+        new Set((mix.chords.bars[0].noteEvents ?? []).map((e) => e.startSubdiv))
+      ).sort((a, c) => a - c);
+      assert(
+        houseGrooveSubs.join(',') === '0,6,12',
+        `HOUSE groove Bar 1 expected subdivs 0,6,12, got ${houseGrooveSubs.join(',')}`
+      );
+      const houseCadSubs = Array.from(
+        new Set((mix.chords.bars[7].noteEvents ?? []).map((e) => e.startSubdiv))
+      ).sort((a, c) => a - c);
+      assert(
+        houseCadSubs.join(',') === '0,6,14',
+        `HOUSE cadential Bar 8 expected subdivs 0,6,14, got ${houseCadSubs.join(',')}`
+      );
+
+      // 5. Verify HALF-TM 2-bar sustain on Bar 9 + empty continuation Bar 10 + L1 flag sync
+      const halfBar9Evs = mix.chords.bars[8].noteEvents ?? [];
+      const halfBar10Evs = mix.chords.bars[9].noteEvents;
+      assert(
+        halfBar9Evs.length >= 4 && halfBar9Evs.every((e) => e.durSixteenths > 20),
+        `HALF-TM Bar 9 expected 2-bar hold (durSixteenths > 20), got ${JSON.stringify(halfBar9Evs)}`
+      );
+      assert(
+        Array.isArray(halfBar10Evs) && halfBar10Evs.length === 0,
+        `HALF-TM Bar 10 expected empty continuation array [], got ${JSON.stringify(halfBar10Evs)}`
+      );
+      const l1Slot = atomicSchedule.acquireReadSlot();
+      assert(
+        l1Slot.barHasNoteEvents[9] === 1,
+        `L1 barHasNoteEvents[9] must be 1 for empty continuation bar so scheduler does not double-strike!`
+      );
+
+      // 6. Verify TECHNO Beat-4 Drop Breath on Bar 16 (sub 0..11 rising velocity, sub 12..15 dead silent)
+      const technoBar16Evs = mix.chords.bars[15].noteEvents ?? [];
+      const technoSubs = Array.from(new Set(technoBar16Evs.map((e) => e.startSubdiv))).sort((a, c) => a - c);
+      assert(
+        technoSubs.join(',') === '0,1,2,3,4,5,6,7,8,9,10,11',
+        `TECHNO Bar 16 expected 16th roll on sub 0..11 with silent Beat 4, got ${technoSubs.join(',')}`
+      );
+      assert(
+        technoBar16Evs.every((e) => e.startSubdiv + e.durSixteenths <= 12.0),
+        `TECHNO Bar 16 note bled into Beat-4 Drop Breath (sub 12..15)!`
+      );
+      const velFirst = technoBar16Evs.find((e) => e.startSubdiv === 0)?.velocity ?? 0;
+      const velLast = technoBar16Evs.find((e) => e.startSubdiv === 11)?.velocity ?? 0;
+      assert(velLast > velFirst + 20, `TECHNO Bar 16 roll velocity should rise cleanly (${velFirst}→${velLast})`);
+
+      // 7. Lossless Bracket Reset (Bars 9–12 back to 1-BAR) + 1-click UNDO restores HALF-TM
+      let afterReset = inessaStore.dispatch({ type: 'SET_LOOP_RANGE', loopStart: 8, loopEnd: 12, loopEnabled: true });
+      afterReset = inessaStore.dispatch({ type: 'RESET_HARMONIC_RHYTHM' });
+      for (let b = 8; b < 12; b++) {
+        assert(
+          afterReset.chords.bars[b].harmonicRhythm === undefined &&
+            afterReset.chords.bars[b].noteEvents === undefined &&
+            afterReset.chords.bars[b].voicingMidi.join(',') === origVoicings[b] &&
+            afterReset.chords.bars[b].roman === origRomans[b],
+          `Lossless 1-BAR reset corrupted Bar ${b + 1}`
+        );
+      }
+      assert(afterReset.chords.bars[0].harmonicRhythm === 'HOUSE', 'Resetting Bars 9–12 touched Bar 1 (HOUSE)!');
+      assert(afterReset.chords.bars[15].harmonicRhythm === 'TECHNO', 'Resetting Bars 9–12 touched Bar 16 (TECHNO)!');
+
+      const afterUndo = inessaStore.dispatch({ type: 'UNDO' });
+      assert(
+        afterUndo.chords.bars[8].harmonicRhythm === 'HALF-TM' &&
+          Array.isArray(afterUndo.chords.bars[9].noteEvents) &&
+          afterUndo.chords.bars[9].noteEvents.length === 0,
+        'UNDO after RESET_HARMONIC_RHYTHM failed to restore HALF-TM bracket!'
+      );
+
+      // 8. SET_KEY Transpose (C minor -> D minor): preserves all 3 bracket tags & shifts pitches cleanly
+      const preTransposeP0 = afterUndo.chords.bars[0].noteEvents?.[0]?.midi ?? 0;
+      const transposed = inessaStore.dispatch({ type: 'SET_KEY', tonicPc: 2, mode: 'minor', minorVariant: 'harmonic' });
+      assertZeroOverlapsAndValidMidi(transposed, 'TransposedDMinor');
+      assert(
+        transposed.chords.bars[0].harmonicRhythm === 'HOUSE' &&
+          transposed.chords.bars[8].harmonicRhythm === 'HALF-TM' &&
+          transposed.chords.bars[15].harmonicRhythm === 'TECHNO',
+        'SET_KEY dropped harmonicRhythm tags on shaped brackets!'
+      );
+      const postTransposeP0 = transposed.chords.bars[0].noteEvents?.[0]?.midi ?? 0;
+      assert(
+        postTransposeP0 !== preTransposeP0,
+        `SET_KEY C→D minor did not re-project HOUSE noteEvents (${preTransposeP0}→${postTransposeP0})`
+      );
+
+      // 9. .inessa Serialization Round-Trip & Standard MIDI File Export
+      const json = serializeProjectToJson(transposed, 'Chunk 3A Mix Brackets');
+      const parsed = deserializeProject(json);
+      assert(parsed.ok, 'Failed to deserialize Chunk 3A harmonicRhythm project');
+      const reloaded = inessaStore.dispatch({ type: 'LOAD_PROJECT_STATE', project: parsed.project });
+      assert(
+        reloaded.chords.bars[0].harmonicRhythm === 'HOUSE' &&
+          reloaded.chords.bars[8].harmonicRhythm === 'HALF-TM' &&
+          Array.isArray(reloaded.chords.bars[9].noteEvents) &&
+          reloaded.chords.bars[9].noteEvents.length === 0 &&
+          reloaded.chords.bars[15].harmonicRhythm === 'TECHNO',
+        '.inessa round-trip lost harmonicRhythm tags or empty continuation bar!'
+      );
+
+      const smfBytes = buildStandardMidiFile(reloaded);
+      assert(
+        smfBytes.length > 256 &&
+          smfBytes[0] === 0x4d &&
+          smfBytes[1] === 0x54 &&
+          smfBytes[2] === 0x68 &&
+          smfBytes[3] === 0x64,
+        `Invalid SMF header/size (${smfBytes.length} bytes) for Chunk 3A mix brackets`
+      );
+
+      // 10. Chunk 3B: Sub-Bar SATB Polyrhythm Groove Evaluator Parity
+      assert(
+        !isSatbPatternCustomized(BassPatternCode.PEDAL, TenorPatternCode.SUSTAIN, AltoPatternCode.SUSTAIN, true),
+        'Default PEDAL/SUSTAIN/SUSTAIN/HOLD must not be flagged customized'
+      );
+      assert(
+        isSatbPatternCustomized(BassPatternCode.WALK, TenorPatternCode.SUSTAIN, AltoPatternCode.SUSTAIN, true) &&
+          isSatbPatternCustomized(BassPatternCode.OFF, TenorPatternCode.SUSTAIN, AltoPatternCode.SUSTAIN, true),
+        'Custom SATB rhythm or muted voice must engage sub-bar SATB groove'
+      );
+      const satbScratch = createSatbScratchBlock();
+      const g7Cluster = [43, 53, 59, 62];
+      // CADENCE Beat 3 onset (subdiv 8): WALK lands on new chord root 43, HOLD re-articulates 62 for 7.92 sixteenths
+      evaluateSatbOverSubBarZeroAlloc(
+        8,
+        g7Cluster,
+        4,
+        48,
+        BassPatternCode.WALK,
+        TenorPatternCode.SUSTAIN,
+        AltoPatternCode.SUSTAIN,
+        true,
+        0,
+        true,
+        7.92,
+        7.92,
+        satbScratch
+      );
+      assert(
+        satbScratch.count === 4 &&
+          satbScratch.slots[0].notes[0] === 43 &&
+          satbScratch.slots[3].notes[0] === 62 &&
+          Math.abs(satbScratch.slots[3].durSixteenths - 7.92) < 0.01,
+        'Chunk 3B CADENCE Beat-3 onset failed to pivot WALK root & re-articulate SUSTAIN/HOLD'
+      );
+      // HALF-TM continuation Bar 2 subdiv 0 (isHarmonicOnset=false): HABANERA fires, SUSTAIN/HOLD stay silent (0 double-strike!)
+      evaluateSatbOverSubBarZeroAlloc(
+        0,
+        [48, 55, 60, 63],
+        4,
+        43,
+        BassPatternCode.HABANERA,
+        TenorPatternCode.SUSTAIN,
+        AltoPatternCode.SUSTAIN,
+        true,
+        0,
+        false,
+        15.92,
+        15.92,
+        satbScratch
+      );
+      assert(
+        satbScratch.count === 1 && satbScratch.slots[0].midiChannel === 1 && satbScratch.slots[0].notes[0] === 48,
+        'Chunk 3B HALF-TM continuation bar double-struck SUSTAIN/HOLD voices!'
+      );
+      // TECHNO pre-Drop clamp (remainingHold=0.78): OSTINATO clamps strictly <= 0.78 so Beat-4 Drop stays dead silent!
+      evaluateSatbOverSubBarZeroAlloc(
+        10,
+        [48, 55, 60, 63],
+        4,
+        48,
+        BassPatternCode.OSTINATO,
+        TenorPatternCode.PULSE,
+        AltoPatternCode.TREMOLO,
+        false,
+        0,
+        true,
+        0.78,
+        0.78,
+        satbScratch
+      );
+      assert(
+        satbScratch.count === 2 &&
+          satbScratch.slots[0].durSixteenths <= 0.78 + 1e-6 &&
+          satbScratch.slots[1].durSixteenths <= 0.78 + 1e-6,
+        'Chunk 3B TECHNO pre-Drop clamp failed to trim SATB durations to 0.78 sixteenths!'
+      );
+
+      return `All 9 modes (${totalEventsAudited} note events, ${totalVoiceLedPairs} voice-led splits, 0 overlaps R15, 0 parallels), 3-bracket mix (HOUSE/HALF-TM/TECHNO Drop Breath), Chunk 3B sub-bar SATB groove, lossless reset+UNDO, C→D transpose, .inessa & SMF (${smfBytes.length}B) OK`;
     },
   },
 ];

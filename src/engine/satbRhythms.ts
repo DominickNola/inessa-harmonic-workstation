@@ -428,3 +428,157 @@ export function evaluateSatbSubdivZeroAlloc(
 
   return out;
 }
+
+/**
+ * True whenever the user has engaged any rhythmic SATB pattern (`HABANERA`, `WALK`, `ALBERTI`,
+ * `OFFBEAT`, `COMBO`, etc.) OR muted/changed any voice away from straight block-chord hold
+ * (`B=PEDAL, T=SUSTAIN, A=SUSTAIN, S=HOLD`).
+ */
+export function isSatbPatternCustomized(
+  bassCode: number,
+  tenorCode: number,
+  altoCode: number,
+  sopranoHoldActive: boolean
+): boolean {
+  return (
+    bassCode !== BassPatternCode.PEDAL ||
+    tenorCode !== TenorPatternCode.SUSTAIN ||
+    altoCode !== AltoPatternCode.SUSTAIN ||
+    !sopranoHoldActive
+  );
+}
+
+/**
+ * Zero-Allocation O(1) Sub-Bar SATB Polyrhythm Evaluator (Chunk 3B).
+ * Evaluates all 4 SATB voices directly over the live sustaining sub-bar / cross-bar chord cluster
+ * produced by Harmonic Rhythm (`HOUSE`, `TECHNO`, `CADENCE`, `2× CHOR`, `3+1`, `PUSH &4`, `HALF-TM`, `GLYPH`):
+ *  - Sustained/Hold voices (`PEDAL`, `SUSTAIN`, `HOLD`) articulate on every `isHarmonicOnset` with `onsetHoldSixteenths`
+ *    (so `CADENCE` Beat-3 changes re-voice cleanly while `HALF-TM` 2-bar holds sustain without double-striking).
+ *  - Rhythmic voices (`OCTAVE`, `HABANERA`, `OSTINATO`, `WALK`, `STRIDE`, `PULSE`, `ALBERTI`, `OFFBEAT`, `COUNTER`, `TREMOLO`)
+ *    groove over the active chord cluster and clamp durations to `remainingHoldSixteenths` so rests & `TECHNO` Beat-4 Drop
+ *    Breaths remain razor-sharp!
+ * Direct 1-to-1 mirror of `evaluateSatbOverSubBarZeroAlloc()` in `plugin/src/engine/SatbRhythms.h`.
+ */
+export function evaluateSatbOverSubBarZeroAlloc(
+  subdiv: number,
+  voicingMidi: ArrayLike<number>,
+  voicingCount: number,
+  nextBarBassMidi: number,
+  bassCode: number,
+  tenorCode: number,
+  altoCode: number,
+  sopranoHoldActive: boolean,
+  doubleBassCode: number,
+  isHarmonicOnset: boolean,
+  onsetHoldSixteenths: number,
+  remainingHoldSixteenths: number,
+  out: SatbScratchBlock = DEFAULT_SATB_SCRATCH
+): SatbScratchBlock {
+  out.count = 0;
+  if (voicingCount <= 0) return out;
+
+  const sub = subdiv & 15;
+  const bass = voicingMidi[0];
+  const tenor = voicingMidi[voicingCount > 1 ? 1 : 0];
+  const alto = voicingMidi[voicingCount > 2 ? 2 : voicingCount - 1];
+  const sop = voicingMidi[voicingCount - 1];
+  const sub8vb = bass - 12 >= 24 ? bass - 12 : bass;
+  const isArco = doubleBassCode === DoubleBassCode.ARCO ? 1 : 0;
+
+  const onsetHold = onsetHoldSixteenths < 0.5 ? 0.5 : onsetHoldSixteenths > 32.0 ? 32.0 : onsetHoldSixteenths;
+  const remHold = remainingHoldSixteenths < 0.5 ? 0.5 : remainingHoldSixteenths > 32.0 ? 32.0 : remainingHoldSixteenths;
+  const clampDur = (d: number): number => (d < remHold ? d : remHold);
+
+  // 1. BASS (Ch 2)
+  if (bassCode !== BassPatternCode.OFF) {
+    if (bassCode === BassPatternCode.PEDAL) {
+      if (isHarmonicOnset) {
+        satbEmitBassWithSub(out, doubleBassCode, bass, onsetHold, 92, isArco);
+      }
+    } else if (bassCode === BassPatternCode.OCTAVE) {
+      if ((sub & 1) === 0) {
+        const isLow = (sub & 3) === 0;
+        satbEmit1(out, 1, isLow ? sub8vb : bass, clampDur(isLow ? 1.85 : 1.55), isLow ? 96 : 80, sub === 0 ? isArco : 0);
+      }
+    } else if (bassCode === BassPatternCode.HABANERA) {
+      const fifth = tenor < bass + 7 ? tenor : bass + 7;
+      if (sub === 0) satbEmitBassWithSub(out, doubleBassCode, bass, clampDur(5.4), 98, isArco);
+      else if (sub === 6) satbEmit1(out, 1, fifth, clampDur(1.8), 82, 0);
+      else if (sub === 8) satbEmit1(out, 1, bass, clampDur(3.4), 90, 0);
+      else if (sub === 12) satbEmit1(out, 1, fifth, clampDur(3.2), 84, 0);
+    } else if (bassCode === BassPatternCode.OSTINATO) {
+      if ((sub & 1) === 0) {
+        const accented = sub === 0 || sub === 6 || sub === 12;
+        if (accented) {
+          satbEmitBassWithSub(out, doubleBassCode, bass, clampDur(1.6), 100, sub === 0 ? isArco : 0);
+        } else {
+          satbEmit1(out, 1, sub8vb, clampDur(1.2), 76, sub === 8 ? isArco : 0);
+        }
+      }
+    } else if (bassCode === BassPatternCode.WALK) {
+      if (sub === 0) {
+        satbEmitBassWithSub(out, doubleBassCode, bass, clampDur(3.7), 94, isArco);
+      } else if (sub === 4) {
+        const step2 = tenor - 12 >= bass ? tenor - 12 : bass + 3;
+        satbEmit1(out, 1, step2 < 28 ? 28 : step2, clampDur(3.6), 82, 0);
+      } else if (sub === 8) {
+        if (isHarmonicOnset) {
+          satbEmitBassWithSub(out, doubleBassCode, bass, clampDur(3.7), 92, isArco);
+        } else {
+          const step3 = bass + 7;
+          satbEmit1(out, 1, step3 < 28 ? 28 : step3, clampDur(3.6), 86, 0);
+        }
+      } else if (sub === 12) {
+        if (isHarmonicOnset) {
+          satbEmitBassWithSub(out, doubleBassCode, bass, clampDur(3.6), 90, 0);
+        } else {
+          const dir = nextBarBassMidi >= bass ? -1 : 1;
+          let approach = nextBarBassMidi + dir;
+          if (approach < 26) approach = 26;
+          if (approach > 58) approach = 58;
+          satbEmit1(out, 1, approach, clampDur(3.6), 88, 0);
+        }
+      }
+    }
+  }
+
+  // 2. TENOR (Ch 3)
+  if (tenorCode !== TenorPatternCode.OFF) {
+    if (tenorCode === TenorPatternCode.SUSTAIN) {
+      if (isHarmonicOnset) satbEmit1(out, 2, tenor, onsetHold, 78);
+    } else if (tenorCode === TenorPatternCode.STRIDE) {
+      if (sub === 4 || sub === 12) satbEmit1(out, 2, tenor, clampDur(3.1), 82);
+    } else if (tenorCode === TenorPatternCode.PULSE) {
+      if ((sub & 3) === 0) satbEmit1(out, 2, tenor, clampDur(2.8), sub === 0 || sub === 8 ? 82 : 70);
+    } else if (tenorCode === TenorPatternCode.ALBERTI) {
+      if ((sub & 1) === 0) {
+        const n = (sub & 3) === 0 ? tenor : alto < tenor + 4 ? alto : tenor + 4;
+        satbEmit1(out, 2, n, clampDur(1.65), 74);
+      }
+    }
+  }
+
+  // 3. ALTO (Ch 4)
+  if (altoCode !== AltoPatternCode.OFF) {
+    if (altoCode === AltoPatternCode.SUSTAIN) {
+      if (isHarmonicOnset) satbEmit1(out, 3, alto, onsetHold, 78);
+    } else if (altoCode === AltoPatternCode.OFFBEAT) {
+      if ((sub & 3) === 2) satbEmit1(out, 3, alto, clampDur(1.8), 76);
+    } else if (altoCode === AltoPatternCode.COUNTER) {
+      if (sub === 4 || sub === 10) satbEmit1(out, 3, alto, clampDur(4.5), 80);
+    } else if (altoCode === AltoPatternCode.TREMOLO) {
+      if ((sub & 1) === 0) satbEmit1(out, 3, (sub & 3) === 0 ? alto : tenor, clampDur(1.75), 72);
+    }
+  }
+
+  // 4. SOPRANO HOLD (Ch 5; CONTOUR/COMPOSERS run on dedicated Arp engine)
+  if (sopranoHoldActive && isHarmonicOnset) {
+    if (voicingCount >= 5) {
+      satbEmit2(out, 4, voicingMidi[3], voicingMidi[4], onsetHold, 92);
+    } else {
+      satbEmit1(out, 4, sop, onsetHold, 92);
+    }
+  }
+
+  return out;
+}

@@ -63,6 +63,15 @@ if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
 endif()
 add_test(NAME InessaChunk2C COMMAND inessa_chunk2c_tests)
 
+add_executable(inessa_chunk3b_tests
+    tests/engine_chunk3b_tests.cpp
+)
+target_link_libraries(inessa_chunk3b_tests PRIVATE inessa_engine)
+if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+    target_compile_options(inessa_chunk3b_tests PRIVATE -Wall -Wextra -Wpedantic)
+endif()
+add_test(NAME InessaChunk3B COMMAND inessa_chunk3b_tests)
+
 # ---------------------------------------------------------------------------
 # JUCE 8 Plugin Target (VST3 / AU / Standalone)
 # ---------------------------------------------------------------------------

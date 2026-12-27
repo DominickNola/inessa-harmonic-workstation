@@ -29,6 +29,7 @@ import type {
   WedgeExchMode,
 } from '../types/state';
 import { COMPOSER_ORDER } from './arpEngine';
+import { isValidHarmonicRhythmId } from './harmonicRhythm';
 import { NOTE_NAMES } from './harmonyLut';
 import { DYNAMIC_ORDER, MELODY_ARC_ORDER, MELODY_MOTION_ORDER } from './melodyEngine';
 
@@ -265,6 +266,7 @@ function sanitizeBarSlot(raw: unknown, idx: number, warnings: string[]): BarSlot
 
   const noteEvents =
     o.noteEvents !== undefined ? sanitizeMidiEventList(o.noteEvents) : undefined;
+  const harmonicRhythm = isValidHarmonicRhythmId(o.harmonicRhythm) ? o.harmonicRhythm : undefined;
   const leadInRoman =
     typeof o.leadInRoman === 'string' && o.leadInRoman.length > 0
       ? o.leadInRoman.slice(0, 16)
@@ -310,6 +312,7 @@ function sanitizeBarSlot(raw: unknown, idx: number, warnings: string[]): BarSlot
     extensions: Object.freeze(extsClean),
     voicingMidi: Object.freeze(voicingClean),
     ...(noteEvents !== undefined ? { noteEvents } : {}),
+    ...(harmonicRhythm !== undefined ? { harmonicRhythm } : {}),
     ...(leadInRoman !== undefined ? { leadInRoman } : {}),
     ...(leadInEvents !== undefined ? { leadInEvents } : {}),
     ...(melodyEvents !== undefined ? { melodyEvents } : {}),

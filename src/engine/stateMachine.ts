@@ -16,6 +16,13 @@ import type {
 } from '../types/state';
 import { COMPOSER_ORDER } from './arpEngine';
 import { computeEffectiveMod, sampleContour } from './contourTable';
+import {
+  applyHarmonicRhythmToRange,
+  getActiveBracketHarmonicRhythm,
+  getNextHarmonicRhythm,
+  reapplyStoredHarmonicRhythms,
+  resolveHarmonicRhythmRange,
+} from './harmonicRhythm';
 import { NOTE_NAMES, lookupTransitionEdge } from './harmonyLut';
 import {
   encodeDynamicLevel,
@@ -488,8 +495,8 @@ function reprojectAllBars(state: InessaSnapshot, regenerateDegrees = false): rea
       continue;
     }
 
-    // Preserve exact imported MIDI note events untouched
-    if (hasNoteEvents) {
+    // Preserve exact imported / manually drawn MIDI note events untouched (but let harmonicRhythm bars re-voice & re-shape!)
+    if (hasNoteEvents && !existing.harmonicRhythm) {
       const kept = Object.freeze({
         ...existing,
         regTarget,
@@ -556,6 +563,7 @@ function reprojectAllBars(state: InessaSnapshot, regenerateDegrees = false): rea
     });
     const finalBar: BarSlot = Object.freeze({
       ...rebuilt,
+      ...(existing.harmonicRhythm ? { harmonicRhythm: existing.harmonicRhythm } : {}),
       melodyEvents: existing.melodyEvents,
       duration: existing.duration,
       spread: existing.spread,
@@ -568,7 +576,7 @@ function reprojectAllBars(state: InessaSnapshot, regenerateDegrees = false): rea
     bars.push(finalBar);
     lastNonEmptyBar = finalBar;
   }
-  return Object.freeze(bars);
+  return reapplyStoredHarmonicRhythms(Object.freeze(bars), state);
 }
 
 /**
@@ -979,6 +987,8 @@ function isUndoableCommand(cmd: InessaCommand, prevSnap?: InessaSnapshot): boole
       return true;
     case 'RESET_PATTERNS':
     case 'TOGGLE_SATB_ALL_OFF':
+    case 'CYCLE_HARMONIC_RHYTHM':
+    case 'RESET_HARMONIC_RHYTHM':
     case 'SET_MOTION':
     case 'SET_DYNAMIC':
     case 'SET_KEY':
@@ -3773,6 +3783,34 @@ export function reduceSnapshot(state: InessaSnapshot, cmd: InessaCommand): Iness
         interaction: Object.freeze({
           ...state.interaction,
           activeComboIdx: null,
+        }),
+      });
+    }
+
+    case 'CYCLE_HARMONIC_RHYTHM': {
+      const { startBar, endBar } = resolveHarmonicRhythmRange(state);
+      const curRhythm = getActiveBracketHarmonicRhythm(state);
+      const nextRhythm = cmd.rhythm ?? getNextHarmonicRhythm(curRhythm);
+      const nextBars = applyHarmonicRhythmToRange(state, nextRhythm, startBar, endBar);
+      return Object.freeze({
+        ...state,
+        version: nextVer,
+        chords: Object.freeze({
+          ...state.chords,
+          bars: nextBars,
+        }),
+      });
+    }
+
+    case 'RESET_HARMONIC_RHYTHM': {
+      const { startBar, endBar } = resolveHarmonicRhythmRange(state);
+      const nextBars = applyHarmonicRhythmToRange(state, '1-BAR', startBar, endBar);
+      return Object.freeze({
+        ...state,
+        version: nextVer,
+        chords: Object.freeze({
+          ...state.chords,
+          bars: nextBars,
         }),
       });
     }

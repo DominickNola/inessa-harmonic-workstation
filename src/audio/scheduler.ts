@@ -11,7 +11,9 @@ import {
   TenorPatternCode,
   createSatbScratchBlock,
   durationRatioToSixteenths,
+  evaluateSatbOverSubBarZeroAlloc,
   evaluateSatbSubdivZeroAlloc,
+  isSatbPatternCustomized,
 } from '../engine/satbRhythms';
 import {
   type BinaryScheduleSlot,
@@ -68,6 +70,8 @@ export class UnifiedScheduler {
   private readonly arpScratch: ArpStepOut = { stepIdx: 0, midi: -1, voiceIdx: -1, velocity: 0, gateMul: 1, normY: 0 };
   private readonly melodyScratch = createMelodyStepOut();
   private readonly melodySubVoiceBuf = new Uint8Array(6);
+  private readonly singleMidiNoteBuf = new Uint8Array(1);
+  private sustainingRemainingSixteenths = 0;
 
   // Zero-alloc Audio-Crystal Playhead Ring (read at 60 FPS by Corridor3D & PianoRoll16 playhead overlay!)
   private readonly anchorBarSub = new Int32Array(ANCHOR_RING_SIZE);
@@ -117,13 +121,15 @@ export class UnifiedScheduler {
   /**
    * Zero-allocation O(1) lookup of any chord cluster currently sustaining at (barIdx, subdivInBar) —
    * including cross-bar chords placed in earlier bars (e.g. 3.4 -> 4.2)!
-   * Populates sorted unique MIDI notes into `this.melodySubVoiceBuf` and returns voice count (0..6).
+   * Populates sorted unique MIDI notes into `this.melodySubVoiceBuf`, writes remaining hold into
+   * `this.sustainingRemainingSixteenths`, and returns voice count (0..6).
    */
   private extractSustainingCluster(
     slot: BinaryScheduleSlot,
     barIdx: number,
     subdivInBar: number
   ): number {
+    this.sustainingRemainingSixteenths = 0;
     const grid = slot.importedGrid;
     if (!grid) return 0;
     const minSearchBar = barIdx > 3 ? barIdx - 3 : 0;
@@ -136,14 +142,14 @@ export class UnifiedScheduler {
         const evs = grid[barBase + s];
         if (!evs || evs.length === 0) continue;
         // Check if at least one note in this cluster is still sustaining at relTargetSub
-        let sustaining = false;
+        let maxRem = 0;
         for (let k = 0; k < evs.length; k++) {
-          if (s + evs[k].durSixteenths > relTargetSub + 0.05) {
-            sustaining = true;
-            break;
+          const rem = s + evs[k].durSixteenths - relTargetSub;
+          if (rem > 0.05 && rem > maxRem) {
+            maxRem = rem;
           }
         }
-        if (!sustaining) {
+        if (maxRem <= 0.05) {
           // If this was the most recent onset in the current bar, stop scanning earlier clusters
           if (b === barIdx) return 0;
           continue;
@@ -170,6 +176,7 @@ export class UnifiedScheduler {
           }
           this.melodySubVoiceBuf[j + 1] = key;
         }
+        this.sustainingRemainingSixteenths = maxRem;
         return c;
       }
     }
@@ -542,6 +549,43 @@ export class UnifiedScheduler {
     return eff < 40 ? 40 : eff > 228 ? 228 : eff;
   }
 
+  private emitSatbScratch(
+    subdivInBar: number,
+    eventAudioTime: number,
+    eventMidiTimeMs: number,
+    sixteenthSec: number,
+    dynCode: number
+  ): void {
+    for (let eIdx = 0; eIdx < this.satbScratch.count; eIdx++) {
+      const ev = this.satbScratch.slots[eIdx];
+      const durSec = Math.max(0.08, ev.durSixteenths * sixteenthSec);
+      const voiceOffsetSec = subdivInBar === 0 ? (ev.midiChannel - 1) * 0.004 : 0;
+      const vAudioT = eventAudioTime + voiceOffsetSec;
+      const vMidiT = eventMidiTimeMs + voiceOffsetSec * 1000;
+      const scaledVel = scaleVelocityByDynamic(ev.velocity, dynCode);
+
+      if (ev.noteCount === 1) {
+        pianoSynth.scheduleNote(ev.notes[0], vAudioT, durSec, scaledVel);
+      } else {
+        pianoSynth.scheduleChord(ev.notes, vAudioT, durSec, scaledVel, ev.noteCount);
+      }
+
+      if (ev.triggerArco === 1 && ev.noteCount > 0) {
+        const arcoNote = ev.notes[0] - 12 >= 24 ? ev.notes[0] - 12 : ev.notes[0];
+        pianoSynth.scheduleArcoContrabass(arcoNote, vAudioT, durSec * 1.12, scaledVel);
+      }
+
+      webMidiBus.scheduleVoiceNotes(
+        ev.midiChannel,
+        ev.notes,
+        vMidiT,
+        durSec * 1000,
+        scaledVel,
+        ev.noteCount
+      );
+    }
+  }
+
   private tick(): void {
     if (!this.isRunning) return;
     const ctx = pianoSynth.getAudioContext();
@@ -660,84 +704,97 @@ export class UnifiedScheduler {
         slot.paramsF32[ParamF32.DISSONANCE_EFF]
       );
 
-      // 3. Per-Bar Exact Timed Chords/Imported MIDI OR Zero-Alloc O(1) 4-Voice SATB Polyrhythms
+      // Resolve active sustaining sub-bar / cross-bar chord cluster once (shared by SATB, ARP & Melody, 0 allocs!)
+      const sustainingClusterCount = slot.hasOriginalMidi
+        ? this.extractSustainingCluster(slot, barIdx, subdivInBar)
+        : 0;
+
+      // 3. Per-Bar Exact Timed Chords/HR OR Zero-Alloc O(1) 4-Voice SATB Polyrhythms (including Sub-Bar SATB Groove!)
       if (slot.codesU8[CodeU8.CHORDS_ACTIVE] === 1) {
+        const bassCode = slot.codesU8[CodeU8.BASS_PATTERN];
+        const tenorCode = slot.codesU8[CodeU8.TENOR_PATTERN];
+        const altoCode = slot.codesU8[CodeU8.ALTO_PATTERN];
+        const sopranoHold = slot.codesU8[CodeU8.SOPRANO_HOLD] === 1;
+        const doubleBassCode = slot.codesU8[CodeU8.DOUBLE_BASS];
+
         if (slot.barHasNoteEvents[barIdx] === 1 && slot.importedGrid) {
-          // O(1) lookup of exact timed chord / imported MIDI notes at this bar & 16th-note subdivision
           const evs = slot.importedGrid[barIdx * 16 + subdivInBar];
-          if (evs) {
+          const hasOnset = Boolean(evs && evs.length > 0);
+          let onsetMaxDur16 = 0;
+          let onsetLowestMidi = 127;
+          if (hasOnset && evs) {
             for (let i = 0; i < evs.length; i++) {
-              const ev = evs[i];
-              const subDelaySec = ev.subFrac * sixteenthSec;
-              const nAudioT = this.nextSubdivAudioTime + subDelaySec;
-              const nMidiT = nowPerf + (nAudioT - nowAudio) * 1000;
-              const durSec = Math.max(0.08, ev.durSixteenths * sixteenthSec);
-              const scaledVel = scaleVelocityByDynamic(ev.velocity, dynCode);
-              pianoSynth.scheduleNote(ev.midi, nAudioT, durSec, scaledVel);
-              webMidiBus.scheduleArpNote(ev.midi, nMidiT, durSec * 1000, scaledVel);
+              if (evs[i].durSixteenths > onsetMaxDur16) onsetMaxDur16 = evs[i].durSixteenths;
+              if (evs[i].midi < onsetLowestMidi) onsetLowestMidi = evs[i].midi;
             }
           }
-          // Optional Double Bass (8VB / ARCO) reinforcement on bar downbeats
-          if (subdivInBar === 0 && voicingCount > 0 && slot.codesU8[CodeU8.DOUBLE_BASS] !== 0) {
-            const subNote = voicingView[0] - 12 >= 24 ? voicingView[0] - 12 : voicingView[0];
-            const barDur = Math.max(0.24, sixteenthSec * 15);
-            const subVel = scaleVelocityByDynamic(86, dynCode);
-            if (slot.codesU8[CodeU8.DOUBLE_BASS] === 2) {
-              pianoSynth.scheduleArcoContrabass(subNote, eventAudioTime, barDur, subVel);
-            } else {
-              pianoSynth.scheduleNote(subNote, eventAudioTime, barDur, subVel);
+
+          if (isSatbPatternCustomized(bassCode, tenorCode, altoCode, sopranoHold)) {
+            // Chunk 3B: Live SATB Polyrhythm Groove tracking every sub-bar HR chord & Drop Breath!
+            if (sustainingClusterCount > 0) {
+              evaluateSatbOverSubBarZeroAlloc(
+                subdivInBar,
+                this.melodySubVoiceBuf,
+                sustainingClusterCount,
+                nextBarBassMidi,
+                bassCode,
+                tenorCode,
+                altoCode,
+                sopranoHold,
+                doubleBassCode,
+                hasOnset,
+                hasOnset ? onsetMaxDur16 : this.sustainingRemainingSixteenths,
+                this.sustainingRemainingSixteenths,
+                this.satbScratch
+              );
+              this.emitSatbScratch(subdivInBar, eventAudioTime, eventMidiTimeMs, sixteenthSec, dynCode);
+            }
+          } else {
+            // Verbatim timed HR / imported MIDI notes (exact HOUSE stabs, TECHNO rolls, PUSH &4 ties, HALF-TM holds)
+            if (hasOnset && evs) {
+              for (let i = 0; i < evs.length; i++) {
+                const ev = evs[i];
+                const subDelaySec = ev.subFrac * sixteenthSec;
+                const nAudioT = this.nextSubdivAudioTime + subDelaySec;
+                const nMidiT = nowPerf + (nAudioT - nowAudio) * 1000;
+                const durSec = Math.max(0.08, ev.durSixteenths * sixteenthSec);
+                const scaledVel = scaleVelocityByDynamic(ev.velocity, dynCode);
+                pianoSynth.scheduleNote(ev.midi, nAudioT, durSec, scaledVel);
+                this.singleMidiNoteBuf[0] = ev.midi & 0x7f;
+                webMidiBus.scheduleVoiceNotes(0, this.singleMidiNoteBuf, nMidiT, durSec * 1000, scaledVel, 1);
+              }
+              // Optional Double Bass (8VB / ARCO) synchronized strictly to harmonic cluster onsets!
+              if (doubleBassCode !== 0 && onsetLowestMidi < 127) {
+                const subNote = onsetLowestMidi - 12 >= 24 ? onsetLowestMidi - 12 : onsetLowestMidi;
+                const subDurSec = Math.max(0.12, onsetMaxDur16 * sixteenthSec);
+                const subVel = scaleVelocityByDynamic(86, dynCode);
+                if (doubleBassCode === 2) {
+                  pianoSynth.scheduleArcoContrabass(subNote, eventAudioTime, subDurSec * 1.08, subVel);
+                } else {
+                  pianoSynth.scheduleNote(subNote, eventAudioTime, subDurSec, subVel);
+                }
+                this.singleMidiNoteBuf[0] = subNote & 0x7f;
+                webMidiBus.scheduleVoiceNotes(1, this.singleMidiNoteBuf, eventMidiTimeMs, subDurSec * 1000, subVel, 1);
+              }
             }
           }
         } else {
-          const satb = evaluateSatbSubdivZeroAlloc(
+          evaluateSatbSubdivZeroAlloc(
             subdivInBar,
             voicingView,
             voicingCount,
             nextBarBassMidi,
-            slot.codesU8[CodeU8.BASS_PATTERN],
-            slot.codesU8[CodeU8.TENOR_PATTERN],
-            slot.codesU8[CodeU8.ALTO_PATTERN],
-            slot.codesU8[CodeU8.SOPRANO_HOLD] === 1,
-            slot.codesU8[CodeU8.DOUBLE_BASS],
+            bassCode,
+            tenorCode,
+            altoCode,
+            sopranoHold,
+            doubleBassCode,
             barDurRatio,
             this.satbScratch
           );
-
-          for (let eIdx = 0; eIdx < satb.count; eIdx++) {
-            const ev = satb.slots[eIdx];
-            const durSec = Math.max(0.08, ev.durSixteenths * sixteenthSec);
-            const voiceOffsetSec = subdivInBar === 0 ? (ev.midiChannel - 1) * 0.004 : 0;
-            const vAudioT = eventAudioTime + voiceOffsetSec;
-            const vMidiT = eventMidiTimeMs + voiceOffsetSec * 1000;
-            const scaledVel = scaleVelocityByDynamic(ev.velocity, dynCode);
-
-            if (ev.noteCount === 1) {
-              pianoSynth.scheduleNote(ev.notes[0], vAudioT, durSec, scaledVel);
-            } else {
-              pianoSynth.scheduleChord(ev.notes, vAudioT, durSec, scaledVel, ev.noteCount);
-            }
-
-            if (ev.triggerArco === 1 && ev.noteCount > 0) {
-              const arcoNote = ev.notes[0] - 12 >= 24 ? ev.notes[0] - 12 : ev.notes[0];
-              pianoSynth.scheduleArcoContrabass(arcoNote, vAudioT, durSec * 1.12, scaledVel);
-            }
-
-            webMidiBus.scheduleVoiceNotes(
-              ev.midiChannel,
-              ev.notes,
-              vMidiT,
-              durSec * 1000,
-              scaledVel,
-              ev.noteCount
-            );
-          }
+          this.emitSatbScratch(subdivInBar, eventAudioTime, eventMidiTimeMs, sixteenthSec, dynCode);
         }
       }
-
-      // Resolve active sustaining sub-bar / cross-bar chord cluster once (shared by ARP & Melody, 0 allocs!)
-      const sustainingClusterCount = slot.hasOriginalMidi
-        ? this.extractSustainingCluster(slot, barIdx, subdivInBar)
-        : 0;
 
       // 4. Zero-Allocation O(1) Chord-Gated ARP Clock (1/8, 1/16, 1/32)
       // Like a real hardware arpeggiator, ARP only sounds while chord notes are held (including cross-bar sustains!)

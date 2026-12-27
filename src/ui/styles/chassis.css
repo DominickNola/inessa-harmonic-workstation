@@ -1361,10 +1361,10 @@ body,
   text-shadow: 0 0 8px rgba(56, 189, 248, 0.35);
 }
 
-/* 4-Voice SATB Console Pattern Buttons (B · T · A · S) + Half-Sized SATB OFF + 188px COMPOSE ASSISTANT (aligned with Screen C!) */
+/* Harmonic Rhythm (HR) + 4-Voice SATB Console Pattern Buttons (B · T · A · S) + Half-Sized SATB OFF + 188px COMPOSE ASSISTANT (aligned with Screen C!) */
 .ssl-satb-deck {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr)) 36px 188px;
+  grid-template-columns: repeat(5, minmax(0, 1fr)) 36px 188px;
   gap: 5px;
   width: 100%;
 }
@@ -1425,11 +1425,17 @@ body,
   min-width: 0;
 }
 
+.ssl-satb-key.voice-hr { border-top: 2px solid #f59e0b; }
 .ssl-satb-key.voice-b { border-top: 2px solid #38bdf8; }
 .ssl-satb-key.voice-t { border-top: 2px solid #818cf8; }
 .ssl-satb-key.voice-a { border-top: 2px solid #c084fc; }
 .ssl-satb-key.voice-s { border-top: 2px solid #22d3ee; }
 
+.ssl-satb-key.is-pattern-hot.voice-hr {
+  border-top-color: #fbbf24;
+  border-color: rgba(245, 158, 11, 0.65);
+  box-shadow: 0 0 12px rgba(245, 158, 11, 0.42), inset 0 0 8px rgba(245, 158, 11, 0.18);
+}
 .ssl-satb-key.is-pattern-hot.voice-b { box-shadow: 0 0 10px rgba(56, 189, 248, 0.32), inset 0 0 8px rgba(56, 189, 248, 0.14); }
 .ssl-satb-key.is-pattern-hot.voice-t { box-shadow: 0 0 10px rgba(129, 140, 248, 0.32), inset 0 0 8px rgba(129, 140, 248, 0.14); }
 .ssl-satb-key.is-pattern-hot.voice-a { box-shadow: 0 0 10px rgba(192, 132, 252, 0.32), inset 0 0 8px rgba(192, 132, 252, 0.14); }
@@ -1462,6 +1468,7 @@ body,
   flex-shrink: 0;
 }
 
+.ssl-satb-key.voice-hr .ssl-satb-led.is-on { background: #fbbf24; box-shadow: 0 0 6px #fbbf24; }
 .ssl-satb-key.voice-b .ssl-satb-led.is-on { background: #38bdf8; box-shadow: 0 0 6px #38bdf8; }
 .ssl-satb-key.voice-t .ssl-satb-led.is-on { background: #818cf8; box-shadow: 0 0 6px #818cf8; }
 .ssl-satb-key.voice-a .ssl-satb-led.is-on { background: #c084fc; box-shadow: 0 0 6px #c084fc; }
@@ -1516,6 +1523,7 @@ body,
   display: block;
 }
 
+.ssl-satb-key.voice-hr .ssl-pat-svg { fill: #fbbf24; stroke: #fbbf24; }
 .ssl-satb-key.voice-b .ssl-pat-svg { fill: #38bdf8; stroke: #38bdf8; }
 .ssl-satb-key.voice-t .ssl-pat-svg { fill: #818cf8; stroke: #818cf8; }
 .ssl-satb-key.voice-a .ssl-pat-svg { fill: #c084fc; stroke: #c084fc; }
@@ -1540,6 +1548,7 @@ body,
   text-overflow: ellipsis;
 }
 
+.ssl-satb-key.is-pattern-hot.voice-hr .ssl-satb-pattern-btn,
 .ssl-satb-key.is-pattern-hot.voice-s .ssl-satb-pattern-btn {
   color: #fde68a;
 }

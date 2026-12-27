@@ -310,8 +310,7 @@ export class AtomicDoubleBufferSchedule {
         barSlot.dynamic !== undefined ? encodeDynamicLevel(barSlot.dynamic) : 255;
       writeBarDissonance(dst.barDisPacked, b, barSlot.dissonance);
       dst.barCustomMelody[b] = barSlot.melodyEvents !== undefined ? 1 : 0;
-      dst.barHasNoteEvents[b] =
-        barSlot.noteEvents !== undefined && barSlot.noteEvents.length > 0 ? 1 : 0;
+      dst.barHasNoteEvents[b] = barSlot.noteEvents !== undefined ? 1 : 0;
       const base = b * MAX_VOICES_PER_BAR;
       for (let i = 0; i < count; i++) {
         dst.barVoices[base + i] = v[i] & 0x7f;

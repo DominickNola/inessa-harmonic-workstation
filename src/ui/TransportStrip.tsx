@@ -1,6 +1,11 @@
 import React, { useEffect, useRef } from 'react';
 import { unifiedScheduler } from '../audio/scheduler';
-import type { InessaCommand, InessaSnapshot, SatbVoiceKey } from '../types/state';
+import {
+  getActiveBracketHarmonicRhythm,
+  HARMONIC_RHYTHM_DESCRIPTIONS,
+  resolveHarmonicRhythmRange,
+} from '../engine/harmonicRhythm';
+import type { HarmonicRhythmId, InessaCommand, InessaSnapshot, SatbVoiceKey } from '../types/state';
 
 interface TransportStripProps {
   snapshot: InessaSnapshot;
@@ -161,6 +166,83 @@ const SatbPatternGlyph: React.FC<{ pattern: string }> = ({ pattern }) => {
       return (
         <svg viewBox="0 0 36 10" className="ssl-pat-svg is-stroke" aria-hidden="true">
           <path d="M2,7.5 Q10,1 18,5 T34,2.5" fill="none" strokeWidth="1.5" strokeLinecap="round" />
+        </svg>
+      );
+  }
+};
+
+/** Crisp miniature 36x10 groove glyph for the SSL Harmonic Rhythm key */
+const HarmonicRhythmGlyph: React.FC<{ rhythm: HarmonicRhythmId }> = ({ rhythm }) => {
+  switch (rhythm) {
+    case '1-BAR':
+      return (
+        <svg viewBox="0 0 36 10" className="ssl-pat-svg" aria-hidden="true">
+          <rect x="2" y="3.2" width="32" height="3.6" rx="1.5" opacity="0.65" />
+        </svg>
+      );
+    case 'CADENCE':
+      return (
+        <svg viewBox="0 0 36 10" className="ssl-pat-svg" aria-hidden="true">
+          <rect x="2" y="3.2" width="14" height="3.6" rx="1.2" opacity="0.78" />
+          <rect x="18" y="2.4" width="7.2" height="5.2" rx="1.1" />
+          <rect x="26.8" y="1.6" width="7.2" height="6.8" rx="1.1" />
+        </svg>
+      );
+    case 'PUSH &4':
+      return (
+        <svg viewBox="0 0 36 10" className="ssl-pat-svg" aria-hidden="true">
+          <rect x="2" y="3.5" width="10.5" height="3.4" rx="1.1" opacity="0.72" />
+          <rect x="14.2" y="1.8" width="10.5" height="5.4" rx="1.2" />
+          <rect x="26.5" y="1.4" width="7.5" height="6.2" rx="1.2" />
+        </svg>
+      );
+    case '3+1':
+      return (
+        <svg viewBox="0 0 36 10" className="ssl-pat-svg" aria-hidden="true">
+          <rect x="2" y="3" width="23.5" height="4" rx="1.4" opacity="0.82" />
+          <rect x="27.5" y="1.6" width="6.5" height="6.8" rx="1.2" />
+        </svg>
+      );
+    case 'HALF-TM':
+      return (
+        <svg viewBox="0 0 36 10" className="ssl-pat-svg" aria-hidden="true">
+          <rect x="2" y="2.2" width="32" height="5.6" rx="2.4" />
+        </svg>
+      );
+    case '2× CHOR':
+      return (
+        <svg viewBox="0 0 36 10" className="ssl-pat-svg" aria-hidden="true">
+          <rect x="2" y="2.4" width="14.5" height="5.2" rx="1.3" />
+          <rect x="19.5" y="2.4" width="14.5" height="5.2" rx="1.3" />
+        </svg>
+      );
+    case 'HOUSE':
+      // Classic 1 · &2 · 4 syncopated stabs
+      return (
+        <svg viewBox="0 0 36 10" className="ssl-pat-svg" aria-hidden="true">
+          <rect x="2" y="1.6" width="5.2" height="6.8" rx="1.1" />
+          <rect x="14.5" y="2.6" width="5.2" height="5.2" rx="1.1" opacity="0.82" />
+          <rect x="27.5" y="1.8" width="5.5" height="6.4" rx="1.1" />
+        </svg>
+      );
+    case 'TECHNO':
+      // Accelerating 1/4 -> 1/8 -> 1/16 roll + Beat-4 Drop Breath!
+      return (
+        <svg viewBox="0 0 36 10" className="ssl-pat-svg" aria-hidden="true">
+          <rect x="2" y="5.6" width="4.2" height="3.2" rx="0.8" opacity="0.65" />
+          <rect x="8" y="4.6" width="3.2" height="4.2" rx="0.8" opacity="0.78" />
+          <rect x="12.6" y="3.8" width="2.4" height="5.0" rx="0.7" opacity="0.86" />
+          <rect x="16.2" y="3.0" width="2.0" height="5.8" rx="0.6" opacity="0.92" />
+          <rect x="19.2" y="2.2" width="1.8" height="6.6" rx="0.6" />
+          <rect x="21.8" y="1.6" width="1.8" height="7.2" rx="0.6" />
+          <rect x="24.4" y="1.2" width="1.8" height="7.6" rx="0.6" />
+          <line x1="28.5" y1="5" x2="34" y2="5" strokeDasharray="1.8 2" strokeWidth="1.2" opacity="0.45" />
+        </svg>
+      );
+    case 'GLYPH':
+      return (
+        <svg viewBox="0 0 36 10" className="ssl-pat-svg is-stroke" aria-hidden="true">
+          <path d="M2,7.8 C8,7.2 12,1.6 18,2.2 C24,2.8 28,7.6 34,2.0" fill="none" strokeWidth="1.5" strokeLinecap="round" />
         </svg>
       );
   }
@@ -355,8 +437,55 @@ export const TransportStrip: React.FC<TransportStripProps> = ({
         </div>
       </div>
 
-      {/* SECTION 3: COMPACT 4-VOICE SATB CONSOLE + BRIGHT GRAPHICAL COMPOSE MODULE */}
-      <div className="ssl-section ssl-satb-deck" aria-label="4-Voice SATB Register Pattern Console">
+      {/* SECTION 3: HARMONIC RHYTHM (HR) + 4-VOICE SATB CONSOLE + BRIGHT GRAPHICAL COMPOSE MODULE */}
+      <div className="ssl-section ssl-satb-deck" aria-label="Harmonic Rhythm & 4-Voice SATB Register Pattern Console">
+        {(() => {
+          const activeRhythm = getActiveBracketHarmonicRhythm(snapshot);
+          const isHot = activeRhythm !== '1-BAR';
+          const { startBar, endBar, isSubBracket } = resolveHarmonicRhythmRange(snapshot);
+          const scopeLabel = isSubBracket
+            ? `Bracket Bars ${startBar + 1}–${endBar}`
+            : `All ${chords.bars.length} Bars`;
+          return (
+            <div
+              className={`ssl-satb-key voice-hr ${isHot ? 'is-pattern-hot' : ''}`}
+              onContextMenu={(e) => {
+                e.preventDefault();
+                dispatch({ type: 'RESET_HARMONIC_RHYTHM' });
+              }}
+            >
+              <div className="ssl-satb-top">
+                <button
+                  type="button"
+                  className={`ssl-satb-led ${isHot ? 'is-on' : 'is-off'}`}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    dispatch({ type: 'RESET_HARMONIC_RHYTHM' });
+                  }}
+                  title={
+                    isHot
+                      ? `Reset Harmonic Rhythm on ${scopeLabel} back to 1-BAR (original chords)`
+                      : `Harmonic Rhythm (${scopeLabel}): 1-BAR default`
+                  }
+                  aria-label="Reset Harmonic Rhythm to 1-BAR"
+                />
+                <span className="ssl-satb-code">HR</span>
+                <span className="ssl-pat-glyph-wrap" title={`Harmonic Rhythm (${scopeLabel}): ${activeRhythm}`}>
+                  <HarmonicRhythmGlyph rhythm={activeRhythm} />
+                </span>
+              </div>
+              <button
+                type="button"
+                className="ssl-satb-pattern-btn"
+                onClick={() => dispatch({ type: 'CYCLE_HARMONIC_RHYTHM' })}
+                title={`Harmonic Rhythm [${scopeLabel}]: ${activeRhythm} — ${HARMONIC_RHYTHM_DESCRIPTIONS[activeRhythm]} (Click to cycle · Right-click or LED to reset to 1-BAR · Undoable)`}
+              >
+                {activeRhythm}
+              </button>
+            </div>
+          );
+        })()}
+
         {satbKeys.map((item) => {
           const isMuted = item.pattern === 'OFF';
           return (

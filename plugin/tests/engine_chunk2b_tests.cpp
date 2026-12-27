@@ -454,6 +454,11 @@ int main() {
         AtomicDoubleBufferSchedule sched;
         auto& dst = sched.acquireWriteSlot();
         buildFullWorkstationSlot(dst);
+        // Default straight SATB mode plays verbatim Ch 1 imported grid events (custom SATB patterns groove via Chunk 3B!)
+        dst.setCode(CodeU8::BassPattern, static_cast<uint8_t>(BassPatternCode::Pedal));
+        dst.setCode(CodeU8::TenorPattern, static_cast<uint8_t>(TenorPatternCode::Sustain));
+        dst.setCode(CodeU8::AltoPattern, static_cast<uint8_t>(AltoPatternCode::Sustain));
+        dst.setCode(CodeU8::SopranoHold, 1);
         dst.barHasNoteEvents[0] = 1;
         dst.barHasNoteEvents[1] = 0;
         dst.barCounts[1] = 0; // Bar 1 has no native chord — only cross-bar spill from Bar 0 subdiv 12!

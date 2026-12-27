@@ -366,7 +366,7 @@ export function buildStandardMidiFile(snapshot: InessaSnapshot): Uint8Array {
   const satbRawSpans: NoteSpan[] = [];
   for (let b = 0; b < snapshot.chords.bars.length; b++) {
     const bar = snapshot.chords.bars[b];
-    if (bar.noteEvents && bar.noteEvents.length > 0) {
+    if (bar.noteEvents !== undefined) {
       for (let i = 0; i < bar.noteEvents.length; i++) {
         const ev = bar.noteEvents[i];
         const onTick = Math.max(0, b * barTicks + Math.round((ev.startSubdiv + ev.subFrac) * sixteenthTicks));

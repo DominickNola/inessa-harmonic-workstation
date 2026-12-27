@@ -115,8 +115,10 @@ struct FlatNoteGrid {
         const BinaryScheduleSlot& slot,
         int barIdx,
         int subdivInBar,
-        uint8_t outBuf[kMaxVoicesPerBar]
+        uint8_t outBuf[kMaxVoicesPerBar],
+        double* outRemainingSixteenths = nullptr
     ) const noexcept {
+        if (outRemainingSixteenths != nullptr) *outRemainingSixteenths = 0.0;
         if (!hasAny || barIdx < 0 || barIdx >= static_cast<int>(kMaxBars)) return 0;
         const int sub = subdivInBar & 15;
         const int minSearchBar = barIdx > 3 ? (barIdx - 3) : 0;
@@ -133,15 +135,15 @@ struct FlatNoteGrid {
                 if (nEv == 0u) continue;
 
                 const std::size_t base = slotOffset[static_cast<std::size_t>(slotIdx)];
-                bool sustaining = false;
+                double maxRem = 0.0;
                 for (uint8_t k = 0; k < nEv; ++k) {
                     const auto& ev = events[base + k];
-                    if (static_cast<double>(s) + static_cast<double>(ev.durSixteenths) > relTargetSub + 0.05) {
-                        sustaining = true;
-                        break;
+                    const double rem = static_cast<double>(s) + static_cast<double>(ev.durSixteenths) - relTargetSub;
+                    if (rem > 0.05 && rem > maxRem) {
+                        maxRem = rem;
                     }
                 }
-                if (!sustaining) {
+                if (maxRem <= 0.05) {
                     if (b == barIdx) return 0;
                     continue;
                 }
@@ -173,6 +175,7 @@ struct FlatNoteGrid {
                     }
                     outBuf[j + 1] = key;
                 }
+                if (outRemainingSixteenths != nullptr) *outRemainingSixteenths = maxRem;
                 return c;
             }
         }

@@ -236,4 +236,156 @@ inline void evaluateSatbSubdivZeroAlloc(
     }
 }
 
+/**
+ * True whenever the user has engaged any rhythmic SATB pattern (`HABANERA`, `WALK`, `ALBERTI`,
+ * `OFFBEAT`, `COMBO`, etc.) OR muted/changed any voice away from straight block-chord hold
+ * (`B=PEDAL, T=SUSTAIN, A=SUSTAIN, S=HOLD`).
+ */
+inline bool isSatbPatternCustomized(
+    uint8_t bassCode,
+    uint8_t tenorCode,
+    uint8_t altoCode,
+    bool sopranoHoldActive
+) noexcept {
+    return bassCode != static_cast<uint8_t>(BassPatternCode::Pedal) ||
+           tenorCode != static_cast<uint8_t>(TenorPatternCode::Sustain) ||
+           altoCode != static_cast<uint8_t>(AltoPatternCode::Sustain) ||
+           !sopranoHoldActive;
+}
+
+/**
+ * Zero-Allocation O(1) Sub-Bar SATB Polyrhythm Evaluator (Chunk 3B).
+ * Exact 1-to-1 C++20 mirror of evaluateSatbOverSubBarZeroAlloc() in src/engine/satbRhythms.ts.
+ * Emits 1-based MIDI channels: 2=Bass, 3=Tenor, 4=Alto, 5=Soprano.
+ */
+inline void evaluateSatbOverSubBarZeroAlloc(
+    int subdiv,
+    const uint8_t* voicingMidi,
+    int voicingCount,
+    uint8_t nextBarBassMidi,
+    uint8_t bassCode,
+    uint8_t tenorCode,
+    uint8_t altoCode,
+    bool sopranoHoldActive,
+    uint8_t doubleBassCode,
+    bool isHarmonicOnset,
+    double onsetHoldSixteenths,
+    double remainingHoldSixteenths,
+    SatbScratchBlock& out
+) noexcept {
+    using namespace satb_detail;
+
+    out.count = 0;
+    if (voicingMidi == nullptr || voicingCount <= 0) return;
+
+    const int sub = subdiv & 15;
+    const uint8_t bass  = voicingMidi[0];
+    const uint8_t tenor = voicingMidi[voicingCount > 1 ? 1 : 0];
+    const uint8_t alto  = voicingMidi[voicingCount > 2 ? 2 : voicingCount - 1];
+    const uint8_t sop   = voicingMidi[voicingCount - 1];
+    const uint8_t sub8vb = (bass >= 36) ? static_cast<uint8_t>(bass - 12) : bass;
+    const uint8_t isArco = (doubleBassCode == static_cast<uint8_t>(DoubleBassCode::Arco)) ? 1u : 0u;
+
+    const double onsetHold = onsetHoldSixteenths < 0.5 ? 0.5 : (onsetHoldSixteenths > 32.0 ? 32.0 : onsetHoldSixteenths);
+    const double remHold = remainingHoldSixteenths < 0.5 ? 0.5 : (remainingHoldSixteenths > 32.0 ? 32.0 : remainingHoldSixteenths);
+    const auto clampDur = [remHold](double d) noexcept -> double { return d < remHold ? d : remHold; };
+
+    // 1. BASS (Ch 2)
+    if (bassCode != static_cast<uint8_t>(BassPatternCode::Off)) {
+        if (bassCode == static_cast<uint8_t>(BassPatternCode::Pedal)) {
+            if (isHarmonicOnset) {
+                emitBassWithSub(out, doubleBassCode, bass, onsetHold, 92, isArco);
+            }
+        } else if (bassCode == static_cast<uint8_t>(BassPatternCode::Octave)) {
+            if ((sub & 1) == 0) {
+                const bool isLow = (sub & 3) == 0;
+                emit1(out, 2, isLow ? sub8vb : bass, clampDur(isLow ? 1.85 : 1.55), isLow ? 96 : 80, sub == 0 ? isArco : 0);
+            }
+        } else if (bassCode == static_cast<uint8_t>(BassPatternCode::Habanera)) {
+            const uint8_t fifth = (static_cast<int>(tenor) < static_cast<int>(bass) + 7)
+                ? tenor
+                : static_cast<uint8_t>(std::min(127, static_cast<int>(bass) + 7));
+            if (sub == 0)       emitBassWithSub(out, doubleBassCode, bass, clampDur(5.4), 98, isArco);
+            else if (sub == 6)  emit1(out, 2, fifth, clampDur(1.8), 82, 0);
+            else if (sub == 8)  emit1(out, 2, bass, clampDur(3.4), 90, 0);
+            else if (sub == 12) emit1(out, 2, fifth, clampDur(3.2), 84, 0);
+        } else if (bassCode == static_cast<uint8_t>(BassPatternCode::Ostinato)) {
+            if ((sub & 1) == 0) {
+                const bool accented = (sub == 0 || sub == 6 || sub == 12);
+                if (accented) {
+                    emitBassWithSub(out, doubleBassCode, bass, clampDur(1.6), 100, sub == 0 ? isArco : 0);
+                } else {
+                    emit1(out, 2, sub8vb, clampDur(1.2), 76, sub == 8 ? isArco : 0);
+                }
+            }
+        } else if (bassCode == static_cast<uint8_t>(BassPatternCode::Walk)) {
+            if (sub == 0) {
+                emitBassWithSub(out, doubleBassCode, bass, clampDur(3.7), 94, isArco);
+            } else if (sub == 4) {
+                const int step2 = (static_cast<int>(tenor) - 12 >= static_cast<int>(bass))
+                    ? (static_cast<int>(tenor) - 12)
+                    : (static_cast<int>(bass) + 3);
+                emit1(out, 2, static_cast<uint8_t>(std::max(28, std::min(127, step2))), clampDur(3.6), 82, 0);
+            } else if (sub == 8) {
+                if (isHarmonicOnset) {
+                    emitBassWithSub(out, doubleBassCode, bass, clampDur(3.7), 92, isArco);
+                } else {
+                    const int step3 = static_cast<int>(bass) + 7;
+                    emit1(out, 2, static_cast<uint8_t>(std::max(28, std::min(127, step3))), clampDur(3.6), 86, 0);
+                }
+            } else if (sub == 12) {
+                if (isHarmonicOnset) {
+                    emitBassWithSub(out, doubleBassCode, bass, clampDur(3.6), 90, 0);
+                } else {
+                    const int dir = (nextBarBassMidi >= bass) ? -1 : 1;
+                    const int approach = std::max(26, std::min(58, static_cast<int>(nextBarBassMidi) + dir));
+                    emit1(out, 2, static_cast<uint8_t>(approach), clampDur(3.6), 88, 0);
+                }
+            }
+        }
+    }
+
+    // 2. TENOR (Ch 3)
+    if (tenorCode != static_cast<uint8_t>(TenorPatternCode::Off)) {
+        if (tenorCode == static_cast<uint8_t>(TenorPatternCode::Sustain)) {
+            if (isHarmonicOnset) emit1(out, 3, tenor, onsetHold, 78);
+        } else if (tenorCode == static_cast<uint8_t>(TenorPatternCode::Stride)) {
+            if (sub == 4 || sub == 12) emit1(out, 3, tenor, clampDur(3.1), 82);
+        } else if (tenorCode == static_cast<uint8_t>(TenorPatternCode::Pulse)) {
+            if ((sub & 3) == 0) emit1(out, 3, tenor, clampDur(2.8), (sub == 0 || sub == 8) ? 82 : 70);
+        } else if (tenorCode == static_cast<uint8_t>(TenorPatternCode::Alberti)) {
+            if ((sub & 1) == 0) {
+                const uint8_t n = ((sub & 3) == 0)
+                    ? tenor
+                    : (static_cast<int>(alto) < static_cast<int>(tenor) + 4
+                        ? alto
+                        : static_cast<uint8_t>(std::min(127, static_cast<int>(tenor) + 4)));
+                emit1(out, 3, n, clampDur(1.65), 74);
+            }
+        }
+    }
+
+    // 3. ALTO (Ch 4)
+    if (altoCode != static_cast<uint8_t>(AltoPatternCode::Off)) {
+        if (altoCode == static_cast<uint8_t>(AltoPatternCode::Sustain)) {
+            if (isHarmonicOnset) emit1(out, 4, alto, onsetHold, 78);
+        } else if (altoCode == static_cast<uint8_t>(AltoPatternCode::Offbeat)) {
+            if ((sub & 3) == 2) emit1(out, 4, alto, clampDur(1.8), 76);
+        } else if (altoCode == static_cast<uint8_t>(AltoPatternCode::Counter)) {
+            if (sub == 4 || sub == 10) emit1(out, 4, alto, clampDur(4.5), 80);
+        } else if (altoCode == static_cast<uint8_t>(AltoPatternCode::Tremolo)) {
+            if ((sub & 1) == 0) emit1(out, 4, ((sub & 3) == 0) ? alto : tenor, clampDur(1.75), 72);
+        }
+    }
+
+    // 4. SOPRANO HOLD (Ch 5; CONTOUR/COMPOSERS run on dedicated Arp engine Ch 6)
+    if (sopranoHoldActive && isHarmonicOnset) {
+        if (voicingCount >= 5) {
+            emit2(out, 5, voicingMidi[3], voicingMidi[4], onsetHold, 92);
+        } else {
+            emit1(out, 5, sop, onsetHold, 92);
+        }
+    }
+}
+
 } // namespace inessa

@@ -1161,32 +1161,103 @@ private:
                 slot.readBarDissonance(static_cast<std::size_t>(phraseBar), globalDisEff)
             );
 
-            // 1. CHORDS: Exact Timed Imported/Sub-Bar Grid (Ch 1) OR 4-Voice SATB Polyrhythms (Ch 2..5)
+            // Resolve active sustaining sub-bar / cross-bar chord cluster once (shared by SATB, ARP & Melody, 0 allocs!)
+            double sustainingRem16 = 0.0;
+            const int sustainingClusterCount = hasImportedGrid
+                ? grids->imported.extractSustainingCluster(slot, phraseBar, subdivInBar, sustainingBuf_, &sustainingRem16)
+                : 0;
+
+            // 1. CHORDS: Exact Timed Imported/HR Grid (Ch 1) OR 4-Voice SATB Polyrhythms (Ch 2..5, including Sub-Bar Groove!)
             if (chordsActive) {
                 if (slot.barHasNoteEvents[phraseBar] == 1u && hasImportedGrid) {
                     const int slotIdx = phraseBar * 16 + subdivInBar;
                     const uint8_t nEv = grids->imported.countAt(slotIdx);
-                    for (uint8_t i = 0; i < nEv; ++i) {
-                        const auto& ev = grids->imported.eventAt(slotIdx, i);
-                        const double evPpq = subPpq + static_cast<double>(ev.subFrac) * kBeatsPerSixteenth;
-                        if (evPpq < winStartPpq || evPpq >= segEndPpq) continue;
-
-                        expireNotesUpTo(evPpq, true, segStartPpq, ppqPerSample, segStartSample, segLen, emit);
-                        const double durPpq = std::max(0.0625, static_cast<double>(ev.durSixteenths) * kBeatsPerSixteenth);
-                        const uint8_t scaledVel = scaleVelocityByDynamic(ev.velocity, dynCode);
-                        const int onSample = ppqToSampleOffset(evPpq, segStartPpq, ppqPerSample, segStartSample, segLen);
-                        triggerNoteOn(1, ev.midi, scaledVel, evPpq + durPpq, onSample, emit);
+                    const bool hasOnset = (nEv > 0u);
+                    double onsetMaxDur16 = 0.0;
+                    uint8_t onsetLowestMidi = 127u;
+                    if (hasOnset) {
+                        for (uint8_t i = 0; i < nEv; ++i) {
+                            const auto& ev = grids->imported.eventAt(slotIdx, i);
+                            if (static_cast<double>(ev.durSixteenths) > onsetMaxDur16) {
+                                onsetMaxDur16 = static_cast<double>(ev.durSixteenths);
+                            }
+                            if (ev.midi < onsetLowestMidi) {
+                                onsetLowestMidi = ev.midi;
+                            }
+                        }
                     }
 
-                    // Optional Double Bass (8VB / ARCO) reinforcement on bar downbeats
-                    if (subdivInBar == 0 && voicingCount > 0 && doubleBassCode != 0u && swungInWindow) {
-                        expireNotesUpTo(swungPpq, true, segStartPpq, ppqPerSample, segStartSample, segLen, emit);
-                        const uint8_t subNote = (voicingPtr[0] >= 36u)
-                            ? static_cast<uint8_t>(voicingPtr[0] - 12u)
-                            : voicingPtr[0];
-                        const uint8_t subVel = scaleVelocityByDynamic(86, dynCode);
-                        const int onSample = ppqToSampleOffset(swungPpq, segStartPpq, ppqPerSample, segStartSample, segLen);
-                        triggerNoteOn(2, subNote, subVel, swungPpq + 15.0 * kBeatsPerSixteenth, onSample, emit);
+                    if (isSatbPatternCustomized(bassCode, tenorCode, altoCode, sopranoHold)) {
+                        // Chunk 3B: Live SATB Polyrhythm Groove tracking every sub-bar HR chord & Drop Breath!
+                        if (swungInWindow && sustainingClusterCount > 0) {
+                            const double onsetHold16 = hasOnset ? onsetMaxDur16 : sustainingRem16;
+                            evaluateSatbOverSubBarZeroAlloc(
+                                subdivInBar,
+                                sustainingBuf_,
+                                sustainingClusterCount,
+                                nextBarBassMidi,
+                                bassCode,
+                                tenorCode,
+                                altoCode,
+                                sopranoHold,
+                                doubleBassCode,
+                                hasOnset,
+                                onsetHold16,
+                                sustainingRem16,
+                                satbScratch_
+                            );
+                            if (satbScratch_.count > 0 || (sopranoHold && hasOnset && sustainingClusterCount >= 6)) {
+                                expireNotesUpTo(swungPpq, true, segStartPpq, ppqPerSample, segStartSample, segLen, emit);
+                                const int onSample = ppqToSampleOffset(swungPpq, segStartPpq, ppqPerSample, segStartSample, segLen);
+                                for (int eIdx = 0; eIdx < satbScratch_.count; ++eIdx) {
+                                    const auto& sev = satbScratch_.slots[eIdx];
+                                    const double durPpq = std::max(0.0625, sev.durSixteenths * kBeatsPerSixteenth);
+                                    const uint8_t scaledVel = scaleVelocityByDynamic(sev.velocity, dynCode);
+                                    for (uint8_t nIdx = 0; nIdx < sev.noteCount; ++nIdx) {
+                                        triggerNoteOn(sev.midiChannel, sev.notes[nIdx], scaledVel, swungPpq + durPpq, onSample, emit);
+                                    }
+                                    if (sev.triggerArco == 1u && sev.noteCount > 0u) {
+                                        const uint8_t arcoNote = (sev.notes[0] >= 36u)
+                                            ? static_cast<uint8_t>(sev.notes[0] - 12u)
+                                            : sev.notes[0];
+                                        if (arcoNote != sev.notes[0]) {
+                                            triggerNoteOn(sev.midiChannel, arcoNote, scaledVel, swungPpq + durPpq * 1.12, onSample, emit);
+                                        }
+                                    }
+                                }
+                                if (sopranoHold && hasOnset && sustainingClusterCount >= 6) {
+                                    const double clampedOnset = onsetHold16 < 0.5 ? 0.5 : (onsetHold16 > 32.0 ? 32.0 : onsetHold16);
+                                    const double sopDurPpq = std::max(0.0625, clampedOnset * kBeatsPerSixteenth);
+                                    const uint8_t sopVel = scaleVelocityByDynamic(92, dynCode);
+                                    triggerNoteOn(5, sustainingBuf_[5], sopVel, swungPpq + sopDurPpq, onSample, emit);
+                                }
+                            }
+                        }
+                    } else {
+                        // Verbatim timed HR / imported MIDI notes (exact HOUSE stabs, TECHNO rolls, PUSH &4 ties, HALF-TM holds)
+                        for (uint8_t i = 0; i < nEv; ++i) {
+                            const auto& ev = grids->imported.eventAt(slotIdx, i);
+                            const double evPpq = subPpq + static_cast<double>(ev.subFrac) * kBeatsPerSixteenth;
+                            if (evPpq < winStartPpq || evPpq >= segEndPpq) continue;
+
+                            expireNotesUpTo(evPpq, true, segStartPpq, ppqPerSample, segStartSample, segLen, emit);
+                            const double durPpq = std::max(0.0625, static_cast<double>(ev.durSixteenths) * kBeatsPerSixteenth);
+                            const uint8_t scaledVel = scaleVelocityByDynamic(ev.velocity, dynCode);
+                            const int onSample = ppqToSampleOffset(evPpq, segStartPpq, ppqPerSample, segStartSample, segLen);
+                            triggerNoteOn(1, ev.midi, scaledVel, evPpq + durPpq, onSample, emit);
+                        }
+
+                        // Optional Double Bass (8VB / ARCO) synchronized strictly to harmonic cluster onsets!
+                        if (hasOnset && onsetLowestMidi < 127u && doubleBassCode != 0u && swungInWindow) {
+                            expireNotesUpTo(swungPpq, true, segStartPpq, ppqPerSample, segStartSample, segLen, emit);
+                            const uint8_t subNote = (onsetLowestMidi >= 36u)
+                                ? static_cast<uint8_t>(onsetLowestMidi - 12u)
+                                : onsetLowestMidi;
+                            const uint8_t subVel = scaleVelocityByDynamic(86, dynCode);
+                            const double subDurPpq = std::max(0.125, onsetMaxDur16 * kBeatsPerSixteenth);
+                            const int onSample = ppqToSampleOffset(swungPpq, segStartPpq, ppqPerSample, segStartSample, segLen);
+                            triggerNoteOn(2, subNote, subVel, swungPpq + subDurPpq, onSample, emit);
+                        }
                     }
                 } else if (swungInWindow) {
                     evaluateSatbSubdivZeroAlloc(
@@ -1229,11 +1300,6 @@ private:
                     }
                 }
             }
-
-            // Resolve active sustaining sub-bar / cross-bar chord cluster once (shared by ARP & Melody, 0 allocs!)
-            const int sustainingClusterCount = hasImportedGrid
-                ? grids->imported.extractSustainingCluster(slot, phraseBar, subdivInBar, sustainingBuf_)
-                : 0;
 
             // 2. CHORD-GATED ARPEGGIATOR ENGINE (Ch 6; 1/8, 1/16, 1/32 + Gate + Swing)
             if (arpActive) {
