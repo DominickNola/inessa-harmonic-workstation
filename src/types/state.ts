@@ -66,7 +66,9 @@ export type BassPattern = 'PEDAL' | 'OCTAVE' | 'HABANERA' | 'OSTINATO' | 'WALK' 
 export type TenorPattern = 'SUSTAIN' | 'STRIDE' | 'PULSE' | 'ALBERTI' | 'OFF';
 export type AltoPattern = 'SUSTAIN' | 'OFFBEAT' | 'COUNTER' | 'TREMOLO' | 'OFF';
 export type SopranoPattern = 'HOLD' | ComposerArpStyle | 'OFF';
-export type PerfRailMode = 'BARS' | 'COMPOSERS';
+export type PerfRailMode = 'BARS' | 'COMBO' | 'PIECE' | 'COMPOSERS';
+export type PerfPadTriggerMode = 'LATCH' | 'MOMENTARY';
+export type PerfLayerId = 'chords' | 'arp' | 'melody' | 'groove';
 export type SatbVoiceKey = 'bass' | 'tenor' | 'alto' | 'soprano';
 
 export interface SatbPatterns {
@@ -280,6 +282,17 @@ export interface InessaSnapshot {
     readonly activeComboIdx: number | null; // 0..9 (Combos 1-10) or null
     readonly importedTitle: string | null;
     readonly composeAssistActive: boolean;  // Persists Compose Assistant in Screen C across chord edits
+    readonly perfTriggerMode: PerfPadTriggerMode; // 'LATCH' | 'MOMENTARY' for 4 big live performance pads
+    readonly perfSoloArmed: boolean;        // True when SOLO button is lit (tapping a pad solos that layer)
+    readonly perfSoloLayer: PerfLayerId | null; // Currently soloed layer (or null)
+    readonly perfSoloBackup: {
+      readonly chords: boolean;
+      readonly arp: boolean;
+      readonly melody: boolean;
+    } | null;
+    readonly perfEnergy: number;            // 0..1 live ENERGY macro (0.50 = neutral unity)
+    readonly perfGrooveFillActive: boolean; // True while GROOVE / FILL pad is active
+    readonly perfGrooveBackupBars: readonly BarSlot[] | null; // Lossless pre-fill bar snapshot
   };
   readonly midi: {
     readonly enabled: boolean;
@@ -324,6 +337,7 @@ export type InessaCommand =
   | { type: 'SET_KEY'; tonicPc?: number; mode?: 'minor' | 'major'; minorVariant?: 'harmonic' | 'natural' }
   | { type: 'SET_MOTION'; motion: MotionMode; motionDir?: MotionDirection }
   | { type: 'SET_DYNAMIC'; dynamic: DynamicLevel }
+  | { type: 'SET_MELODY_ACTIVE'; active: boolean }
   | { type: 'TOGGLE_MELODY_ACTIVE' }
   | { type: 'SET_MELODY_COMPOSER'; composer: ComposerArpStyle }
   | { type: 'CYCLE_MELODY_COMPOSER' }
@@ -342,12 +356,17 @@ export type InessaCommand =
   | { type: 'ASSIGN_MOD_GLYPH'; dest: ModDestination; glyphId: number | null }
   | { type: 'SET_RAIL_MODE'; mode: 'CHORDS' | 'ARP' }
   | { type: 'SET_PERF_RAIL_MODE'; mode: PerfRailMode }
+  | { type: 'SET_PERF_TRIGGER_MODE'; mode: PerfPadTriggerMode }
+  | { type: 'TOGGLE_PERF_SOLO'; layer?: PerfLayerId | null }
+  | { type: 'SET_PERF_ENERGY'; value: number }
+  | { type: 'SET_GROOVE_FILL'; active: boolean }
   | { type: 'SET_CHORDS_ACTIVE'; active: boolean }
   | { type: 'TOGGLE_CHORDS_ACTIVE' }
   | { type: 'CYCLE_DOUBLE_BASS' }
   | { type: 'CYCLE_SATB_PATTERN'; voice: SatbVoiceKey }
   | { type: 'TOGGLE_SATB_MUTE'; voice: SatbVoiceKey }
   | { type: 'CYCLE_COMBO' }
+  | { type: 'SELECT_COMBO'; comboIdx: number }
   | { type: 'SET_ARP_ACTIVE'; active: boolean }
   | { type: 'TOGGLE_ARP_ACTIVE' }
   | { type: 'SET_ARP_COMPOSER'; composer: ComposerArpStyle }

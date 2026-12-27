@@ -21,6 +21,9 @@ import {
   ParamF32,
   atomicSchedule,
   readBarDissonance,
+  readPerfEnergy,
+  scaleGateByEnergy,
+  scaleVelocityByEnergy,
 } from '../engine/scheduleBuffer';
 import { emitJuceEvent, isJucePluginHost, sendJuceAuditionChord } from '../engine/juceEnv';
 import { inessaStore } from '../engine/stateMachine';
@@ -554,7 +557,8 @@ export class UnifiedScheduler {
     eventAudioTime: number,
     eventMidiTimeMs: number,
     sixteenthSec: number,
-    dynCode: number
+    dynCode: number,
+    perfEnergy: number
   ): void {
     for (let eIdx = 0; eIdx < this.satbScratch.count; eIdx++) {
       const ev = this.satbScratch.slots[eIdx];
@@ -562,7 +566,7 @@ export class UnifiedScheduler {
       const voiceOffsetSec = subdivInBar === 0 ? (ev.midiChannel - 1) * 0.004 : 0;
       const vAudioT = eventAudioTime + voiceOffsetSec;
       const vMidiT = eventMidiTimeMs + voiceOffsetSec * 1000;
-      const scaledVel = scaleVelocityByDynamic(ev.velocity, dynCode);
+      const scaledVel = scaleVelocityByEnergy(scaleVelocityByDynamic(ev.velocity, dynCode), perfEnergy);
 
       if (ev.noteCount === 1) {
         pianoSynth.scheduleNote(ev.notes[0], vAudioT, durSec, scaledVel);
@@ -705,6 +709,7 @@ export class UnifiedScheduler {
       );
 
       // Resolve active sustaining sub-bar / cross-bar chord cluster once (shared by SATB, ARP & Melody, 0 allocs!)
+      const perfEnergy = readPerfEnergy(slot);
       const sustainingClusterCount = slot.hasOriginalMidi
         ? this.extractSustainingCluster(slot, barIdx, subdivInBar)
         : 0;
@@ -747,7 +752,7 @@ export class UnifiedScheduler {
                 this.sustainingRemainingSixteenths,
                 this.satbScratch
               );
-              this.emitSatbScratch(subdivInBar, eventAudioTime, eventMidiTimeMs, sixteenthSec, dynCode);
+              this.emitSatbScratch(subdivInBar, eventAudioTime, eventMidiTimeMs, sixteenthSec, dynCode, perfEnergy);
             }
           } else {
             // Verbatim timed HR / imported MIDI notes (exact HOUSE stabs, TECHNO rolls, PUSH &4 ties, HALF-TM holds)
@@ -758,7 +763,7 @@ export class UnifiedScheduler {
                 const nAudioT = this.nextSubdivAudioTime + subDelaySec;
                 const nMidiT = nowPerf + (nAudioT - nowAudio) * 1000;
                 const durSec = Math.max(0.08, ev.durSixteenths * sixteenthSec);
-                const scaledVel = scaleVelocityByDynamic(ev.velocity, dynCode);
+                const scaledVel = scaleVelocityByEnergy(scaleVelocityByDynamic(ev.velocity, dynCode), perfEnergy);
                 pianoSynth.scheduleNote(ev.midi, nAudioT, durSec, scaledVel);
                 this.singleMidiNoteBuf[0] = ev.midi & 0x7f;
                 webMidiBus.scheduleVoiceNotes(0, this.singleMidiNoteBuf, nMidiT, durSec * 1000, scaledVel, 1);
@@ -767,7 +772,7 @@ export class UnifiedScheduler {
               if (doubleBassCode !== 0 && onsetLowestMidi < 127) {
                 const subNote = onsetLowestMidi - 12 >= 24 ? onsetLowestMidi - 12 : onsetLowestMidi;
                 const subDurSec = Math.max(0.12, onsetMaxDur16 * sixteenthSec);
-                const subVel = scaleVelocityByDynamic(86, dynCode);
+                const subVel = scaleVelocityByEnergy(scaleVelocityByDynamic(86, dynCode), perfEnergy);
                 if (doubleBassCode === 2) {
                   pianoSynth.scheduleArcoContrabass(subNote, eventAudioTime, subDurSec * 1.08, subVel);
                 } else {
@@ -792,7 +797,7 @@ export class UnifiedScheduler {
             barDurRatio,
             this.satbScratch
           );
-          this.emitSatbScratch(subdivInBar, eventAudioTime, eventMidiTimeMs, sixteenthSec, dynCode);
+          this.emitSatbScratch(subdivInBar, eventAudioTime, eventMidiTimeMs, sixteenthSec, dynCode, perfEnergy);
         }
       }
 
@@ -825,7 +830,7 @@ export class UnifiedScheduler {
           const stepsToFire = arpRateCode === 2 ? 2 : 1;
           const baseStepSec =
             arpRateCode === 0 ? sixteenthSec * 2 : arpRateCode === 2 ? sixteenthSec * 0.5 : sixteenthSec;
-          const stepDurSec = baseStepSec * slot.paramsF32[ParamF32.ARP_GATE];
+          const stepDurSec = baseStepSec * scaleGateByEnergy(slot.paramsF32[ParamF32.ARP_GATE], perfEnergy);
 
           for (let sub = 0; sub < stepsToFire; sub++) {
             const stepIdx = this.arpCounter & 15;
@@ -847,7 +852,7 @@ export class UnifiedScheduler {
 
               if (proj.midi >= 0) {
                 const effDur = stepDurSec * proj.gateMul;
-                const scaledArpVel = scaleVelocityByDynamic(proj.velocity, dynCode);
+                const scaledArpVel = scaleVelocityByEnergy(scaleVelocityByDynamic(proj.velocity, dynCode), perfEnergy);
                 pianoSynth.scheduleNote(proj.midi, arpAudioT, effDur, scaledArpVel);
                 webMidiBus.scheduleArpNote(proj.midi, arpMidiT, effDur * 1000, scaledArpVel);
               }
@@ -878,8 +883,9 @@ export class UnifiedScheduler {
               const melAudioT = eventAudioTime + subDelaySec + 0.002;
               const melMidiT = eventMidiTimeMs + subDelaySec * 1000 + 2;
               const melDurSec = Math.max(0.08, ev.durSixteenths * sixteenthSec);
-              pianoSynth.scheduleNote(ev.midi, melAudioT, melDurSec, ev.velocity);
-              webMidiBus.scheduleMelodyNote(ev.midi, melMidiT, melDurSec * 1000, ev.velocity);
+              const scaledMelVel = scaleVelocityByEnergy(ev.velocity, perfEnergy);
+              pianoSynth.scheduleNote(ev.midi, melAudioT, melDurSec, scaledMelVel);
+              webMidiBus.scheduleMelodyNote(ev.midi, melMidiT, melDurSec * 1000, scaledMelVel);
               if (i === customEvs.length - 1) {
                 tickHasMelody = true;
                 tickMelMidi = ev.midi;
@@ -932,8 +938,9 @@ export class UnifiedScheduler {
               // Slight 2ms lyrical humanization ahead of chord block so lead sings clearly
               const melAudioT = eventAudioTime + 0.002;
               const melMidiT = eventMidiTimeMs + 2;
-              pianoSynth.scheduleNote(mel.midi, melAudioT, melDurSec, mel.velocity);
-              webMidiBus.scheduleMelodyNote(mel.midi, melMidiT, melDurSec * 1000, mel.velocity);
+              const scaledMelVel = scaleVelocityByEnergy(mel.velocity, perfEnergy);
+              pianoSynth.scheduleNote(mel.midi, melAudioT, melDurSec, scaledMelVel);
+              webMidiBus.scheduleMelodyNote(mel.midi, melMidiT, melDurSec * 1000, scaledMelVel);
               tickHasMelody = true;
               tickMelMidi = mel.midi;
             }

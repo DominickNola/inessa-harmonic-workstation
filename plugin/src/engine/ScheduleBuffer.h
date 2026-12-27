@@ -49,6 +49,7 @@ enum class CodeU8 : std::size_t {
     NudgeBend = 17,
     KeyInfo = 18,
     SopranoActive = 19,
+    PerfEnergy = 20, // 0=unset(0.5), 1..255 => live Performance Deck ENERGY macro (128 = 50% unity)
     Count = 24
 };
 
@@ -76,6 +77,13 @@ struct alignas(4) BinaryScheduleSlot {
         loopStartBar = 0;
         loopEndBar = 16;
         version = 0;
+    }
+
+    // Zero-alloc O(1) reader for live Performance Deck ENERGY macro (0..1, 0.5 = neutral unity)
+    double readPerfEnergy() const noexcept {
+        const uint8_t code = codesU8[static_cast<std::size_t>(CodeU8::PerfEnergy)];
+        if (code == 0u || code == 128u) return 0.5;
+        return static_cast<double>(code - 1u) / 254.0;
     }
 
     // O(1) zero-allocation 6-bit per-bar dissonance writer (63 = sentinel for global DISSONANCE_EFF)

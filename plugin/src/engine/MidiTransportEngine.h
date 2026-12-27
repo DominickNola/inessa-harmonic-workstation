@@ -40,6 +40,22 @@ inline uint8_t scaleVelocityByDynamic(int baseVel, uint8_t dynCode) noexcept {
     return clampMidiVelocity(clamped);
 }
 
+// Live Performance Deck ENERGY macro curves (exact 1-to-1 mirror of scheduleBuffer.ts)
+inline uint8_t scaleVelocityByEnergy(uint8_t vel, double energy) noexcept {
+    if (std::fabs(energy - 0.5) < 0.005) return vel;
+    const double mul = (energy < 0.5) ? (0.55 + energy * 0.90) : (1.0 + (energy - 0.5) * 0.70);
+    const int out = static_cast<int>(std::floor(static_cast<double>(vel) * mul + 0.5));
+    const int clamped = out < 18 ? 18 : (out > 127 ? 127 : out);
+    return clampMidiVelocity(clamped);
+}
+
+inline double scaleGateByEnergy(double gate, double energy) noexcept {
+    if (std::fabs(energy - 0.5) < 0.005) return gate;
+    const double mul = (energy < 0.5) ? (0.72 + energy * 0.56) : (1.0 + (energy - 0.5) * 0.64);
+    const double out = gate * mul;
+    return out < 0.12 ? 0.12 : (out > 1.60 ? 1.60 : out);
+}
+
 inline int durationRatioToSixteenths(double durationRatio) noexcept {
     const double clamped = durationRatio < 0.0 ? 0.0 : (durationRatio > 1.0 ? 1.0 : durationRatio);
     const int s = static_cast<int>(std::floor(clamped * 16.0 + 0.5));
@@ -1112,7 +1128,11 @@ private:
         const double globalDurEff = static_cast<double>(slot.getParam(ParamF32::DurationEff));
         const double spreadEff = static_cast<double>(slot.getParam(ParamF32::SpreadEff));
         const float globalDisEff = slot.getParam(ParamF32::DissonanceEff);
-        const double arpGate = std::clamp(static_cast<double>(slot.getParam(ParamF32::ArpGate)), 0.05, 1.50);
+        const double perfEnergy = slot.readPerfEnergy();
+        const double arpGate = scaleGateByEnergy(
+            std::clamp(static_cast<double>(slot.getParam(ParamF32::ArpGate)), 0.05, 1.50),
+            perfEnergy
+        );
         const double arpSwing = std::clamp(static_cast<double>(slot.getParam(ParamF32::ArpSwing)), 0.0, 1.0);
 
         const int totalBars = std::max(1, std::min(static_cast<int>(kMaxBars), static_cast<int>(slot.totalBars)));
@@ -1212,7 +1232,7 @@ private:
                                 for (int eIdx = 0; eIdx < satbScratch_.count; ++eIdx) {
                                     const auto& sev = satbScratch_.slots[eIdx];
                                     const double durPpq = std::max(0.0625, sev.durSixteenths * kBeatsPerSixteenth);
-                                    const uint8_t scaledVel = scaleVelocityByDynamic(sev.velocity, dynCode);
+                                    const uint8_t scaledVel = scaleVelocityByEnergy(scaleVelocityByDynamic(sev.velocity, dynCode), perfEnergy);
                                     for (uint8_t nIdx = 0; nIdx < sev.noteCount; ++nIdx) {
                                         triggerNoteOn(sev.midiChannel, sev.notes[nIdx], scaledVel, swungPpq + durPpq, onSample, emit);
                                     }
@@ -1228,7 +1248,7 @@ private:
                                 if (sopranoHold && hasOnset && sustainingClusterCount >= 6) {
                                     const double clampedOnset = onsetHold16 < 0.5 ? 0.5 : (onsetHold16 > 32.0 ? 32.0 : onsetHold16);
                                     const double sopDurPpq = std::max(0.0625, clampedOnset * kBeatsPerSixteenth);
-                                    const uint8_t sopVel = scaleVelocityByDynamic(92, dynCode);
+                                    const uint8_t sopVel = scaleVelocityByEnergy(scaleVelocityByDynamic(92, dynCode), perfEnergy);
                                     triggerNoteOn(5, sustainingBuf_[5], sopVel, swungPpq + sopDurPpq, onSample, emit);
                                 }
                             }
@@ -1242,7 +1262,7 @@ private:
 
                             expireNotesUpTo(evPpq, true, segStartPpq, ppqPerSample, segStartSample, segLen, emit);
                             const double durPpq = std::max(0.0625, static_cast<double>(ev.durSixteenths) * kBeatsPerSixteenth);
-                            const uint8_t scaledVel = scaleVelocityByDynamic(ev.velocity, dynCode);
+                            const uint8_t scaledVel = scaleVelocityByEnergy(scaleVelocityByDynamic(ev.velocity, dynCode), perfEnergy);
                             const int onSample = ppqToSampleOffset(evPpq, segStartPpq, ppqPerSample, segStartSample, segLen);
                             triggerNoteOn(1, ev.midi, scaledVel, evPpq + durPpq, onSample, emit);
                         }
@@ -1253,7 +1273,7 @@ private:
                             const uint8_t subNote = (onsetLowestMidi >= 36u)
                                 ? static_cast<uint8_t>(onsetLowestMidi - 12u)
                                 : onsetLowestMidi;
-                            const uint8_t subVel = scaleVelocityByDynamic(86, dynCode);
+                            const uint8_t subVel = scaleVelocityByEnergy(scaleVelocityByDynamic(86, dynCode), perfEnergy);
                             const double subDurPpq = std::max(0.125, onsetMaxDur16 * kBeatsPerSixteenth);
                             const int onSample = ppqToSampleOffset(swungPpq, segStartPpq, ppqPerSample, segStartSample, segLen);
                             triggerNoteOn(2, subNote, subVel, swungPpq + subDurPpq, onSample, emit);
@@ -1279,7 +1299,7 @@ private:
                         for (int eIdx = 0; eIdx < satbScratch_.count; ++eIdx) {
                             const auto& sev = satbScratch_.slots[eIdx];
                             const double durPpq = std::max(0.125, sev.durSixteenths * kBeatsPerSixteenth);
-                            const uint8_t scaledVel = scaleVelocityByDynamic(sev.velocity, dynCode);
+                            const uint8_t scaledVel = scaleVelocityByEnergy(scaleVelocityByDynamic(sev.velocity, dynCode), perfEnergy);
                             for (uint8_t nIdx = 0; nIdx < sev.noteCount; ++nIdx) {
                                 triggerNoteOn(sev.midiChannel, sev.notes[nIdx], scaledVel, swungPpq + durPpq, onSample, emit);
                             }
@@ -1294,7 +1314,7 @@ private:
                         }
                         if (sopranoHold && subdivInBar == 0 && voicingCount >= 6) {
                             const double sopDurPpq = std::max(0.125, static_cast<double>(durationRatioToSixteenths(barDurRatio)) * kBeatsPerSixteenth);
-                            const uint8_t sopVel = scaleVelocityByDynamic(92, dynCode);
+                            const uint8_t sopVel = scaleVelocityByEnergy(scaleVelocityByDynamic(92, dynCode), perfEnergy);
                             triggerNoteOn(5, voicingPtr[5], sopVel, swungPpq + sopDurPpq, onSample, emit);
                         }
                     }
@@ -1360,7 +1380,7 @@ private:
                             if (arpScratch_.midi >= 0) {
                                 expireNotesUpTo(arpPpq, true, segStartPpq, ppqPerSample, segStartSample, segLen, emit);
                                 const double effDurPpq = std::max(0.03125, stepDurPpq * arpScratch_.gateMul);
-                                const uint8_t scaledArpVel = scaleVelocityByDynamic(arpScratch_.velocity, dynCode);
+                                const uint8_t scaledArpVel = scaleVelocityByEnergy(scaleVelocityByDynamic(arpScratch_.velocity, dynCode), perfEnergy);
                                 const int onSample = ppqToSampleOffset(arpPpq, segStartPpq, ppqPerSample, segStartSample, segLen);
                                 triggerNoteOn(6, static_cast<uint8_t>(arpScratch_.midi), scaledArpVel, arpPpq + effDurPpq, onSample, emit);
                             }
@@ -1392,7 +1412,8 @@ private:
                             expireNotesUpTo(melPpq, true, segStartPpq, ppqPerSample, segStartSample, segLen, emit);
                             const double melDurPpq = std::max(0.0625, static_cast<double>(ev.durSixteenths) * kBeatsPerSixteenth);
                             const int onSample = ppqToSampleOffset(melPpq, segStartPpq, ppqPerSample, segStartSample, segLen);
-                            triggerNoteOn(7, ev.midi, ev.velocity, melPpq + melDurPpq, onSample, emit);
+                            const uint8_t scaledMelVel = scaleVelocityByEnergy(ev.velocity, perfEnergy);
+                            triggerNoteOn(7, ev.midi, scaledMelVel, melPpq + melDurPpq, onSample, emit);
                             currentMelMidiAtomic_.store(static_cast<int>(ev.midi), std::memory_order_relaxed);
                             melTelemetrySeq_.fetch_add(1u, std::memory_order_release);
                         }
@@ -1443,7 +1464,8 @@ private:
                             expireNotesUpTo(swungPpq, true, segStartPpq, ppqPerSample, segStartSample, segLen, emit);
                             const double melDurPpq = std::max(0.0625, melodyScratch_.durSixteenths * kBeatsPerSixteenth);
                             const int onSample = ppqToSampleOffset(swungPpq, segStartPpq, ppqPerSample, segStartSample, segLen);
-                            triggerNoteOn(7, static_cast<uint8_t>(melodyScratch_.midi), melodyScratch_.velocity, swungPpq + melDurPpq, onSample, emit);
+                            const uint8_t scaledMelVel = scaleVelocityByEnergy(melodyScratch_.velocity, perfEnergy);
+                            triggerNoteOn(7, static_cast<uint8_t>(melodyScratch_.midi), scaledMelVel, swungPpq + melDurPpq, onSample, emit);
                             currentMelMidiAtomic_.store(melodyScratch_.midi, std::memory_order_relaxed);
                             melTelemetrySeq_.fetch_add(1u, std::memory_order_release);
                         }

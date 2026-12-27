@@ -581,7 +581,12 @@ export function deserializeProject(raw: string | unknown): DeserializeProjectRes
 
   const intObj = asObj(root.interaction) ?? {};
   const railMode: 'CHORDS' | 'ARP' = intObj.railMode === 'ARP' ? 'ARP' : 'CHORDS';
-  const perfRailMode: PerfRailMode = intObj.perfRailMode === 'COMPOSERS' ? 'COMPOSERS' : 'BARS';
+  const perfRailMode: PerfRailMode =
+    intObj.perfRailMode === 'COMPOSERS' ||
+    intObj.perfRailMode === 'COMBO' ||
+    intObj.perfRailMode === 'PIECE'
+      ? intObj.perfRailMode
+      : 'BARS';
   const stepGrid = VALID_STEP_GRIDS.has(intObj.stepGrid as StepGridSize)
     ? (intObj.stepGrid as StepGridSize)
     : 0;

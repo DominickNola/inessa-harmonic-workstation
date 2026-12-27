@@ -1,8 +1,19 @@
-import React from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { COMPOSER_ORDER, COMPOSER_PROFILES } from '../../engine/arpEngine';
 import { GLYPH_META } from '../../engine/contourTable';
+import { getActiveBracketHarmonicRhythm } from '../../engine/harmonicRhythm';
 import { getHarmonicColorFamily } from '../../engine/harmonyLut';
-import type { InessaCommand, InessaSnapshot } from '../../types/state';
+import { setJucePerformMode, subscribeJucePerformMode } from '../../engine/juceBridge';
+import { isJucePluginHost } from '../../engine/juceEnv';
+import { REPERTOIRE_ORDER, REPERTOIRE_PRESETS } from '../../engine/repertoirePresets';
+import { ORCHESTRATION_COMBOS } from '../../engine/satbRhythms';
+import type {
+  HarmonicRhythmId,
+  InessaCommand,
+  InessaSnapshot,
+  PerfLayerId,
+  PerfRailMode,
+} from '../../types/state';
 
 interface GlyphRailProps {
   snapshot: InessaSnapshot;
@@ -10,16 +21,84 @@ interface GlyphRailProps {
   onJamBar: (barIdx: number) => void;
 }
 
+const QUICK_HR_BANK: readonly { readonly id: HarmonicRhythmId; readonly label: string }[] = Object.freeze([
+  { id: 'HOUSE', label: 'HOUSE' },
+  { id: 'TECHNO', label: 'TECHNO' },
+  { id: 'CADENCE', label: 'CADNC' },
+  { id: 'PUSH &4', label: 'PUSH4' },
+  { id: '3+1', label: '3+1' },
+  { id: 'HALF-TM', label: 'HALF' },
+]);
+
+const QUICK_KEY_BANK: readonly {
+  readonly tonicPc: number;
+  readonly mode: 'minor' | 'major';
+  readonly label: string;
+  readonly fullName: string;
+}[] = Object.freeze([
+  { tonicPc: 0, mode: 'minor', label: 'Cm', fullName: 'C Minor' },
+  { tonicPc: 7, mode: 'minor', label: 'Gm', fullName: 'G Minor' },
+  { tonicPc: 2, mode: 'minor', label: 'Dm', fullName: 'D Minor' },
+  { tonicPc: 9, mode: 'minor', label: 'Am', fullName: 'A Minor' },
+  { tonicPc: 4, mode: 'minor', label: 'Em', fullName: 'E Minor' },
+  { tonicPc: 5, mode: 'minor', label: 'Fm', fullName: 'F Minor' },
+  { tonicPc: 0, mode: 'major', label: 'C', fullName: 'C Major' },
+  { tonicPc: 7, mode: 'major', label: 'G', fullName: 'G Major' },
+  { tonicPc: 5, mode: 'major', label: 'F', fullName: 'F Major' },
+  { tonicPc: 3, mode: 'major', label: 'Eb', fullName: 'Eb Major' },
+]);
+
+const BANK_TABS: readonly { readonly mode: PerfRailMode; readonly label: string; readonly title: string }[] =
+  Object.freeze([
+    { mode: 'BARS', label: 'BARS', title: 'BARS Bank — Live 16-bar chord hot-cues & Perform triggers' },
+    { mode: 'COMBO', label: 'COMBO', title: 'COMBO Bank — Keys 1–10 Orchestration Combos · Keys 11–16 Instant HR Grooves' },
+    { mode: 'PIECE', label: 'PIECE', title: 'PIECE Bank — Keys 1–6 Repertoire Masterpieces · Keys 7–16 Instant Key Signatures' },
+    { mode: 'COMPOSERS', label: 'COMP', title: 'COMP Bank — 16 Composer DNA profiles for Arp / Melody' },
+  ]);
+
+function describeArc(cx: number, cy: number, r: number, startDeg: number, endDeg: number): string {
+  const toRad = (d: number) => ((d - 90) * Math.PI) / 180;
+  const x1 = cx + r * Math.cos(toRad(startDeg));
+  const y1 = cy + r * Math.sin(toRad(startDeg));
+  const x2 = cx + r * Math.cos(toRad(endDeg));
+  const y2 = cy + r * Math.sin(toRad(endDeg));
+  const largeArc = Math.abs(endDeg - startDeg) > 180 ? 1 : 0;
+  return `M ${x1.toFixed(2)} ${y1.toFixed(2)} A ${r} ${r} 0 ${largeArc} 1 ${x2.toFixed(2)} ${y2.toFixed(2)}`;
+}
+
 const GlyphRailInner: React.FC<GlyphRailProps> = ({ snapshot, dispatch, onJamBar }) => {
-  const { interaction, chords, arp, modMatrix, transport } = snapshot;
+  const { interaction, chords, arp, melody, modMatrix, transport, key } = snapshot;
   const armed = interaction.armedDestination;
   const railMode = interaction.railMode;
   const perfMode = interaction.perfRailMode;
+  const triggerMode = interaction.perfTriggerMode;
+  const soloArmed = interaction.perfSoloArmed;
+  const soloLayer = interaction.perfSoloLayer;
+  const energy = interaction.perfEnergy;
+  const grooveFillActive = interaction.perfGrooveFillActive;
 
-  // Determine active 16-bar page for multi-bar songs so BARS 1-16 always match the visible roll page
+  // Sync PERF mode cleanly with JUCE Ableton host (or local web live-jam perform latch)
+  const inJuce = isJucePluginHost();
+  const [jucePerformOn, setJucePerformOn] = useState(false);
+  const [webPerformOn, setWebPerformOn] = useState(false);
+  const performActive = inJuce ? jucePerformOn : webPerformOn;
+
+  useEffect(() => {
+    if (!inJuce) return;
+    return subscribeJucePerformMode((enabled) => setJucePerformOn(enabled));
+  }, [inJuce]);
+
+  // Momentary pad press restore refs (safe across fast taps & pointer cancels)
+  const momentaryRestoreRef = useRef<{ layer: PerfLayerId; prevActive: boolean } | null>(null);
+  const energyDragRef = useRef<{ startY: number; startVal: number } | null>(null);
+
+  // Active 16-bar page for multi-bar songs so BARS 1-16 always match the visible roll page
   const totalBars = chords.bars.length;
   const focusBarIdx = transport.playing ? transport.step : interaction.writeCursorBar;
   const pageStart = Math.floor(Math.max(0, Math.min(totalBars - 1, focusBarIdx)) / 16) * 16;
+
+  // Active Harmonic Rhythm in current loop bracket
+  const activeHr = getActiveBracketHarmonicRhythm(snapshot);
 
   // Determine which glyph is currently active in focus
   const focusedGlyphId = (() => {
@@ -67,9 +146,117 @@ const GlyphRailInner: React.FC<GlyphRailProps> = ({ snapshot, dispatch, onJamBar
     });
   };
 
+  // --- 4 BIG PERFORMANCE PAD INTERACTION (LATCH / TAP MOM / SOLO) ---
+  const handleLayerPadDown = (layer: PerfLayerId, e: React.PointerEvent<HTMLButtonElement>) => {
+    // 1. SOLO mode: tapping any pad solos (or un-solos) that layer immediately!
+    if (soloArmed || soloLayer !== null) {
+      dispatch({ type: 'TOGGLE_PERF_SOLO', layer });
+      if (layer === 'groove' && !grooveFillActive) {
+        dispatch({ type: 'SET_GROOVE_FILL', active: true });
+      }
+      return;
+    }
+
+    // 2. MOMENTARY (`TAP MOM`) mode: hold to momentarily drop/punch-in or fire live fill!
+    if (triggerMode === 'MOMENTARY') {
+      try {
+        e.currentTarget.setPointerCapture(e.pointerId);
+      } catch {
+        // Ignore if pointer capture unavailable
+      }
+      if (layer === 'chords') {
+        momentaryRestoreRef.current = { layer, prevActive: chords.active };
+        dispatch({ type: 'SET_RAIL_MODE', mode: 'CHORDS' });
+        dispatch({ type: 'SET_CHORDS_ACTIVE', active: !chords.active });
+      } else if (layer === 'arp') {
+        momentaryRestoreRef.current = { layer, prevActive: arp.active };
+        dispatch({ type: 'SET_RAIL_MODE', mode: 'ARP' });
+        dispatch({ type: 'SET_ARP_ACTIVE', active: !arp.active });
+      } else if (layer === 'melody') {
+        momentaryRestoreRef.current = { layer, prevActive: melody.active };
+        dispatch({ type: 'SET_MELODY_ACTIVE', active: !melody.active });
+      } else {
+        momentaryRestoreRef.current = { layer: 'groove', prevActive: grooveFillActive };
+        dispatch({ type: 'SET_GROOVE_FILL', active: !grooveFillActive });
+      }
+      return;
+    }
+
+    // 3. LATCH mode: crisp tactile toggle + glyph focus
+    if (layer === 'chords') {
+      dispatch({ type: 'SET_RAIL_MODE', mode: 'CHORDS' });
+      dispatch({ type: 'TOGGLE_CHORDS_ACTIVE' });
+    } else if (layer === 'arp') {
+      dispatch({ type: 'SET_RAIL_MODE', mode: 'ARP' });
+      dispatch({ type: 'TOGGLE_ARP_ACTIVE' });
+    } else if (layer === 'melody') {
+      dispatch({ type: 'TOGGLE_MELODY_ACTIVE' });
+    } else {
+      dispatch({ type: 'SET_GROOVE_FILL', active: !grooveFillActive });
+    }
+  };
+
+  const handleLayerPadUp = (layer: PerfLayerId) => {
+    const restore = momentaryRestoreRef.current;
+    if (!restore || restore.layer !== layer) return;
+    momentaryRestoreRef.current = null;
+    if (layer === 'chords') {
+      dispatch({ type: 'SET_CHORDS_ACTIVE', active: restore.prevActive });
+    } else if (layer === 'arp') {
+      dispatch({ type: 'SET_ARP_ACTIVE', active: restore.prevActive });
+    } else if (layer === 'melody') {
+      dispatch({ type: 'SET_MELODY_ACTIVE', active: restore.prevActive });
+    } else {
+      dispatch({ type: 'SET_GROOVE_FILL', active: restore.prevActive });
+    }
+  };
+
+  // --- ENERGY ENCODER DRAG / WHEEL / DOUBLE-CLICK ---
+  const handleEnergyPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      // Ignore
+    }
+    energyDragRef.current = { startY: e.clientY, startVal: energy };
+  };
+
+  const handleEnergyPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!energyDragRef.current) return;
+    const dy = energyDragRef.current.startY - e.clientY;
+    const next = Math.max(0, Math.min(1, energyDragRef.current.startVal + dy / 110));
+    dispatch({ type: 'SET_PERF_ENERGY', value: next });
+  };
+
+  const handleEnergyPointerUp = () => {
+    energyDragRef.current = null;
+  };
+
+  const handleEnergyWheel = (e: React.WheelEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    const step = e.deltaY < 0 ? 0.04 : -0.04;
+    dispatch({ type: 'SET_PERF_ENERGY', value: Math.max(0, Math.min(1, energy + step)) });
+  };
+
+  const handleTogglePerform = () => {
+    if (inJuce) {
+      const next = !jucePerformOn;
+      setJucePerformOn(next);
+      setJucePerformMode(next);
+      if (next) dispatch({ type: 'SET_PERF_RAIL_MODE', mode: 'BARS' });
+    } else {
+      const next = !webPerformOn;
+      setWebPerformOn(next);
+      if (next) {
+        dispatch({ type: 'SET_PERF_RAIL_MODE', mode: 'BARS' });
+        if (interaction.stepArmed) dispatch({ type: 'TOGGLE_STEP_ARM', armed: false });
+      }
+    }
+  };
+
   const hasActivePatterns =
     arp.active ||
-    snapshot.melody.active ||
+    melody.active ||
     !chords.active ||
     chords.doubleBass !== 'OFF' ||
     chords.glyphId !== 1 ||
@@ -80,87 +267,277 @@ const GlyphRailInner: React.FC<GlyphRailProps> = ({ snapshot, dispatch, onJamBar
     modMatrix.dissonance.glyphId !== null ||
     modMatrix.spread.glyphId !== null ||
     modMatrix.cadence.glyphId !== null ||
-    modMatrix.duration.glyphId !== null;
+    modMatrix.duration.glyphId !== null ||
+    grooveFillActive ||
+    soloLayer !== null ||
+    soloArmed ||
+    Math.abs(energy - 0.5) > 0.02 ||
+    triggerMode === 'MOMENTARY';
+
+  // Energy arc angles (-135 deg to +135 deg)
+  const energyAngle = -135 + energy * 270;
+  const energyPct = Math.round(energy * 100);
+  const arpShort = COMPOSER_PROFILES[arp.composer].shortLabel;
+  const melShort = COMPOSER_PROFILES[melody.composer].shortLabel;
+
+  const deckStatusText = soloLayer
+    ? `SOLO: ${soloLayer.toUpperCase()}`
+    : soloArmed
+      ? 'SOLO ARMED — TAP PAD'
+      : grooveFillActive
+        ? 'FILL LIVE'
+        : triggerMode === 'MOMENTARY'
+          ? 'TAP MOMENTARY'
+          : performActive
+            ? 'PERF LIVE'
+            : `GLYPH → ${railMode}`;
+
+  const bankBannerHint = (() => {
+    if (perfMode === 'BARS') {
+      return performActive
+        ? 'PERF LIVE · TAP 1–16 TO PERFORM CHORDS LIVE'
+        : 'BARS 1–16 · TAP ANY PAD TO JAM CHORDS LIVE';
+    }
+    if (perfMode === 'COMBO') {
+      return 'COMBO BANK · 1–10 ORCHESTRATION COMBOS · 11–16 INSTANT HR GROOVES';
+    }
+    if (perfMode === 'PIECE') {
+      return 'PIECE BANK · 1–6 REPERTOIRE MASTERPIECES · 7–16 INSTANT KEY JUMP';
+    }
+    return melody.active && railMode === 'CHORDS'
+      ? 'COMP BANK · 16 COMPOSERS → MELODY (Ch 7) · TAP ARP PAD TO STEER ARP'
+      : 'COMP BANK · 16 COMPOSERS → ARP ENGINE (Ch 6)';
+  })();
 
   return (
-    <div className="hw-glyph-section">
-      {/* Dual-Row 32-Button Sculpted SSL Console Deck */}
-      <div className="hw-dual-rail-wrap">
-        {/* ROW 1: ARP / CHORDS / RESET PAT + Legend & 16 Sculpted SSL Contour Glyph Keys */}
-        <div className="hw-glyph-rail">
-          <div className="hw-rail-mode-col">
-            <div
-              className={`hw-rail-mode-row ${arp.active ? 'is-active-amber' : 'is-plastic-off'} ${
-                railMode === 'ARP' || armed === 'arp' ? 'is-focused' : ''
+    <div className="hw-glyph-section is-perf-deck-v2">
+      <div className="hw-bottom-split">
+        {/* ================================================================
+            BOTTOM-LEFT: LIVE PERFORMANCE DECK (4 Big Pads + ENERGY + 5 Keys)
+            ================================================================ */}
+        <div className="perf-deck-bezel">
+          <div className="perf-deck-header">
+            <span className="perf-deck-title">LIVE PERFORMANCE DECK</span>
+            <span
+              className={`perf-deck-status ${
+                soloLayer || soloArmed
+                  ? 'is-solo'
+                  : grooveFillActive
+                    ? 'is-fill'
+                    : triggerMode === 'MOMENTARY'
+                      ? 'is-mom'
+                      : ''
               }`}
             >
-              <button
-                type="button"
-                className={`hw-power-led ${arp.active ? 'is-amber' : 'is-off'}`}
-                onClick={() => dispatch({ type: 'TOGGLE_ARP_ACTIVE' })}
-                title={arp.active ? 'Turn ARP OFF' : 'Turn ARP ON'}
-                aria-label="Toggle Arpeggiator On or Off"
-              >
-                {arp.active ? 'ON' : 'OFF'}
-              </button>
-              <button
-                type="button"
-                className="hw-rail-mode-label"
-                onClick={() => {
-                  if (railMode === 'ARP') {
-                    dispatch({ type: 'TOGGLE_ARP_ACTIVE' });
-                  } else {
-                    dispatch({ type: 'SET_RAIL_MODE', mode: 'ARP' });
-                  }
-                }}
-                title="Focus ARP glyph rail (click again or tap ON/OFF to toggle ARP sound)"
-              >
-                ARP
-              </button>
-            </div>
-
-            <div
-              className={`hw-rail-mode-row ${chords.active ? 'is-active-cyan' : 'is-plastic-off'} ${
-                railMode === 'CHORDS' || armed === 'chords' ? 'is-focused' : ''
-              }`}
-            >
-              <button
-                type="button"
-                className={`hw-power-led ${chords.active ? 'is-cyan' : 'is-off'}`}
-                onClick={() => dispatch({ type: 'TOGGLE_CHORDS_ACTIVE' })}
-                title={chords.active ? 'Mute Block CHORDS (Solo Arp)' : 'Turn Block CHORDS ON'}
-                aria-label="Toggle Block Chords On or Off"
-              >
-                {chords.active ? 'ON' : 'OFF'}
-              </button>
-              <button
-                type="button"
-                className="hw-rail-mode-label"
-                onClick={() => {
-                  if (railMode === 'CHORDS') {
-                    dispatch({ type: 'TOGGLE_CHORDS_ACTIVE' });
-                  } else {
-                    dispatch({ type: 'SET_RAIL_MODE', mode: 'CHORDS' });
-                  }
-                }}
-                title="Focus CHORDS glyph rail (click again or tap ON/OFF to mute/unmute Chords)"
-              >
-                CHORDS
-              </button>
-            </div>
-
-            <button
-              type="button"
-              className={`hw-reset-pat-btn ${hasActivePatterns ? 'is-lit' : ''}`}
-              onClick={() => dispatch({ type: 'RESET_PATTERNS' })}
-              title="Globally reset all SATB rhythms, Arp/Composer, Double Bass & Glyph modulations back to clean piano (keeps your chords intact, Undoable)"
-            >
-              ↺ RESET PAT
-            </button>
+              {deckStatusText}
+            </span>
           </div>
 
-          <div className="hw-glyph-right-col">
-            {/* Touch-to-Touch Assignment Prompt Strip — seated directly above the 1–16 Glyph Row */}
+          <div className="perf-deck-main-row">
+            {/* 4 Illuminated MPC-Style Performance Pads */}
+            <div className="perf-pads-grid">
+              <button
+                type="button"
+                className={[
+                  'perf-pad',
+                  'is-chords',
+                  chords.active ? 'is-on' : 'is-off',
+                  railMode === 'CHORDS' ? 'is-focused' : '',
+                  soloLayer === 'chords' ? 'is-soloed' : '',
+                ]
+                  .filter(Boolean)
+                  .join(' ')}
+                onPointerDown={(e) => handleLayerPadDown('chords', e)}
+                onPointerUp={() => handleLayerPadUp('chords')}
+                onPointerCancel={() => handleLayerPadUp('chords')}
+                title="CHORDS Layer — Tap to toggle Chords (or hold in TAP MOM to drop/punch) • Focuses Glyph Row on Chords"
+              >
+                <span className="perf-pad-name">CHORDS</span>
+                <span className="perf-pad-sub">{activeHr}</span>
+              </button>
+
+              <button
+                type="button"
+                className={[
+                  'perf-pad',
+                  'is-arp',
+                  arp.active ? 'is-on' : 'is-off',
+                  railMode === 'ARP' ? 'is-focused' : '',
+                  soloLayer === 'arp' ? 'is-soloed' : '',
+                ]
+                  .filter(Boolean)
+                  .join(' ')}
+                onPointerDown={(e) => handleLayerPadDown('arp', e)}
+                onPointerUp={() => handleLayerPadUp('arp')}
+                onPointerCancel={() => handleLayerPadUp('arp')}
+                title="ARP Layer (Ch 6) — Tap to toggle Arp (or hold in TAP MOM for momentary shimmer) • Focuses Glyph Row on Arp"
+              >
+                <span className="perf-pad-name">ARP</span>
+                <span className="perf-pad-sub">
+                  {arpShort} {arp.rate}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                className={[
+                  'perf-pad',
+                  'is-melody',
+                  melody.active ? 'is-on' : 'is-off',
+                  soloLayer === 'melody' ? 'is-soloed' : '',
+                ]
+                  .filter(Boolean)
+                  .join(' ')}
+                onPointerDown={(e) => handleLayerPadDown('melody', e)}
+                onPointerUp={() => handleLayerPadUp('melody')}
+                onPointerCancel={() => handleLayerPadUp('melody')}
+                title="MELODY Layer (Ch 7) — Tap to toggle Lead Melody (or hold in TAP MOM to punch melody phrases in live)"
+              >
+                <span className="perf-pad-name">MELODY</span>
+                <span className="perf-pad-sub">
+                  {melShort} {melody.arcBars}B
+                </span>
+              </button>
+
+              <button
+                type="button"
+                className={[
+                  'perf-pad',
+                  'is-groove',
+                  grooveFillActive ? 'is-fill-live' : activeHr !== '1-BAR' ? 'is-on' : 'is-ready',
+                  soloLayer === 'groove' ? 'is-soloed' : '',
+                ]
+                  .filter(Boolean)
+                  .join(' ')}
+                onPointerDown={(e) => handleLayerPadDown('groove', e)}
+                onPointerUp={() => handleLayerPadUp('groove')}
+                onPointerCancel={() => handleLayerPadUp('groove')}
+                title="GROOVE / FILL — Tap (or hold in TAP MOM) to fire instant TECHNO build-up + Beat-4 Drop Breath (or HOUSE breakdown), then release to snap back losslessly!"
+              >
+                <span className="perf-pad-name">GROOVE</span>
+                <span className="perf-pad-sub">{grooveFillActive ? 'FILL LIVE' : 'FILL / HR'}</span>
+              </button>
+            </div>
+
+            {/* Live ENERGY Performance Macro Rotary Encoder */}
+            <div className="perf-energy-col">
+              <div
+                className={`perf-energy-dial ${Math.abs(energy - 0.5) > 0.03 ? 'is-hot' : ''}`}
+                role="slider"
+                aria-label="Live Performance Energy Macro"
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-valuenow={energyPct}
+                tabIndex={0}
+                onPointerDown={handleEnergyPointerDown}
+                onPointerMove={handleEnergyPointerMove}
+                onPointerUp={handleEnergyPointerUp}
+                onPointerCancel={handleEnergyPointerUp}
+                onWheel={handleEnergyWheel}
+                onDoubleClick={() => dispatch({ type: 'SET_PERF_ENERGY', value: 0.5 })}
+                title={`ENERGY (${energyPct}%) — Drag vertically to ride MIDI velocity & Arp gate live (double-click to reset to 50% unity)`}
+              >
+                <svg viewBox="0 0 48 48" className="perf-energy-svg" aria-hidden="true">
+                  <path d={describeArc(24, 24, 19, -135, 135)} className="perf-energy-track" />
+                  {energy > 0.01 && (
+                    <path d={describeArc(24, 24, 19, -135, energyAngle)} className="perf-energy-arc" />
+                  )}
+                  <circle cx="24" cy="24" r="13.5" className="perf-energy-cap" />
+                  <g transform={`rotate(${energyAngle} 24 24)`}>
+                    <line x1="24" y1="24" x2="24" y2="12.5" className="perf-energy-needle" />
+                  </g>
+                </svg>
+                <div className="perf-energy-leds" aria-hidden="true">
+                  <span className={`e-led is-c ${chords.active ? 'is-lit' : ''}`} />
+                  <span className={`e-led is-a ${arp.active ? 'is-lit' : ''}`} />
+                  <span className={`e-led is-m ${melody.active ? 'is-lit' : ''}`} />
+                  <span className={`e-led is-g ${grooveFillActive || activeHr !== '1-BAR' ? 'is-lit' : ''}`} />
+                </div>
+              </div>
+              <span className="perf-energy-lbl">
+                ENERGY <strong>{energyPct}%</strong>
+              </span>
+            </div>
+          </div>
+
+          {/* Bottom 5 Tactile Hardware Utility Keys */}
+          <div className="perf-util-row">
+            <button
+              type="button"
+              className={`perf-util-btn is-latch ${triggerMode === 'LATCH' ? 'is-on' : ''}`}
+              onClick={() => dispatch({ type: 'SET_PERF_TRIGGER_MODE', mode: 'LATCH' })}
+              title="LATCH Mode — Tap any of the 4 big pads to toggle it ON/OFF"
+            >
+              LATCH
+            </button>
+            <button
+              type="button"
+              className={`perf-util-btn is-mom ${triggerMode === 'MOMENTARY' ? 'is-on' : ''}`}
+              onClick={() => dispatch({ type: 'SET_PERF_TRIGGER_MODE', mode: 'MOMENTARY' })}
+              title="TAP MOM Mode — Hold any pad to momentarily drop/punch-in a layer or fire a live GROOVE fill, release to snap right back!"
+            >
+              TAP MOM
+            </button>
+            <button
+              type="button"
+              className={`perf-util-btn is-solo ${soloArmed || soloLayer !== null ? 'is-on' : ''}`}
+              onClick={() => dispatch({ type: 'TOGGLE_PERF_SOLO' })}
+              title={
+                soloLayer
+                  ? `Unsolo ${soloLayer.toUpperCase()} and restore all layers`
+                  : 'Arm SOLO — tap CHORDS, ARP, or MELODY to isolate just that layer cleanly (0 stuck notes!)'
+              }
+            >
+              {soloLayer ? `SOLO:${soloLayer[0].toUpperCase()}` : 'SOLO'}
+            </button>
+            <button
+              type="button"
+              className={`perf-util-btn is-perf ${performActive ? 'is-on' : ''}`}
+              onClick={handleTogglePerform}
+              title={
+                inJuce
+                  ? 'Toggle Ableton 16-Bar Live MIDI Perform Mode (C1–D#2 triggers Bars 1–16 with played velocity & Chord-Gated Arp)'
+                  : 'Toggle Live 16-Pad Perform Mode (switches right strip to BARS & disarms step-write for safe live chord jamming)'
+              }
+            >
+              PERF
+            </button>
+            <button
+              type="button"
+              className={`perf-util-btn is-reset ${hasActivePatterns ? 'is-lit' : ''}`}
+              onClick={() => dispatch({ type: 'RESET_PATTERNS' })}
+              title="Reset SATB patterns, Arp/Melody, Solo, Fill & Energy back to clean piano (keeps your chords intact, Undoable)"
+            >
+              RESET
+            </button>
+          </div>
+        </div>
+
+        {/* ================================================================
+            BOTTOM-RIGHT: 4-BANK SEAM TABS + FULL 16-KEY GLYPH & TRIGGER STRIP
+            ================================================================ */}
+        <div className="perf-right-deck">
+          {/* 4 Stacked Seam Bank Tabs (BARS | COMBO | PIECE | COMP) */}
+          <div className="perf-bank-col" role="tablist" aria-label="16-Key Performance Strip Bank">
+            {BANK_TABS.map((tab) => (
+              <button
+                key={tab.mode}
+                type="button"
+                role="tab"
+                aria-selected={perfMode === tab.mode}
+                className={`perf-bank-tab is-bank-${tab.mode.toLowerCase()} ${
+                  perfMode === tab.mode ? 'is-on' : ''
+                }`}
+                onClick={() => dispatch({ type: 'SET_PERF_RAIL_MODE', mode: tab.mode })}
+                title={tab.title}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+
+          {/* 16-Column Dual Strip (Banner + 16 Silver Glyphs + 16 Bank Triggers) */}
+          <div className="perf-strip-col">
             <div className={`hw-touch-banner ${armed ? 'is-armed' : ''}`}>
               {armed ? (
                 <>
@@ -179,16 +556,12 @@ const GlyphRailInner: React.FC<GlyphRailProps> = ({ snapshot, dispatch, onJamBar
                 </>
               ) : (
                 <span>
-                  GLYPH ROW (1–16): TOUCH KNOB + GLYPH TO MOD &nbsp;•&nbsp; BOTTOM ROW:{' '}
-                  {perfMode === 'BARS'
-                    ? 'LIVE BAR HOT-CUES 1–16 (TAP TO JAM CHORDS)'
-                    : snapshot.melody.active && railMode === 'CHORDS'
-                      ? '16 COMPOSERS → MELODY CREATOR (Ch 7) • CLICK ARP TO STEER ARP'
-                      : '16 COMPOSERS → ARP ENGINE (Ch 6)'}
+                  GLYPHS 1–16 (<strong>{railMode}</strong> / KNOBS) &nbsp;•&nbsp; {bankBannerHint}
                 </span>
               )}
             </div>
 
+            {/* TOP 16-KEY ROW: All 16 Sculpted Silver Contour Glyph Keys */}
             <div className="hw-glyph-grid">
               {GLYPH_META.map((g) => {
                 const isFocused = focusedGlyphId === g.id;
@@ -205,9 +578,7 @@ const GlyphRailInner: React.FC<GlyphRailProps> = ({ snapshot, dispatch, onJamBar
                   >
                     <div className="hw-glyph-cap is-ssl-cap">
                       <span className="hw-glyph-num">{g.id}</span>
-                      {tags && tags.length > 0 && (
-                        <span className="hw-glyph-tag">{tags[0]}</span>
-                      )}
+                      {tags && tags.length > 0 && <span className="hw-glyph-tag">{tags[0]}</span>}
                     </div>
                     <svg viewBox="0 0 40 12" className="hw-glyph-etch" aria-hidden="true">
                       <path d={g.svgPath} />
@@ -216,33 +587,11 @@ const GlyphRailInner: React.FC<GlyphRailProps> = ({ snapshot, dispatch, onJamBar
                 );
               })}
             </div>
-          </div>
-        </div>
 
-        {/* ROW 2: 4th Sculpted SSL Shift Button (BARS | COMP) + 16 Playable Bar Hot-Cues / 16 Composer Engines */}
-        <div className="hw-perf-rail">
-          <div className="hw-perf-shift-cap" role="group" aria-label="Bottom Performance Row Mode">
-            <button
-              type="button"
-              className={`hw-perf-shift-half is-bars ${perfMode === 'BARS' ? 'is-on' : ''}`}
-              onClick={() => dispatch({ type: 'SET_PERF_RAIL_MODE', mode: 'BARS' })}
-              title="BARS Mode — Tap keys 1–16 to jam Piano Roll chords live on touch!"
-            >
-              BARS
-            </button>
-            <button
-              type="button"
-              className={`hw-perf-shift-half is-comp ${perfMode === 'COMPOSERS' ? 'is-on' : ''}`}
-              onClick={() => dispatch({ type: 'SET_PERF_RAIL_MODE', mode: 'COMPOSERS' })}
-              title="COMPOSERS Mode — 1-tap instant switch across 16 legendary composer arp styles!"
-            >
-              COMP
-            </button>
-          </div>
-
-          <div className="hw-perf-grid">
-            {perfMode === 'BARS'
-              ? Array.from({ length: 16 }, (_, i) => {
+            {/* BOTTOM 16-KEY ROW: 4 Instant Performance Banks (BARS | COMBO | PIECE | COMP) */}
+            <div className="hw-perf-grid">
+              {perfMode === 'BARS' &&
+                Array.from({ length: 16 }, (_, i) => {
                   const barIdx = pageStart + i;
                   const slot = barIdx < totalBars ? chords.bars[barIdx] : null;
                   const hasNotes = Boolean(
@@ -286,17 +635,95 @@ const GlyphRailInner: React.FC<GlyphRailProps> = ({ snapshot, dispatch, onJamBar
                       }
                     >
                       <span className="hw-perf-num">{barIdx + 1}</span>
-                      <span className="hw-perf-sub">
-                        {slot && hasNotes ? slot.roman : '—'}
-                      </span>
+                      <span className="hw-perf-sub">{slot && hasNotes ? slot.roman : '—'}</span>
                     </button>
                   );
-                })
-              : COMPOSER_ORDER.map((compId, idx) => {
+                })}
+
+              {perfMode === 'COMBO' && (
+                <>
+                  {ORCHESTRATION_COMBOS.map((combo, idx) => {
+                    const isOn = interaction.activeComboIdx === idx;
+                    return (
+                      <button
+                        key={`combo-${combo.num}`}
+                        type="button"
+                        className={`hw-perf-cap is-combo-mode ${isOn ? 'is-combo-on' : ''}`}
+                        onClick={() => dispatch({ type: 'SELECT_COMBO', comboIdx: idx })}
+                        title={`Combo ${combo.num}: ${combo.shortName} — ${combo.description}`}
+                      >
+                        <span className="hw-perf-num">C{combo.num}</span>
+                        <span className="hw-perf-sub">{combo.shortName.slice(0, 5)}</span>
+                      </button>
+                    );
+                  })}
+                  {QUICK_HR_BANK.map((hr, idx) => {
+                    const isOn = activeHr === hr.id;
+                    return (
+                      <button
+                        key={`hr-${hr.id}`}
+                        type="button"
+                        className={`hw-perf-cap is-hr-mode ${isOn ? 'is-hr-on' : ''}`}
+                        onClick={() =>
+                          dispatch({
+                            type: 'CYCLE_HARMONIC_RHYTHM',
+                            rhythm: isOn ? '1-BAR' : hr.id,
+                          })
+                        }
+                        title={`HR Groove ${idx + 11}: ${hr.id} (click to apply to active loop bracket, click again for 1-BAR)`}
+                      >
+                        <span className="hw-perf-num">HR</span>
+                        <span className="hw-perf-sub">{hr.label}</span>
+                      </button>
+                    );
+                  })}
+                </>
+              )}
+
+              {perfMode === 'PIECE' && (
+                <>
+                  {REPERTOIRE_ORDER.map((repId, idx) => {
+                    const preset = REPERTOIRE_PRESETS[repId];
+                    const isOn = interaction.activeRepertoire === repId;
+                    return (
+                      <button
+                        key={`piece-${repId}`}
+                        type="button"
+                        className={`hw-perf-cap is-piece-mode ${isOn ? 'is-piece-on' : ''}`}
+                        onClick={() => dispatch({ type: 'LOAD_REPERTOIRE', id: repId })}
+                        title={`Piece ${idx + 1}: ${preset.fullTitle} (${preset.tonicName} ${preset.mode}, ${preset.bpm} BPM)`}
+                      >
+                        <span className="hw-perf-num">P{idx + 1}</span>
+                        <span className="hw-perf-sub">{preset.label.slice(0, 5)}</span>
+                      </button>
+                    );
+                  })}
+                  {QUICK_KEY_BANK.map((k) => {
+                    const isOn = key.tonicPc === k.tonicPc && key.mode === k.mode;
+                    return (
+                      <button
+                        key={`key-${k.label}`}
+                        type="button"
+                        className={`hw-perf-cap is-key-mode ${isOn ? 'is-key-on' : ''}`}
+                        onClick={() =>
+                          dispatch({ type: 'SET_KEY', tonicPc: k.tonicPc, mode: k.mode })
+                        }
+                        title={`Instant Transpose → ${k.fullName} (preserves HR grooves, inversions & voice-leading)`}
+                      >
+                        <span className="hw-perf-num">KEY</span>
+                        <span className="hw-perf-sub">{k.label}</span>
+                      </button>
+                    );
+                  })}
+                </>
+              )}
+
+              {perfMode === 'COMPOSERS' &&
+                COMPOSER_ORDER.map((compId, idx) => {
                   const profile = COMPOSER_PROFILES[compId];
-                  const targetMelody = snapshot.melody.active && railMode === 'CHORDS';
+                  const targetMelody = melody.active && railMode === 'CHORDS';
                   const isActiveComp = targetMelody
-                    ? snapshot.melody.composer === compId
+                    ? melody.composer === compId
                     : arp.active && arp.composer === compId;
                   return (
                     <button
@@ -320,6 +747,7 @@ const GlyphRailInner: React.FC<GlyphRailProps> = ({ snapshot, dispatch, onJamBar
                     </button>
                   );
                 })}
+            </div>
           </div>
         </div>
       </div>
@@ -333,14 +761,20 @@ export const GlyphRail = React.memo(GlyphRailInner, (prev, next) => {
   return (
     a.interaction === b.interaction &&
     a.chords === b.chords &&
+    a.key === b.key &&
     a.arp.active === b.arp.active &&
     a.arp.composer === b.arp.composer &&
+    a.arp.rate === b.arp.rate &&
     a.arp.glyphId === b.arp.glyphId &&
     a.melody.active === b.melody.active &&
     a.melody.composer === b.melody.composer &&
+    a.melody.arcBars === b.melody.arcBars &&
     a.satbPatterns === b.satbPatterns &&
     a.modMatrix === b.modMatrix &&
     a.transport.playing === b.transport.playing &&
-    a.transport.step === b.transport.step
+    a.transport.step === b.transport.step &&
+    a.transport.loopEnabled === b.transport.loopEnabled &&
+    a.transport.loopStart === b.transport.loopStart &&
+    a.transport.loopEnd === b.transport.loopEnd
   );
 });

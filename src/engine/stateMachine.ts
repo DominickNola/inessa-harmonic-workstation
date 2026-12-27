@@ -945,6 +945,13 @@ export function createInitialSnapshot(): InessaSnapshot {
       activeComboIdx: null,
       importedTitle: null,
       composeAssistActive: false,
+      perfTriggerMode: 'LATCH',
+      perfSoloArmed: false,
+      perfSoloLayer: null,
+      perfSoloBackup: null,
+      perfEnergy: 0.5,
+      perfGrooveFillActive: false,
+      perfGrooveBackupBars: null,
     }),
     midi: Object.freeze({
       enabled: false,
@@ -976,6 +983,7 @@ function isUndoableCommand(cmd: InessaCommand, prevSnap?: InessaSnapshot): boole
     case 'LOAD_REPERTOIRE':
     case 'CYCLE_REPERTOIRE':
     case 'CYCLE_COMBO':
+    case 'SELECT_COMBO':
     case 'IMPORT_MIDI_PHRASE':
     case 'CLEAR_PHRASE':
     case 'COMPOSE_FRESH':
@@ -1607,6 +1615,17 @@ export function reduceSnapshot(state: InessaSnapshot, cmd: InessaCommand): Iness
       });
     }
 
+    case 'SET_MELODY_ACTIVE':
+      return Object.freeze({
+        ...state,
+        version: nextVer,
+        melody: Object.freeze({
+          ...state.melody,
+          active: cmd.active,
+          lastNoteMidi: cmd.active ? state.melody.lastNoteMidi : null,
+        }),
+      });
+
     case 'TOGGLE_MELODY_ACTIVE': {
       const nextActive = !state.melody.active;
       return Object.freeze({
@@ -1978,6 +1997,148 @@ export function reduceSnapshot(state: InessaSnapshot, cmd: InessaCommand): Iness
         }),
       });
 
+    case 'SET_PERF_TRIGGER_MODE':
+      return Object.freeze({
+        ...state,
+        version: nextVer,
+        interaction: Object.freeze({
+          ...state.interaction,
+          perfTriggerMode: cmd.mode,
+        }),
+      });
+
+    case 'SET_PERF_ENERGY': {
+      const clamped = Math.max(0, Math.min(1, Number.isFinite(cmd.value) ? cmd.value : 0.5));
+      return Object.freeze({
+        ...state,
+        version: nextVer,
+        interaction: Object.freeze({
+          ...state.interaction,
+          perfEnergy: clamped,
+        }),
+      });
+    }
+
+    case 'TOGGLE_PERF_SOLO': {
+      const target = cmd.layer;
+      // Clicking SOLO button with no target: if currently soloing -> unsolo & restore; else toggle armed state
+      if (target === undefined || target === null) {
+        if (state.interaction.perfSoloLayer !== null) {
+          const b = state.interaction.perfSoloBackup;
+          const nextChd = b ? b.chords : true;
+          const nextArp = b ? b.arp : state.arp.active;
+          const nextMel = b ? b.melody : state.melody.active;
+          return Object.freeze({
+            ...state,
+            version: nextVer,
+            chords: Object.freeze({ ...state.chords, active: nextChd }),
+            arp: Object.freeze({ ...state.arp, active: nextArp }),
+            melody: Object.freeze({
+              ...state.melody,
+              active: nextMel,
+              lastNoteMidi: nextMel ? state.melody.lastNoteMidi : null,
+            }),
+            satbPatterns: Object.freeze({
+              ...state.satbPatterns,
+              soprano: nextArp ? state.arp.composer : 'HOLD',
+            }),
+            interaction: Object.freeze({
+              ...state.interaction,
+              perfSoloArmed: false,
+              perfSoloLayer: null,
+              perfSoloBackup: null,
+            }),
+          });
+        }
+        return Object.freeze({
+          ...state,
+          version: nextVer,
+          interaction: Object.freeze({
+            ...state.interaction,
+            perfSoloArmed: !state.interaction.perfSoloArmed,
+          }),
+        });
+      }
+
+      // Clicking the already-soloed layer -> unsolo & restore pre-solo backup
+      if (state.interaction.perfSoloLayer === target) {
+        return reduceSnapshot(state, { type: 'TOGGLE_PERF_SOLO', layer: null });
+      }
+
+      const backup =
+        state.interaction.perfSoloBackup ??
+        Object.freeze({
+          chords: state.chords.active,
+          arp: state.arp.active,
+          melody: state.melody.active,
+        });
+      const soloChd = target === 'chords' || target === 'groove';
+      const soloArp = target === 'arp';
+      const soloMel = target === 'melody';
+      return Object.freeze({
+        ...state,
+        version: nextVer,
+        chords: Object.freeze({ ...state.chords, active: soloChd }),
+        arp: Object.freeze({ ...state.arp, active: soloArp }),
+        melody: Object.freeze({
+          ...state.melody,
+          active: soloMel,
+          lastNoteMidi: soloMel ? state.melody.lastNoteMidi : null,
+        }),
+        satbPatterns: Object.freeze({
+          ...state.satbPatterns,
+          soprano: soloArp ? state.arp.composer : 'HOLD',
+        }),
+        interaction: Object.freeze({
+          ...state.interaction,
+          railMode: soloArp ? 'ARP' : 'CHORDS',
+          perfSoloArmed: true,
+          perfSoloLayer: target,
+          perfSoloBackup: backup,
+        }),
+      });
+    }
+
+    case 'SET_GROOVE_FILL': {
+      if (cmd.active) {
+        if (state.interaction.perfGrooveFillActive) return state;
+        const { startBar, endBar } = resolveHarmonicRhythmRange(state);
+        const curHr = getActiveBracketHarmonicRhythm(state);
+        const fillMode = curHr === 'TECHNO' ? 'HOUSE' : 'TECHNO';
+        const shapedBars = applyHarmonicRhythmToRange(state, fillMode, startBar, endBar);
+        return Object.freeze({
+          ...state,
+          version: nextVer,
+          chords: Object.freeze({
+            ...state.chords,
+            active: true,
+            bars: shapedBars,
+          }),
+          interaction: Object.freeze({
+            ...state.interaction,
+            perfGrooveFillActive: true,
+            perfGrooveBackupBars: state.chords.bars,
+          }),
+        });
+      }
+
+      if (!state.interaction.perfGrooveFillActive) return state;
+      const restoredBars = state.interaction.perfGrooveBackupBars ?? state.chords.bars;
+      return Object.freeze({
+        ...state,
+        version: nextVer,
+        chords: Object.freeze({
+          ...state.chords,
+          bars: restoredBars,
+        }),
+        interaction: Object.freeze({
+          ...state.interaction,
+          perfGrooveFillActive: false,
+          perfGrooveBackupBars: null,
+        }),
+      });
+    }
+
     case 'JAM_TRIGGER_BAR': {
       // Moves the live playback gradient shell & active chord to barIdx WITHOUT moving the armed writeCursorBar!
       const maxBar = Math.max(0, state.chords.bars.length - 1);
@@ -2114,6 +2275,13 @@ export function reduceSnapshot(state: InessaSnapshot, cmd: InessaCommand): Iness
     case 'CYCLE_COMBO': {
       const prevIdx = state.interaction.activeComboIdx;
       const nextIdx = prevIdx === null ? 0 : (prevIdx + 1) % ORCHESTRATION_COMBOS.length;
+      return reduceSnapshot(state, { type: 'SELECT_COMBO', comboIdx: nextIdx });
+    }
+
+    case 'SELECT_COMBO': {
+      const nextIdx =
+        ((Math.floor(cmd.comboIdx) % ORCHESTRATION_COMBOS.length) + ORCHESTRATION_COMBOS.length) %
+        ORCHESTRATION_COMBOS.length;
       const combo = ORCHESTRATION_COMBOS[nextIdx];
       const isArpMode = combo.soprano !== 'HOLD' && combo.soprano !== 'OFF';
 
@@ -3698,7 +3866,11 @@ export function reduceSnapshot(state: InessaSnapshot, cmd: InessaCommand): Iness
     }
 
     case 'RESET_PATTERNS': {
-      // Globally clear all SATB rhythms, Arp/Composer, Double Bass & Glyph modulation patterns while keeping chords/song intact
+      // Globally clear all SATB rhythms, Arp/Composer, Double Bass, Performance Deck locks & Glyph modulations while keeping chords intact
+      const restoredBars =
+        state.interaction.perfGrooveFillActive && state.interaction.perfGrooveBackupBars
+          ? state.interaction.perfGrooveBackupBars
+          : state.chords.bars;
       return Object.freeze({
         ...state,
         version: nextVer,
@@ -3707,6 +3879,7 @@ export function reduceSnapshot(state: InessaSnapshot, cmd: InessaCommand): Iness
           active: true,
           doubleBass: 'OFF',
           glyphId: 1,
+          bars: restoredBars,
         }),
         arp: Object.freeze({
           ...state.arp,
@@ -3738,6 +3911,13 @@ export function reduceSnapshot(state: InessaSnapshot, cmd: InessaCommand): Iness
           railMode: 'CHORDS',
           activeComboIdx: null,
           armedDestination: null,
+          perfTriggerMode: 'LATCH',
+          perfSoloArmed: false,
+          perfSoloLayer: null,
+          perfSoloBackup: null,
+          perfEnergy: 0.5,
+          perfGrooveFillActive: false,
+          perfGrooveBackupBars: null,
         }),
       });
     }
@@ -3925,6 +4105,13 @@ export function reduceSnapshot(state: InessaSnapshot, cmd: InessaCommand): Iness
           activeComboIdx: p.interaction.activeComboIdx,
           importedTitle: p.interaction.importedTitle,
           composeAssistActive: p.interaction.composeAssistActive,
+          perfTriggerMode: 'LATCH',
+          perfSoloArmed: false,
+          perfSoloLayer: null,
+          perfSoloBackup: null,
+          perfEnergy: 0.5,
+          perfGrooveFillActive: false,
+          perfGrooveBackupBars: null,
         }),
         audio: Object.freeze({
           ...state.audio,

@@ -4025,3 +4025,572 @@ body,
   color: #2b1102;
   text-shadow: 0 0.5px 0 rgba(254, 249, 195, 0.6);
 }
+
+/* ================================================================
+   PHASE 4A: LIVE PERFORMANCE DECK + 4-BANK 16-KEY PERFORMANCE STRIP
+   ================================================================ */
+.hw-glyph-section.is-perf-deck-v2 {
+  padding-top: 7px;
+  gap: 0;
+}
+
+.hw-bottom-split {
+  display: grid;
+  grid-template-columns: 378px minmax(0, 1fr);
+  gap: 10px;
+  align-items: stretch;
+  width: 100%;
+}
+
+/* Bottom-Left Recessed Hardware Bezel */
+.perf-deck-bezel {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 5px;
+  padding: 6px 8px 6px;
+  border-radius: 9px;
+  background: linear-gradient(180deg, #0d121b 0%, #090d14 60%, #070a10 100%);
+  border: 1px solid rgba(148, 163, 184, 0.16);
+  box-shadow:
+    inset 0 2px 10px rgba(0, 0, 0, 0.85),
+    0 1px 0 rgba(255, 255, 255, 0.08);
+  min-width: 0;
+}
+
+.perf-deck-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  line-height: 1;
+}
+
+.perf-deck-title {
+  font-family: 'Inter', sans-serif;
+  font-size: 7.5px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  color: #8a9ab5;
+}
+
+.perf-deck-status {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 7.2px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  padding: 1px 5px;
+  border-radius: 3px;
+  background: rgba(56, 189, 248, 0.12);
+  border: 1px solid rgba(56, 189, 248, 0.28);
+  color: #7dd3fc;
+}
+
+.perf-deck-status.is-mom {
+  background: rgba(245, 158, 11, 0.18);
+  border-color: rgba(251, 191, 36, 0.52);
+  color: #fde68a;
+}
+
+.perf-deck-status.is-solo {
+  background: rgba(244, 63, 94, 0.22);
+  border-color: rgba(251, 113, 133, 0.65);
+  color: #ffe4e6;
+}
+
+.perf-deck-status.is-fill {
+  background: rgba(16, 185, 129, 0.22);
+  border-color: rgba(52, 211, 153, 0.72);
+  color: #d1fae5;
+}
+
+.perf-deck-main-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 62px;
+  gap: 7px;
+  align-items: center;
+}
+
+/* 4 Glowing Backlit MPC-Style Performance Pads */
+.perf-pads-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 5px;
+}
+
+.perf-pad {
+  position: relative;
+  height: 54px;
+  padding: 4px 3px 4px;
+  border-radius: 6px;
+  border: 1.5px solid #2b3547;
+  background: linear-gradient(180deg, #1b2230 0%, #121722 100%);
+  color: #94a3b8;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  touch-action: none;
+  box-shadow:
+    0 3px 7px rgba(0, 0, 0, 0.78),
+    inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  transition: transform 65ms ease, box-shadow 90ms ease, filter 90ms ease, border-color 90ms ease;
+  min-width: 0;
+}
+
+.perf-pad:hover {
+  filter: brightness(1.1);
+}
+
+.perf-pad:active {
+  transform: translateY(1.5px) scale(0.985);
+}
+
+.perf-pad-name {
+  font-family: 'Inter', sans-serif;
+  font-size: 9.2px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  line-height: 1;
+}
+
+.perf-pad-sub {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 6.8px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  opacity: 0.88;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+  line-height: 1.1;
+}
+
+/* CHORDS — Electric Royal Blue */
+.perf-pad.is-chords.is-on {
+  border-color: #93c5fd;
+  background: radial-gradient(ellipse at 50% 30%, #60a5fa 0%, #2563eb 58%, #1d4ed8 100%);
+  color: #f8fafc;
+  text-shadow: 0 1px 2px rgba(15, 23, 42, 0.55);
+  box-shadow:
+    0 0 14px rgba(59, 130, 246, 0.65),
+    0 3px 7px rgba(0, 0, 0, 0.72),
+    inset 0 1.5px 2px rgba(219, 234, 254, 0.72);
+}
+
+.perf-pad.is-chords.is-off {
+  border-color: rgba(59, 130, 246, 0.34);
+  background: linear-gradient(180deg, #131c2e 0%, #0b111e 100%);
+  color: #60a5fa;
+}
+
+/* ARP — Electric Cyan */
+.perf-pad.is-arp.is-on {
+  border-color: #a5f3fc;
+  background: radial-gradient(ellipse at 50% 30%, #67e8f9 0%, #06b6d4 58%, #0284c7 100%);
+  color: #03202c;
+  text-shadow: 0 0.5px 0 rgba(255, 255, 255, 0.45);
+  box-shadow:
+    0 0 15px rgba(6, 182, 212, 0.68),
+    0 3px 7px rgba(0, 0, 0, 0.72),
+    inset 0 1.5px 2px rgba(236, 254, 255, 0.85);
+}
+
+.perf-pad.is-arp.is-off {
+  border-color: rgba(56, 189, 248, 0.34);
+  background: linear-gradient(180deg, #0e202b 0%, #09141c 100%);
+  color: #38bdf8;
+}
+
+/* MELODY — Warm Gold */
+.perf-pad.is-melody.is-on {
+  border-color: #fef08a;
+  background: radial-gradient(ellipse at 50% 30%, #fde047 0%, #f59e0b 58%, #d97706 100%);
+  color: #291402;
+  text-shadow: 0 0.5px 0 rgba(255, 251, 235, 0.55);
+  box-shadow:
+    0 0 15px rgba(245, 158, 11, 0.72),
+    0 3px 7px rgba(0, 0, 0, 0.72),
+    inset 0 1.5px 2px rgba(254, 249, 195, 0.88);
+}
+
+.perf-pad.is-melody.is-off {
+  border-color: rgba(245, 158, 11, 0.34);
+  background: linear-gradient(180deg, #241b0c 0%, #140f07 100%);
+  color: #fbbf24;
+}
+
+/* GROOVE / FILL — Vibrant Emerald */
+.perf-pad.is-groove.is-ready {
+  border-color: rgba(16, 185, 129, 0.44);
+  background: linear-gradient(180deg, #0d2620 0%, #081814 100%);
+  color: #34d399;
+}
+
+.perf-pad.is-groove.is-on {
+  border-color: #6ee7b7;
+  background: radial-gradient(ellipse at 50% 30%, #34d399 0%, #10b981 58%, #059669 100%);
+  color: #02261c;
+  text-shadow: 0 0.5px 0 rgba(236, 253, 245, 0.52);
+  box-shadow:
+    0 0 14px rgba(16, 185, 129, 0.65),
+    0 3px 7px rgba(0, 0, 0, 0.72),
+    inset 0 1.5px 2px rgba(209, 250, 229, 0.85);
+}
+
+.perf-pad.is-groove.is-fill-live {
+  border-color: #ffffff;
+  background: radial-gradient(ellipse at 50% 30%, #a7f3d0 0%, #34d399 48%, #059669 100%);
+  color: #022c22;
+  box-shadow:
+    0 0 0 1px #ffffff,
+    0 0 20px rgba(52, 211, 153, 0.96),
+    inset 0 2px 3px rgba(255, 255, 255, 0.92);
+}
+
+.perf-pad.is-focused::after {
+  content: '';
+  position: absolute;
+  top: 3px;
+  right: 4px;
+  width: 4.5px;
+  height: 4.5px;
+  border-radius: 50%;
+  background: #ffffff;
+  box-shadow: 0 0 6px #ffffff;
+}
+
+.perf-pad.is-soloed {
+  outline: 2px solid #fb7185;
+  outline-offset: 0.5px;
+}
+
+/* ENERGY Rotary Encoder Column */
+.perf-energy-col {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+}
+
+.perf-energy-dial {
+  position: relative;
+  width: 44px;
+  height: 44px;
+  cursor: ns-resize;
+  touch-action: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.perf-energy-svg {
+  width: 44px;
+  height: 44px;
+  overflow: visible;
+}
+
+.perf-energy-track {
+  fill: none;
+  stroke: #1b2434;
+  stroke-width: 3.4;
+  stroke-linecap: round;
+}
+
+.perf-energy-arc {
+  fill: none;
+  stroke: #fbbf24;
+  stroke-width: 3.4;
+  stroke-linecap: round;
+  filter: drop-shadow(0 0 5px rgba(251, 191, 36, 0.65));
+}
+
+.perf-energy-dial.is-hot .perf-energy-arc {
+  stroke: #34d399;
+  filter: drop-shadow(0 0 6px rgba(52, 211, 153, 0.8));
+}
+
+.perf-energy-cap {
+  fill: #151b26;
+  stroke: #3f4b61;
+  stroke-width: 1.2;
+}
+
+.perf-energy-needle {
+  stroke: #f8fafc;
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+
+.perf-energy-leds {
+  position: absolute;
+  right: -7px;
+  top: 7px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.perf-energy-leds .e-led {
+  width: 3.5px;
+  height: 3.5px;
+  border-radius: 50%;
+  background: #273244;
+}
+
+.perf-energy-leds .e-led.is-c.is-lit { background: #60a5fa; box-shadow: 0 0 5px #60a5fa; }
+.perf-energy-leds .e-led.is-a.is-lit { background: #38bdf8; box-shadow: 0 0 5px #38bdf8; }
+.perf-energy-leds .e-led.is-m.is-lit { background: #fde047; box-shadow: 0 0 5px #fde047; }
+.perf-energy-leds .e-led.is-g.is-lit { background: #34d399; box-shadow: 0 0 5px #34d399; }
+
+.perf-energy-lbl {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 6.6px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  color: #8a9ab5;
+  white-space: nowrap;
+}
+
+.perf-energy-lbl strong {
+  color: #fde68a;
+}
+
+/* 5 Tactile Hardware Utility Buttons Underneath the 4 Pads */
+.perf-util-row {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.perf-util-btn {
+  height: 21px;
+  padding: 0 3px;
+  border-radius: 4px;
+  border: 1px solid #2e384b;
+  background: linear-gradient(180deg, #1d2432 0%, #121721 100%);
+  color: #94a3b8;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 7.4px;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.7), inset 0 1px 0 rgba(255, 255, 255, 0.1);
+  transition: all 80ms ease;
+}
+
+.perf-util-btn:hover {
+  border-color: #556582;
+  color: #f8fafc;
+}
+
+.perf-util-btn:active {
+  transform: translateY(1px);
+}
+
+.perf-util-btn.is-latch.is-on {
+  border-color: #38bdf8;
+  background: linear-gradient(180deg, rgba(14, 165, 233, 0.35), rgba(3, 105, 161, 0.45));
+  color: #e0f2fe;
+  box-shadow: 0 0 8px rgba(56, 189, 248, 0.42);
+}
+
+.perf-util-btn.is-mom.is-on {
+  border-color: #fbbf24;
+  background: linear-gradient(180deg, rgba(245, 158, 11, 0.42), rgba(180, 83, 9, 0.5));
+  color: #fffbeb;
+  box-shadow: 0 0 9px rgba(251, 191, 36, 0.52);
+}
+
+.perf-util-btn.is-solo.is-on {
+  border-color: #fb7185;
+  background: linear-gradient(180deg, rgba(244, 63, 94, 0.46), rgba(159, 18, 57, 0.56));
+  color: #fff1f2;
+  box-shadow: 0 0 10px rgba(244, 63, 94, 0.58);
+}
+
+.perf-util-btn.is-perf.is-on {
+  border-color: #34d399;
+  background: linear-gradient(180deg, rgba(16, 185, 129, 0.44), rgba(4, 120, 87, 0.56));
+  color: #ecfdf5;
+  box-shadow: 0 0 10px rgba(16, 185, 129, 0.58);
+}
+
+.perf-util-btn.is-reset.is-lit {
+  border-color: #fb923c;
+  background: linear-gradient(180deg, rgba(234, 88, 12, 0.42), rgba(154, 52, 18, 0.52));
+  color: #fff7ed;
+  box-shadow: 0 0 9px rgba(249, 115, 22, 0.48);
+}
+
+/* ================================================================
+   BOTTOM-RIGHT: 4-BANK SEAM TABS + ALL 16 GLYPHS & 16 TRIGGER PADS
+   ================================================================ */
+.perf-right-deck {
+  display: grid;
+  grid-template-columns: 52px minmax(0, 1fr);
+  gap: 7px;
+  align-items: stretch;
+  min-width: 0;
+}
+
+.perf-bank-col {
+  display: grid;
+  grid-template-rows: repeat(4, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.perf-bank-tab {
+  border-radius: 4px;
+  border: 1px solid #303a4d;
+  border-bottom: 2px solid #161b26;
+  background: linear-gradient(180deg, #212836 0%, #141923 100%);
+  color: #94a3b8;
+  font-family: 'Inter', sans-serif;
+  font-size: 7.5px;
+  font-weight: 800;
+  letter-spacing: 0.07em;
+  cursor: pointer;
+  padding: 0 2px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.68), inset 0 1px 0 rgba(255, 255, 255, 0.1);
+  transition: all 80ms ease;
+}
+
+.perf-bank-tab:hover {
+  border-color: #556582;
+  color: #f8fafc;
+}
+
+.perf-bank-tab.is-bank-bars.is-on {
+  border-color: #7dd3fc;
+  background: linear-gradient(180deg, #38bdf8 0%, #0284c7 100%);
+  color: #041d2e;
+  box-shadow: 0 0 10px rgba(56, 189, 248, 0.62), inset 0 1px 1px rgba(255, 255, 255, 0.65);
+}
+
+.perf-bank-tab.is-bank-combo.is-on {
+  border-color: #fde68a;
+  background: linear-gradient(180deg, #fbbf24 0%, #d97706 100%);
+  color: #291402;
+  box-shadow: 0 0 10px rgba(245, 158, 11, 0.62), inset 0 1px 1px rgba(255, 251, 235, 0.72);
+}
+
+.perf-bank-tab.is-bank-piece.is-on {
+  border-color: #6ee7b7;
+  background: linear-gradient(180deg, #34d399 0%, #059669 100%);
+  color: #02261c;
+  box-shadow: 0 0 10px rgba(16, 185, 129, 0.62), inset 0 1px 1px rgba(209, 250, 229, 0.72);
+}
+
+.perf-bank-tab.is-bank-composers.is-on {
+  border-color: #fef08a;
+  background: linear-gradient(180deg, #fde047 0%, #ca8a04 100%);
+  color: #2b1802;
+  box-shadow: 0 0 10px rgba(250, 204, 21, 0.62), inset 0 1px 1px rgba(254, 249, 195, 0.75);
+}
+
+.perf-strip-col {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 3px;
+  min-width: 0;
+}
+
+.is-perf-deck-v2 .hw-glyph-grid,
+.is-perf-deck-v2 .hw-perf-grid {
+  gap: 4px;
+}
+
+.is-perf-deck-v2 .hw-glyph-cap {
+  height: 24px;
+  font-size: 10px;
+}
+
+.is-perf-deck-v2 .hw-perf-cap {
+  height: 31px;
+  padding: 1.5px 1.5px 2px;
+}
+
+.is-perf-deck-v2 .hw-perf-sub {
+  font-size: 8.2px;
+}
+
+/* COMBO Bank: Keys 1-10 (Combos) & Keys 11-16 (Instant HR Grooves) */
+.hw-perf-cap.is-combo-mode {
+  border-color: #93a3bd;
+  background: linear-gradient(180deg, #d6e0f2 0%, #b4c3dc 56%, #99aac8 100%);
+}
+
+.hw-perf-cap.is-combo-mode.is-combo-on {
+  border-color: #fef08a;
+  border-bottom-color: #92400e;
+  background: radial-gradient(ellipse at 50% 38%, #fef08a 0%, #f59e0b 58%, #d97706 100%);
+  box-shadow: 0 0 0 1.5px #070a0f, 0 0 13px rgba(245, 158, 11, 0.78);
+}
+
+.hw-perf-cap.is-combo-mode.is-combo-on .hw-perf-num { color: #78350f; }
+.hw-perf-cap.is-combo-mode.is-combo-on .hw-perf-sub { color: #2b1102; }
+
+.hw-perf-cap.is-hr-mode {
+  border-color: #c28e48;
+  border-bottom-color: #6b4212;
+  background: linear-gradient(180deg, #3b2a14 0%, #24190c 100%);
+}
+.hw-perf-cap.is-hr-mode .hw-perf-num { color: #f59e0b; }
+.hw-perf-cap.is-hr-mode .hw-perf-sub { color: #fde68a; text-shadow: none; }
+
+.hw-perf-cap.is-hr-mode.is-hr-on {
+  border-color: #fef08a;
+  border-bottom-color: #92400e;
+  background: radial-gradient(ellipse at 50% 38%, #fde68a 0%, #f59e0b 58%, #b45309 100%);
+  box-shadow: 0 0 0 1.5px #070a0f, 0 0 14px rgba(245, 158, 11, 0.85);
+}
+.hw-perf-cap.is-hr-mode.is-hr-on .hw-perf-num { color: #78350f; }
+.hw-perf-cap.is-hr-mode.is-hr-on .hw-perf-sub { color: #1f0d02; }
+
+/* PIECE Bank: Keys 1-6 (Masterpieces) & Keys 7-16 (Instant Key Signatures) */
+.hw-perf-cap.is-piece-mode {
+  border-color: #6ee7b7;
+  border-bottom-color: #065f46;
+  background: linear-gradient(180deg, #163d33 0%, #0d2620 100%);
+}
+.hw-perf-cap.is-piece-mode .hw-perf-num { color: #6ee7b7; }
+.hw-perf-cap.is-piece-mode .hw-perf-sub { color: #ecfdf5; text-shadow: none; }
+
+.hw-perf-cap.is-piece-mode.is-piece-on {
+  border-color: #d1fae5;
+  border-bottom-color: #047857;
+  background: radial-gradient(ellipse at 50% 38%, #a7f3d0 0%, #34d399 56%, #059669 100%);
+  box-shadow: 0 0 0 1.5px #070a0f, 0 0 14px rgba(16, 185, 129, 0.82);
+}
+.hw-perf-cap.is-piece-mode.is-piece-on .hw-perf-num { color: #064e3b; }
+.hw-perf-cap.is-piece-mode.is-piece-on .hw-perf-sub { color: #022c22; }
+
+.hw-perf-cap.is-key-mode {
+  border-color: #60a5fa;
+  border-bottom-color: #1e3a8a;
+  background: linear-gradient(180deg, #182b47 0%, #101c30 100%);
+}
+.hw-perf-cap.is-key-mode .hw-perf-num { color: #7dd3fc; }
+.hw-perf-cap.is-key-mode .hw-perf-sub { color: #e0f2fe; text-shadow: none; }
+
+.hw-perf-cap.is-key-mode.is-key-on {
+  border-color: #e0f2fe;
+  border-bottom-color: #0369a1;
+  background: radial-gradient(ellipse at 50% 38%, #bae6fd 0%, #38bdf8 56%, #0284c7 100%);
+  box-shadow: 0 0 0 1.5px #070a0f, 0 0 14px rgba(56, 189, 248, 0.82);
+}
+.hw-perf-cap.is-key-mode.is-key-on .hw-perf-num { color: #0c4a6e; }
+.hw-perf-cap.is-key-mode.is-key-on .hw-perf-sub { color: #021d2e; }
+

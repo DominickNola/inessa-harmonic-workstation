@@ -64,6 +64,7 @@ export const enum CodeU8 {
   NUDGE_BEND = 17,     // 0=retard (-1), 1=neutral (0), 2=advance (+1)
   KEY_INFO = 18,       // bits 0-3: tonicPc (0..11), bit 4: isMajor, bit 5: isNaturalMinor
   SOPRANO_ACTIVE = 19, // 0=OFF, 1=active (HOLD or composer pattern) for per-voice MIDI mute flush
+  PERF_ENERGY = 20,    // 0=unset(0.5), 1..255 => live Performance Deck ENERGY macro (128 = 50% unity)
 }
 
 export interface BinaryScheduleSlot {
@@ -370,6 +371,9 @@ export class AtomicDoubleBufferSchedule {
       snap.key.minorVariant === 'natural'
     );
     dst.codesU8[CodeU8.SOPRANO_ACTIVE] = snap.satbPatterns.soprano !== 'OFF' ? 1 : 0;
+    const rawEnergy = snap.interaction.perfEnergy;
+    const clampedEnergy = rawEnergy < 0 ? 0 : rawEnergy > 1 ? 1 : rawEnergy;
+    dst.codesU8[CodeU8.PERF_ENERGY] = 1 + Math.round(clampedEnergy * 254);
 
     dst.version = snap.version;
 
@@ -397,6 +401,29 @@ export class AtomicDoubleBufferSchedule {
       this.activeIndex[0] = clamped;
     }
   }
+}
+
+/** Zero-alloc O(1) reader for live Performance Deck ENERGY macro (0..1, 0.5 = neutral unity). */
+export function readPerfEnergy(slot: BinaryScheduleSlot): number {
+  const code = slot.codesU8[CodeU8.PERF_ENERGY];
+  if (code === 0 || code === 128) return 0.5;
+  return (code - 1) / 254;
+}
+
+/** Scales MIDI velocity smoothly by live ENERGY macro (0.5 -> exact 1.0x unity, 0.0 -> 0.55x, 1.0 -> 1.35x). */
+export function scaleVelocityByEnergy(vel: number, energy: number): number {
+  if (Math.abs(energy - 0.5) < 0.005) return vel;
+  const mul = energy < 0.5 ? 0.55 + energy * 0.90 : 1.0 + (energy - 0.5) * 0.70;
+  const out = Math.round(vel * mul);
+  return out < 18 ? 18 : out > 127 ? 127 : out;
+}
+
+/** Scales Arp gate smoothly by live ENERGY macro (0.5 -> 1.0x unity, 0.0 -> 0.72x staccato, 1.0 -> 1.32x lush). */
+export function scaleGateByEnergy(gate: number, energy: number): number {
+  if (Math.abs(energy - 0.5) < 0.005) return gate;
+  const mul = energy < 0.5 ? 0.72 + energy * 0.56 : 1.0 + (energy - 0.5) * 0.64;
+  const out = gate * mul;
+  return out < 0.12 ? 0.12 : out > 1.6 ? 1.6 : out;
 }
 
 export const atomicSchedule = new AtomicDoubleBufferSchedule();

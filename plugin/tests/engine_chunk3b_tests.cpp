@@ -408,10 +408,69 @@ int main() {
         std::cout << "[PASS] HOUSE muted-bass stabs (T=3/A=3/S=3, B=0) + zero-alloc RT stress (emitted=" << emitted << ", allocs=" << rtAllocs << ")\n";
     }
 
+    // 5. Phase 4B: Live Performance Deck ENERGY Macro (CodeU8::PerfEnergy = 20) across Ch 2..7 + Arp Gate
+    {
+        auto renderWithEnergy = [&](uint8_t energyCode, double& outAvgVel, double& outAvgArpDurSamples) {
+            AtomicDoubleBufferSchedule sched;
+            auto& dst = sched.acquireWriteSlot();
+            seedBaseSlot(dst);
+            dst.setCode(CodeU8::ArpActive, 1);
+            dst.setCode(CodeU8::ArpComposer, 1); // BACH
+            dst.setCode(CodeU8::ArpRate, 1);     // 1/16
+            dst.setParam(ParamF32::ArpGate, 0.70f);
+            dst.setCode(CodeU8::MelodyActive, 1);
+            dst.setCode(CodeU8::MelodyComposer, 4); // CHOPIN
+            dst.setCode(CodeU8::PerfEnergy, energyCode);
+            sched.commitWriteSlot();
+
+            const auto evs = renderBars(sched, nullptr, 1, 64, 48000.0, 120.0);
+            ok &= verifyZeroOverlapsAndStuckNotes(evs, "PerfEnergy");
+
+            int64_t velSum = 0;
+            int velCnt = 0;
+            int64_t arpOnSample[128]{};
+            bool arpOpen[128]{};
+            int64_t arpDurSum = 0;
+            int arpDurCnt = 0;
+            for (const auto& ev : evs) {
+                if (ev.kind == MidiEventKind::NoteOn) {
+                    velSum += ev.data2;
+                    ++velCnt;
+                    if (ev.channel == 6) {
+                        arpOnSample[ev.data1] = ev.absSample;
+                        arpOpen[ev.data1] = true;
+                    }
+                } else if (ev.kind == MidiEventKind::NoteOff && ev.channel == 6 && arpOpen[ev.data1]) {
+                    arpDurSum += (ev.absSample - arpOnSample[ev.data1]);
+                    ++arpDurCnt;
+                    arpOpen[ev.data1] = false;
+                }
+            }
+            outAvgVel = velCnt > 0 ? static_cast<double>(velSum) / velCnt : 0.0;
+            outAvgArpDurSamples = arpDurCnt > 0 ? static_cast<double>(arpDurSum) / arpDurCnt : 0.0;
+        };
+
+        double velLow = 0, velMid = 0, velUnset = 0, velHigh = 0;
+        double gateLow = 0, gateMid = 0, gateUnset = 0, gateHigh = 0;
+        renderWithEnergy(0u, velUnset, gateUnset);   // Unset sentinel == 50% unity
+        renderWithEnergy(128u, velMid, gateMid);     // 50% unity
+        renderWithEnergy(1u, velLow, gateLow);       // 0% soft/tight
+        renderWithEnergy(255u, velHigh, gateHigh);   // 100% peak/wide
+
+        ok &= check(std::fabs(velUnset - velMid) < 1e-6 && std::fabs(gateUnset - gateMid) < 1e-6,
+                    "PerfEnergy unset(0) == 50%(128) exact unity parity");
+        ok &= check(velLow + 20.0 < velMid && velHigh > velMid + 15.0,
+                    "PerfEnergy scales MIDI velocity cleanly across 0% -> 50% -> 100%");
+        ok &= check(gateLow + 500.0 < gateMid && gateHigh > gateMid + 500.0,
+                    "PerfEnergy scales Arp gate cleanly across 0% -> 50% -> 100%");
+        std::cout << "[PASS] Phase 4B PerfEnergy C++20 parity: avgVel=" << velLow << "->" << velMid << "->" << velHigh
+                  << " arpGateSamples=" << gateLow << "->" << gateMid << "->" << gateHigh << "\n";
+    }
+
     if (!ok) {
-        std::cerr << "=== CHUNK 3B TESTS FAILED ===\n";
+        std::cerr << "=== CHUNK 3B / 4B TESTS FAILED ===\n";
         return 1;
     }
-    std::cout << "=== CHUNK 3B TESTS PASSED (SUB-BAR SATB GROOVE + HALF-TM + TECHNO DROP BREATH + 0-DRIFT + 0-ALLOC) ===\n";
+    std::cout << "=== CHUNK 3B / 4B TESTS PASSED (SUB-BAR SATB GROOVE + PERF ENERGY + 0-DRIFT + 0-ALLOC) ===\n";
     return 0;
 }

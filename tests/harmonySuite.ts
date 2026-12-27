@@ -47,7 +47,15 @@ import {
   evaluateSatbSubdivZeroAlloc,
   isSatbPatternCustomized,
 } from '../src/engine/satbRhythms';
-import { atomicSchedule, CodeU8, ParamF32, readBarDissonance } from '../src/engine/scheduleBuffer';
+import {
+  atomicSchedule,
+  CodeU8,
+  ParamF32,
+  readBarDissonance,
+  readPerfEnergy,
+  scaleGateByEnergy,
+  scaleVelocityByEnergy,
+} from '../src/engine/scheduleBuffer';
 import {
   createInitialSnapshot,
   findPrecedingChordRef,
@@ -3321,6 +3329,134 @@ const CASES: SuiteCase[] = [
       );
 
       return `All 9 modes (${totalEventsAudited} note events, ${totalVoiceLedPairs} voice-led splits, 0 overlaps R15, 0 parallels), 3-bracket mix (HOUSE/HALF-TM/TECHNO Drop Breath), Chunk 3B sub-bar SATB groove, lossless reset+UNDO, C→D transpose, .inessa & SMF (${smfBytes.length}B) OK`;
+    },
+  },
+
+  // --------------------------------------------------------------------------
+  // SUITE #30: LIVE PERFORMANCE DECK & 4-BANK 16-KEY STRIP (PHASE 4A)
+  // --------------------------------------------------------------------------
+  {
+    id: 'live-performance-deck',
+    tags: ['all', 'producer', 'daw', 'serialization'],
+    title: 'Live Performance Deck (Phase 4A): 4 Banks, SELECT_COMBO, SOLO Restore, Lossless GROOVE/FILL, ENERGY L1 6148B & RESET',
+    run: () => {
+      inessaStore.dispatch({ type: 'STOP' });
+      inessaStore.dispatch({ type: 'TOGGLE_STEP_ARM', armed: true });
+      inessaStore.dispatch({ type: 'SET_KEY', tonicPc: 0, mode: 'minor', minorVariant: 'harmonic' });
+      inessaStore.dispatch({ type: 'SET_LOOP_RANGE', loopStart: 0, loopEnd: 16, loopEnabled: false });
+      let s = inessaStore.dispatch({ type: 'COMPOSE_AUTO' });
+
+      // 1. All 4 performance strip banks switch cleanly & round-trip through .inessa serialization
+      for (const bank of ['BARS', 'COMBO', 'PIECE', 'COMPOSERS'] as const) {
+        s = inessaStore.dispatch({ type: 'SET_PERF_RAIL_MODE', mode: bank });
+        assert(s.interaction.perfRailMode === bank, `Failed to switch perfRailMode to ${bank}`);
+      }
+      const bankJson = serializeProjectToJson(s, 'Phase4A Bank');
+      const bankParsed = deserializeProject(bankJson);
+      assert(
+        bankParsed.ok && bankParsed.project.interaction.perfRailMode === 'COMPOSERS',
+        'perfRailMode failed .inessa round-trip'
+      );
+      s = inessaStore.dispatch({ type: 'SET_PERF_RAIL_MODE', mode: 'COMBO' });
+      const comboJson = serializeProjectToJson(s, 'Phase4A ComboBank');
+      const comboParsed = deserializeProject(comboJson);
+      assert(
+        comboParsed.ok && comboParsed.project.interaction.perfRailMode === 'COMBO',
+        'COMBO bank failed .inessa round-trip'
+      );
+
+      // 2. Direct SELECT_COMBO (Combo #7 CINEMA, idx=6) + UNDO
+      s = inessaStore.dispatch({ type: 'SELECT_COMBO', comboIdx: 6 });
+      assert(
+        s.interaction.activeComboIdx === 6 &&
+          s.satbPatterns.bass === 'OSTINATO' &&
+          s.satbPatterns.alto === 'TREMOLO' &&
+          s.arp.active === true,
+        'SELECT_COMBO(6) failed to activate CINEMA combo'
+      );
+      const afterUndoCombo = inessaStore.dispatch({ type: 'UNDO' });
+      assert(afterUndoCombo.interaction.activeComboIdx !== 6, 'UNDO after SELECT_COMBO failed');
+
+      // 3. SOLO Isolation & Exact Pre-Solo Backup Restore
+      s = inessaStore.dispatch({ type: 'SET_CHORDS_ACTIVE', active: true });
+      s = inessaStore.dispatch({ type: 'SET_ARP_ACTIVE', active: true });
+      s = inessaStore.dispatch({ type: 'SET_MELODY_ACTIVE', active: false });
+      // Arm SOLO -> Solo ARP
+      s = inessaStore.dispatch({ type: 'TOGGLE_PERF_SOLO' });
+      assert(s.interaction.perfSoloArmed === true && s.interaction.perfSoloLayer === null, 'SOLO failed to arm');
+      s = inessaStore.dispatch({ type: 'TOGGLE_PERF_SOLO', layer: 'arp' });
+      assert(
+        s.interaction.perfSoloLayer === 'arp' &&
+          !s.chords.active &&
+          s.arp.active &&
+          !s.melody.active,
+        'SOLO(arp) did not isolate ARP cleanly'
+      );
+      // Switch solo directly to MELODY
+      s = inessaStore.dispatch({ type: 'TOGGLE_PERF_SOLO', layer: 'melody' });
+      assert(
+        s.interaction.perfSoloLayer === 'melody' &&
+          !s.chords.active &&
+          !s.arp.active &&
+          s.melody.active,
+        'SOLO(melody) did not switch solo cleanly'
+      );
+      // Unsolo -> must restore exact pre-solo (chords=true, arp=true, melody=false)!
+      s = inessaStore.dispatch({ type: 'TOGGLE_PERF_SOLO' });
+      assert(
+        s.interaction.perfSoloLayer === null &&
+          !s.interaction.perfSoloArmed &&
+          s.chords.active &&
+          s.arp.active &&
+          !s.melody.active,
+        'Unsolo failed to restore exact pre-solo layer states'
+      );
+
+      // 4. Lossless GROOVE / FILL (engages TECHNO build + Beat-4 Drop Breath, release restores exact original bars!)
+      s = inessaStore.dispatch({ type: 'SET_LOOP_RANGE', loopStart: 12, loopEnd: 16, loopEnabled: true });
+      const preFillBar16Events = s.chords.bars[15].noteEvents;
+      const preFillBar16Voicing = s.chords.bars[15].voicingMidi.join(',');
+      s = inessaStore.dispatch({ type: 'SET_GROOVE_FILL', active: true });
+      assert(
+        s.interaction.perfGrooveFillActive &&
+          s.chords.bars[15].harmonicRhythm === 'TECHNO' &&
+          (s.chords.bars[15].noteEvents?.length ?? 0) > 20,
+        'SET_GROOVE_FILL(true) did not fire TECHNO tension build on bracket'
+      );
+      s = inessaStore.dispatch({ type: 'SET_GROOVE_FILL', active: false });
+      assert(
+        !s.interaction.perfGrooveFillActive &&
+          s.chords.bars[15].noteEvents === preFillBar16Events &&
+          s.chords.bars[15].voicingMidi.join(',') === preFillBar16Voicing,
+        'SET_GROOVE_FILL(false) failed to restore exact pre-fill bars losslessly'
+      );
+
+      // 5. ENERGY Macro L1 Packing (6,148B preserved!) & Unity/Soft/Peak Curve
+      assert(atomicSchedule.byteFootprint === 6148, `Expected 6148B L1 footprint, got ${atomicSchedule.byteFootprint}`);
+      assert(scaleVelocityByEnergy(96, 0.5) === 96, 'ENERGY 50% must be exact 1.0x unity velocity');
+      assert(scaleVelocityByEnergy(96, 0.0) < 60, 'ENERGY 0% should soften velocity cleanly');
+      assert(scaleVelocityByEnergy(96, 1.0) >= 120, 'ENERGY 100% should boost velocity cleanly');
+      assert(Math.abs(scaleGateByEnergy(0.8, 0.5) - 0.8) < 1e-6, 'ENERGY 50% must be exact unity Arp gate');
+      assert(scaleGateByEnergy(0.8, 1.0) > 1.0 && scaleGateByEnergy(0.8, 0.0) < 0.65, 'ENERGY Arp gate curve mismatch');
+
+      s = inessaStore.dispatch({ type: 'SET_PERF_ENERGY', value: 0.92 });
+      const l1Slot = atomicSchedule.acquireReadSlot();
+      const l1Energy = readPerfEnergy(l1Slot);
+      assert(Math.abs(l1Energy - 0.92) < 0.01, `L1 CodeU8.PERF_ENERGY mismatch: got ${l1Energy}`);
+
+      // 6. RESET_PATTERNS cleanly clears fill, solo, TAP MOM & resets ENERGY to 50%
+      s = inessaStore.dispatch({ type: 'SET_PERF_TRIGGER_MODE', mode: 'MOMENTARY' });
+      s = inessaStore.dispatch({ type: 'SET_GROOVE_FILL', active: true });
+      s = inessaStore.dispatch({ type: 'RESET_PATTERNS' });
+      assert(
+        !s.interaction.perfGrooveFillActive &&
+          s.interaction.perfTriggerMode === 'LATCH' &&
+          Math.abs(s.interaction.perfEnergy - 0.5) < 1e-6 &&
+          s.chords.bars[15].noteEvents === preFillBar16Events,
+        'RESET_PATTERNS failed to cleanly restore fill, trigger mode & ENERGY'
+      );
+
+      return `4-bank strip (BARS/COMBO/PIECE/COMP) + .inessa, SELECT_COMBO+UNDO, SOLO restore, lossless GROOVE/FILL, ENERGY L1 6148B (${l1Energy.toFixed(2)}) & RESET OK`;
     },
   },
 ];
